@@ -28,7 +28,7 @@ For the method behind a good session (what to ask, when to open questions, how t
 | Tool | Does |
 |---|---|
 | `list_rooms` | The organization's rooms, newest first, with their six-character codes, status (prepared, open, closed) and counts. Pages with `cursor` |
-| `get_room_qa` | A room's questions as a Markdown FAQ draft: answered first, then approved by votes, then waiting ones marked pending, with the host's written answers. On the hosted server its structured result lists the same questions with their ids |
+| `get_room_qa` | A room's questions as a Markdown FAQ draft: answered first, then approved by votes, then waiting ones marked pending, with the host's written answers. On the hosted server each question shows its `question_id`, which `moderate_question` and `answer_question` take, in the text and in the structured result |
 | `get_room_questions` | Local package only: one page of questions as JSON with ids, `sort` `top` or `recent` |
 | `get_survey_results` | Every poll, quiz, rating and word cloud in a room with its id, status and aggregate results |
 | `create_room` | A room, open at once, or prepared with `open: false`; `name` (up to 80 characters), optional `description` (up to 2,000), `moderation` `ai` (default), `human` or `none`. Returns `join_url`, `projector_url` and `host_url` |
