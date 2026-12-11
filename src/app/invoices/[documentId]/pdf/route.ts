@@ -1,0 +1,31 @@
+import { currentWorkspace } from "@/lib/rooms";
+import { NotAllowed, requireWorkspaceAccess } from "@/lib/authz";
+import { env } from "@/lib/env";
+import { InvoiceRateLimited, requireInvoiceBudget } from "@/lib/invoices/rate-limit";
+import { documentIdSchema, invoiceService, InvoiceConflict, InvoiceNotFound, safePdfFilename } from "@/lib/invoices/service";
+
+export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+const notFound = () => new Response("Document not found.", { status: 404, headers });
+export async function GET(_request: Request, { params }: { params: Promise<{ documentId: string }> }) {
+  try {
+    if (env().INVOICE_SERVICE_URL === "off") return notFound();
+    const { documentId } = await params;
+    if (!documentIdSchema.safeParse(documentId).success) return notFound();
+    const current = await currentWorkspace();
+    if (!current) return notFound();
+    requireWorkspaceAccess(current.workspace, current.caller, "billing:manage");
+    const customer = current.workspace.clerk_org_id;
+    if (!customer) return notFound();
+    await requireInvoiceBudget(current.workspace.id, current.caller.userId, "direct");
+    const { bytes, filename: suppliedFilename } = await (await invoiceService()).getDocumentPdf(customer, documentId);
+    const filename = safePdfFilename(suppliedFilename);
+    return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"` } });
+  } catch (error) {
+    if (error instanceof NotAllowed || error instanceof InvoiceNotFound || error instanceof InvoiceConflict && error.code === "pending") return notFound();
+    if (error instanceof InvoiceRateLimited) return new Response(error.message, {
+      status: 429, headers: { ...headers, "Retry-After": String(error.retryAfter) },
+    });
+    return new Response("Invoices are unavailable right now. Try again in a few minutes.", { status: 503, headers });
+  }
+}

@@ -1,0 +1,23 @@
+AskOne
+Copyright (c) 2026 HURYN Sp. z o.o.
+
+The app is licensed under AGPL-3.0-only. See LICENSE. The askone-mcp
+package and Claude Code plugin retain their MIT licenses. Third-party
+dependencies carry their own license notices.
+
+The AskOne brand assets listed in TRADEMARK.md are excluded from the
+AGPL grant. Their use is governed by the terms in that file.
+
+Additional permission under section 7 of the GNU AGPL version 3
+
+If you modify AskOne, or any covered work, by linking or combining it with
+the Google Meet Add-ons SDK for Web (@googleworkspace/meet-addons), or a
+modified version of that SDK, the copyright holder grants you additional
+permission to convey the resulting work. The Corresponding Source of such
+a combination need not include the SDK's source code. The AGPL continues
+to apply to every other part of AskOne.
+
+The SDK is copyright (c) 2024 Google LLC and is available under the Google
+Terms of Service (https://policies.google.com/terms?hl=en-US#toc-software).
+This permission applies to AskOne only. Any use or distribution of the SDK
+requires permission under Google's terms.

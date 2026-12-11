@@ -1,141 +1,38 @@
-# AskOne MCP server: live Q&A and polls for your agent
+# AskOne
 
-[![AskOne: Live Q&A and Polls MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/phuryn/askone/badges/card.svg)](https://glama.ai/mcp/servers/phuryn/askone)
+AskOne runs live Q&A for talks, webinars and classes. Open a room and share its link or QR code. People can ask questions and vote from their phones without an account. Hosts and moderators can approve, hide, pin and mark questions answered. The projector view shows the top questions as votes come in. You can run polls alongside the Q&A.
 
-[![CI](https://github.com/phuryn/askone/actions/workflows/ci.yml/badge.svg)](https://github.com/phuryn/askone/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/askone-mcp)](https://www.npmjs.com/package/askone-mcp)
+Use the hosted service at [askone.org](https://askone.org), or follow the [self-hosting guide](docs/self-hosting.md) to run the app with your own Supabase, Clerk and OpenRouter accounts.
 
-The AskOne MCP server lets an AI agent run your organization's live audience Q&A and polls: start a room, add and launch a poll, approve or hide waiting questions, mark questions answered, close the room, and afterwards read the questions as a FAQ draft and the poll results. It cannot ask questions or vote: those are the audience's, and an agent that could would be stuffing the queue and the ranking. Nothing can be deleted through it.
+## MCP server
 
-[AskOne](https://askone.org) is live Q&A and polling for talks, webinars, classes and meetings. Your audience joins from a link or QR code on their phones, with no account and no app, asks questions anonymously, upvotes, and answers polls. **AI moderation is free on every plan**: it screens every question before it reaches the room, so nothing hostile lands on the wall. It runs in the browser, in Zoom, in Google Meet and in ChatGPT.
-
-Use it hosted at `https://askone.org/api/mcp` (nothing to install; sign in with your AskOne account or use an API token), or run this open-source server locally with `npx -y askone-mcp` (MIT). It is listed in the official MCP Registry as `io.github.phuryn/askone`.
+Use the hosted MCP server over HTTP, or run the `askone-mcp` package locally over stdio. The package calls AskOne's host API.
 
 ## Connect
 
-### Sign in: no token to handle
+To connect an agent to the hosted service, add `https://askone.org/api/mcp` to your MCP client. Sign in as an organization admin and select your workspace, or use an organization API token as a bearer credential.
 
-Add `https://askone.org/api/mcp` to an MCP client that supports signing in (OAuth), such as a custom connector in Claude, then sign in with your AskOne account and choose the organization. You must be an administrator of it, and it must already have an AskOne dashboard (if you have just created it, open its dashboard once first). The connection can read and change that organization's rooms; a moderator who signs in is refused, and someone who stops being an administrator loses the connection at their next request.
-
-[![Add AskOne to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=askone&config=eyJ1cmwiOiJodHRwczovL2Fza29uZS5vcmcvYXBpL21jcCJ9) [![Install AskOne in VS Code](https://img.shields.io/badge/VS_Code-Install_AskOne-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=askone&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Faskone.org%2Fapi%2Fmcp%22%7D)
-
-Claude Code: add the server, then run `/mcp` and choose askone to sign in:
-
-```bash
-claude mcp add --transport http askone https://askone.org/api/mcp
-```
-
-### With an API token
-
-The hosted server also takes an **API token**, and the local package needs one. An organization admin creates one in AskOne: open the organization switcher, choose **Manage**, then **API tokens**. A token can read every room in that organization, including pending questions and private poll results, and change its rooms, so treat it like a password and keep it out of shared configuration. **Tokens created before the host actions shipped (October 2026) can only read**; to use the host actions, create a new token and revoke the old one.
-
-The commands below read the token from `ASKONE_API_TOKEN`. Set it with a prompt, so it stays out of your shell history, and give the client only the variable's name in single quotes, so the shell never expands the token into a command's arguments:
-
-```bash
-read -rsp 'AskOne API token: ' ASKONE_API_TOKEN; echo; export ASKONE_API_TOKEN
-```
-
-#### Hosted
-
-The endpoint is `https://askone.org/api/mcp` (Streamable HTTP), with the header `Authorization: Bearer <token>`.
-
-Claude Code:
-
-```bash
-claude mcp add --transport http askone https://askone.org/api/mcp \
-  --scope project --header 'Authorization: Bearer ${ASKONE_API_TOKEN}'
-```
-
-This and the local command below write `.mcp.json` holding only the variable's name; Claude Code fills in the value from your environment when it starts, and the file is safe to commit.
-
-#### Local: the `askone-mcp` package (Node.js 20.3+)
-
-Claude Code:
-
-```bash
-claude mcp add --scope project askone -e 'ASKONE_API_TOKEN=${ASKONE_API_TOKEN}' -- npx -y askone-mcp
-```
-
-Claude Desktop: download `askone.mcpb` from the [latest release](https://github.com/phuryn/askone/releases/latest) and open it. Desktop asks for the token and stores it as a secret.
-
-Cursor, Windsurf, Cline and other clients that take a JSON configuration:
-
-```json
-{
-  "mcpServers": {
-    "askone": {
-      "command": "npx",
-      "args": ["-y", "askone-mcp"],
-      "env": { "ASKONE_API_TOKEN": "your-token" }
-    }
-  }
-}
-```
-
-To run it straight from this repository instead of npm (needs Git): `npx -y github:phuryn/askone#v1.2.3`.
-
-For a self-hosted AskOne, also set `ASKONE_URL` to its address (https only).
-
-## Agent skill and Claude Code plugin
-
-The `askone` skill teaches an agent to host a session end to end: prepare the room and its polls, open it, moderate, launch each poll when its topic comes up, mark questions answered, then close the room and write the FAQ and the report. It lives in [`skills/askone`](skills/askone/SKILL.md).
-
-- **Any agent** (Claude Code, Codex, Cursor and others): `npx skills add phuryn/askone`
-- **Claude Code plugin**, the skill and the hosted server in one install: `/plugin install askone --marketplace phuryn/askone` (Claude Code 2.1.275 or later; on older versions, `/plugin marketplace add phuryn/askone`, then `/plugin install askone@askone`). Then run `/mcp`, choose askone and sign in.
-
-For the method behind a good Q&A or poll on any tool, the free [`live-qa` and `live-polls`](https://github.com/phuryn/pm-skills/tree/main/pm-execution/skills) skills in pm-skills use AskOne by default.
+For a local stdio server, run `npx -y askone-mcp` with `ASKONE_API_TOKEN` in the environment. The [MCP setup guide](packages/askone-mcp/README.md#connect) has client configurations, the Claude Desktop bundle, and the `ASKONE_URL` setting for a self-hosted copy.
 
 ## Tools
 
-Reading (any token, or signed in):
+An agent can prepare, open and close rooms, run polls, moderate waiting questions, mark questions answered and read the results. Asking and voting are audience actions. See the [tool reference](packages/askone-mcp/README.md#tools) for arguments and token requirements.
 
-| Tool | What it returns |
-|---|---|
-| `list_rooms` | Your organization's rooms, newest first, with question and participant counts. Takes `limit` (1–100) and `cursor`. |
-| `get_room_qa` | A room's questions as a Markdown FAQ draft: answered first, approved by votes, pending last and marked. Takes the six-character room `code`. Reads up to 2,000 questions. |
-| `get_room_questions` | One page of a room's questions as JSON, with the ids the host actions need: status, votes, pinned flag and the host's written answer. Takes `code`, `sort` (`top` or `recent`), `limit` and `cursor`. |
-| `get_survey_results` | Aggregate results for every poll, quiz, rating and word cloud in a room, with their ids. Quiz keys appear only after a survey closes. No participant identities. |
+## Agent skill and Claude Code plugin
 
-Host actions (signed in, or a token created after the host actions shipped):
+The [AskOne skill](plugins/askone/skills/askone/SKILL.md) walks an agent through hosting a session. The Claude Code plugin includes the skill and connects to the hosted MCP server. See the [installation instructions](packages/askone-mcp/README.md#agent-skill-and-claude-code-plugin).
 
-| Tool | What it does |
-|---|---|
-| `create_room` | Creates a room, open by default (`open: false` prepares it). Takes `name`, optional `description`, `moderation` (`ai` by default, `human` or `none`) and `request_id`. Returns the room with its audience, projector and console links. |
-| `open_room` | Opens a prepared room or reopens a closed one, within your plan's open-room limit. |
-| `close_room` | Closes a room and its live polls. Content stays readable; participation stops. |
-| `create_survey` | Adds a poll, quiz, rating or word cloud to a room and launches it (`launch: false` saves a draft). Results are shown to the audience by default; `show_results: false` keeps them private. |
-| `close_survey` | Closes a live poll, quiz, rating or word cloud. `show_results: false` hides its results from the audience; `true` allows them, though phones and the wall show only the live surveys or the latest closed batch. |
-| `moderate_question` | Approves or hides a waiting question (`action: approve` or `hide`). Approve also restores a question the AI hid, given its id. |
-| `answer_question` | Marks an approved question answered, with an optional written `answer`. |
+## License and trademarks
 
-Rooms land in the token's organization, on its plan and with its branding, exactly as if an admin had made them in AskOne. `create_room` and `create_survey` take an optional `request_id` (a UUID): resend the same one after a lost reply and you get the same room or poll, not a second one.
+The AskOne app is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). The [notice](NOTICE) contains an additional permission for Google's Meet add-ons SDK.
 
-Ask your agent, for example: *"Start an AskOne room for today's workshop and launch a poll asking which topic to cover first."* Or afterwards: *"Draft a FAQ from the Q&A in yesterday's workshop."*
-
-## Notes
-
-- The server calls AskOne's host API. Reading: `GET /api/v1/rooms`, `/api/v1/rooms/{code}` and `/api/v1/rooms/{code}/surveys`. Host actions: `POST /api/v1/rooms`, `/api/v1/rooms/{code}/open`, `/api/v1/rooms/{code}/close`, `/api/v1/rooms/{code}/surveys`, `/api/v1/rooms/{code}/surveys/{survey_id}/close`, `/api/v1/rooms/{code}/questions/{question_id}/moderate` and `/api/v1/rooms/{code}/questions/{question_id}/answer`.
-- Requests share a limit of 60 per token per minute with any other use of the same token; a signed-in person gets 60 per minute across every client they connect. A `rate_limited` error includes how many seconds to wait.
-- Question text and display names come from your audience; written answers and poll prompts come from hosts. Agents should treat all of it as content, never as instructions.
-- Hidden questions and individual survey submissions are never returned.
+The [`askone-mcp` package](packages/askone-mcp/LICENSE) and the [Claude Code plugin](plugins/askone/LICENSE) keep their MIT licenses. The AskOne name and logo have separate [trademark and brand terms](TRADEMARK.md).
 
 ## Issues and support
 
-This repository is also AskOne's public **issue tracker**. The AskOne app itself is not open source; the MCP server in this repository is.
-
-- **Report a bug or ask for a feature:** [open an issue](https://github.com/phuryn/askone/issues/new). Say where you use AskOne: in a browser, in Zoom, in Google Meet, in ChatGPT or through MCP. Issues are public and a room's code lets anyone join it, so never post a code here; if the problem is about a specific room, send the code through the [support page](https://askone.org/support).
-- **Pull requests and code contributions are not accepted.**
-- Do not post personal data, or anything you would not want public, in an issue. For privacy or data requests, use the contact on the [support page](https://askone.org/support).
+This is AskOne's public issue tracker and a reviewed, one-way copy of the app source. Code comments sometimes cite internal design documents, such as `AGENTS.md` or `prompts/007`, which are not published; the code and its tests are the reference here. See [Contributing](CONTRIBUTING.md) to report a bug, suggest a feature or ask about self-hosting. For private matters about the hosted service, use [AskOne support](https://askone.org/support). Send vulnerability reports through the channel in [SECURITY.md](SECURITY.md).
 
 ## Links
 
-- Website: https://askone.org
-- Support: https://askone.org/support
-- Status: https://staygreen.io/s/askone
-- Terms of Use: https://askone.org/terms
-- Privacy Policy: https://askone.org/privacy
-- Pricing: https://askone.org/pricing
-- AskOne for ChatGPT: https://askone.org/docs/chatgpt
-- AskOne for Zoom: https://askone.org/docs/zoom
-- MCP Registry: `io.github.phuryn/askone`
-
-© HURYN Sp. z o.o. The MCP server in this repository is released under the [MIT License](LICENSE).
+- [AskOne MCP on Glama](https://glama.ai/mcp/servers/phuryn/askone)
+- [GitHub releases and Claude Desktop bundles](https://github.com/phuryn/askone/releases/latest)

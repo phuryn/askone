@@ -1,0 +1,57 @@
+import { redirect } from "next/navigation";
+import { HostRooms } from "@/components/screens/HostRooms";
+import { BrandBanner } from "@/components/screens/BrandBanner";
+import { RoomBrandStyle } from "@/components/RoomBrandStyle";
+import { showBrandBanner } from "@/lib/branding";
+import { roomBrandViewport } from "@/lib/room-brand-viewport";
+import { currentWorkspace, listRooms } from "@/lib/rooms";
+import { memberBrand, workspaceBrand } from "@/lib/workspace-brand";
+
+/** The console shows counts that move while the host watches them. */
+export const dynamic = "force-dynamic";
+
+/** `robots.txt` disallows `/rooms/` — with the slash, which does not match
+ *  `/rooms` itself, so the dashboard was the one member screen a crawler was
+ *  still invited to. Nothing leaks either way (a stranger is redirected to
+ *  sign-in), but a member surface has no business in a search result. */
+export const metadata = { title: "Your rooms", robots: { index: false, follow: false } };
+
+export async function generateViewport() {
+  const current = await currentWorkspace();
+  return roomBrandViewport(current && await memberBrand(current.workspace, current.caller, current.entitlements));
+}
+
+/** The workspace's rooms. `proxy.ts` keeps a stranger off this route; this page
+ *  checks again rather than trusting it, and every row it shows came out of a
+ *  query scoped to the caller's workspace.
+ *
+ *  A moderator lands here too — `room:read` is the permission, and the controls
+ *  that open and close rooms are gated separately on `room:manage`. */
+export default async function RoomsPage({ searchParams }: { searchParams: Promise<{ after?: string }> }) {
+  const cursor = (await searchParams).after ?? null;
+  const current = await currentWorkspace();
+  if (!current) redirect("/sign-in");
+  const maySeeBanner = showBrandBanner(current.view.canManage, current.entitlements.branding, null, null);
+  const [rooms, branding, brand] = await Promise.all([
+    listRooms(cursor, current),
+    maySeeBanner ? workspaceBrand(current.workspace, current.caller) : null,
+    memberBrand(current.workspace, current.caller, current.entitlements),
+  ]);
+  if (!rooms) redirect("/sign-in");
+
+  return <>
+    <RoomBrandStyle brand={brand} />
+    <HostRooms
+      open={rooms.open}
+      prepared={rooms.prepared}
+      closed={rooms.closed}
+      closedCount={rooms.closedCount}
+      workspace={rooms.workspace}
+      cursor={cursor}
+      nextCursor={rooms.nextCursor}
+      promotion={showBrandBanner(current.view.canManage, current.entitlements.branding,
+        branding?.banner_dismissed_at ?? null, branding?.saved_at ?? null)
+        ? <BrandBanner key={current.workspace.id} organization={current.view.organization} /> : null}
+    />
+  </>;
+}
