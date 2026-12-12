@@ -22,6 +22,18 @@ An agent can prepare, open and close rooms, run polls, moderate waiting question
 
 The [AskOne skill](plugins/askone/skills/askone/SKILL.md) walks an agent through hosting a session. The Claude Code plugin includes the skill and connects to the hosted MCP server. See the [installation instructions](packages/askone-mcp/README.md#agent-skill-and-claude-code-plugin).
 
+## How it's built
+
+AskOne is built and released by AI coding agents that follow [product-engineering](https://github.com/phuryn/product-engineering), an MIT-licensed collection of agent skills. The skills set how screens are designed, who may do what, how Supabase and Clerk run in production, and what every release passes: the full test suite and a fresh independent review. Code comments that name a skill, such as `saas-authorization`, refer to that collection.
+
+To work on this code the same way, open your agent in this folder and ask:
+
+```
+Please install skills from phuryn/product-engineering on GitHub in this project only. Enable auto updates.
+```
+
+The collection's [install instructions](https://github.com/phuryn/product-engineering#install) give the commands for Claude Code, Codex and other agents.
+
 ## License and trademarks
 
 The AskOne app is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). The [notice](NOTICE) contains an additional permission for Google's Meet add-ons SDK.
