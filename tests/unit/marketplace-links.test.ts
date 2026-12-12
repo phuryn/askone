@@ -124,7 +124,6 @@ describe("the published marketplace listings", () => {
   });
 });
 
-const SMITHERY = "https://smithery.ai/servers/phuryn/askone";
 const GLAMA = "https://glama.ai/mcp/servers/phuryn/askone";
 const MCP_SO = "https://mcp.so/servers/askone-live-q-a-and-polls";
 
@@ -138,15 +137,19 @@ describe("the MCP directory listings", () => {
   });
 
   it("are the exact addresses the directories published", () => {
-    expect(MCP_DIRECTORY_LISTINGS.map(listing => listing.url)).toEqual([SMITHERY, GLAMA, MCP_SO]);
+    expect(MCP_DIRECTORY_LISTINGS.map(listing => listing.url)).toEqual([GLAMA, MCP_SO]);
   });
 
   it("are linked from the MCP guide's Source and listings, and nowhere else on it", () => {
     const html = renderToStaticMarkup(createElement(McpGuide));
     const listings = html.slice(html.indexOf("<h2>Source and listings</h2>"));
-    expect(hrefs(listings)).toEqual(expect.arrayContaining([SMITHERY, GLAMA, MCP_SO]));
-    expect(textOf(listings, SMITHERY)).toEqual(["smithery.ai/servers/phuryn/askone"]);
-    for (const url of [SMITHERY, GLAMA, MCP_SO]) expect(hrefs(html).filter(href => href === url)).toHaveLength(1);
+    expect(hrefs(listings)).toEqual(expect.arrayContaining([GLAMA, MCP_SO]));
+    expect(textOf(listings, GLAMA)).toEqual(["glama.ai/mcp/servers/phuryn/askone"]);
+    for (const url of [GLAMA, MCP_SO]) expect(hrefs(html).filter(href => href === url)).toHaveLength(1);
+    // Smithery shut down its accounts and API on 2026-10-31; the listing answers "Not found" (2026-12-12).
+    expect(html.toLowerCase()).not.toContain("smithery");
+    // The repository is AGPL-3.0 since it became the app's public source (2026-12-11); only the package is MIT.
+    expect(listings).toContain("Source code (AGPL-3.0; the <code>askone-mcp</code> server is MIT)");
   });
 
   it("puts the Claude listing first in the MCP guide's sign-in, once", () => {

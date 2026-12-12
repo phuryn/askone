@@ -40,7 +40,6 @@ export const GLAMA_MCP_LISTING = { directory: "Glama", url: "https://glama.ai/mc
 export const GLAMA_MCP_CONNECTOR = "https://glama.ai/mcp/connectors/io.github.phuryn/askone";
 
 export const MCP_DIRECTORY_LISTINGS = [
-  { directory: "Smithery", url: "https://smithery.ai/servers/phuryn/askone" },
   GLAMA_MCP_LISTING,
   { directory: "mcp.so", url: "https://mcp.so/servers/askone-live-q-a-and-polls" },
 ] as const;

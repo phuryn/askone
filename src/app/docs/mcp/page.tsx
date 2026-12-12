@@ -680,7 +680,8 @@ export default function McpPage() {
       <DocsSection {...sections.source}>
         <ul>
           <li>
-            Source code (MIT) and AskOne&rsquo;s public issue tracker:{" "}
+            Source code (AGPL-3.0; the <code>askone-mcp</code> server is MIT) and AskOne&rsquo;s public issue
+            tracker:{" "}
             <a href={PUBLIC_REPOSITORY}>github.com/phuryn/askone</a>
           </li>
           <li>

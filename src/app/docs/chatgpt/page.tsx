@@ -36,9 +36,10 @@ export const metadata: Metadata = {
 const CONTACT_EMAIL = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || "";
 
 /** The support page the ChatGPT plugin listing points at, written for a
- *  reviewer as much as for a host. Like /docs/zoom it is out of the nav, footer
- *  and sitemap; the docs index, /support and two guides link it, and its first
- *  step links the published plugin. The tools it describes are the ones
+ *  reviewer as much as for a host. In the sitemap with the other setup guides
+ *  since L44 (`src/lib/docs.ts`); the docs index, /support, the ChatGPT Works
+ *  with page and three guides link it, and its first step links the published
+ *  plugin. The tools it describes are the ones
  *  `src/lib/chatgpt-plugin.ts` declares, pinned by
  *  `tests/unit/docs-chatgpt.test.ts`. Anonymous-room retention is the shared
  *  statement privacy and terms publish. */
