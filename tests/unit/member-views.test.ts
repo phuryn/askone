@@ -259,7 +259,7 @@ describe("member question views", () => {
   // discriminates. Since phase 016 the row's `…` also holds Delete, so the ban
   // is asserted by its own label.
   it("offers the ban on AI-rejected rows, the only place some visitors ever appear", () => {
-    const rejectedRow = [question("Rejected by the model", { status: "hidden" })];
+    const rejectedRow = [question("Rejected by the model", { status: "hidden", moderationSource: "ai" })];
     const render = (canBan: boolean) => renderToStaticMarkup(createElement(ModeratedQuestions, {
       code: "ABC123", questions: [], aiRejectedQuestions: rejectedRow, aiRejectedCount: 1,
       canModerate: true, canBan,

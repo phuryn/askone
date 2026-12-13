@@ -7,14 +7,14 @@
  *
  *  An empty list holds nothing: with no row to move and nothing to mis-tap,
  *  a first question simply appears. */
-export function splitArrivals<T extends { id: string }>(rows: readonly T[], known: ReadonlySet<string>): {
+export function splitArrivals<T extends { id: string }>(rows: readonly T[], known: ReadonlySet<string>, holdIfEmpty = false): {
   shown: T[];
   held: T[];
 } {
   const shown: T[] = [];
   const held: T[] = [];
   for (const row of rows) (known.has(row.id) ? shown : held).push(row);
-  if (shown.length === 0) return { shown: held, held: [] };
+  if (shown.length === 0 && !holdIfEmpty) return { shown: held, held: [] };
   return { shown, held };
 }
 

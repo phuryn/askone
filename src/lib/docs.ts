@@ -22,6 +22,7 @@ export const DOCS_INDEX = {
   href: "/docs",
   title: "Guides",
   summary: "How to run live Q&A and surveys with AskOne: rooms, participants, surveys, moderation, results, data retention and integrations.",
+  updated: "13 December 2026",
 } as const;
 
 /** The product guides, in the order a new host needs them. */
@@ -88,6 +89,11 @@ export const DOCS_INTEGRATIONS = [
     href: "/docs/chatgpt",
     title: "AskOne for ChatGPT",
     summary: "Create a Q&A room or a poll from a ChatGPT conversation: adding, using and removing the plugin.",
+  },
+  {
+    href: "/docs/claude",
+    title: "AskOne for Claude",
+    summary: "Add the AskOne plugin to Claude or Claude Code, then prepare a Q&A room, launch polls and draft a recap.",
   },
   {
     href: "/docs/mcp",

@@ -5,7 +5,8 @@ export const INTEGRATION_PAGES = {
   meet: { label: "Google Meet", href: "/google-meet", guide: "/docs/meet" },
   slides: { label: "Google Slides", href: "/google-slides", guide: "/docs/slides" },
   chatgpt: { label: "ChatGPT", href: "/chatgpt", guide: "/docs/chatgpt" },
-  mcp: { label: "AI agents and API", href: "/mcp", guide: "/docs/mcp" },
+  claude: { label: "Claude", href: "/claude", guide: "/docs/claude" },
+  mcp: { label: "MCP and API", href: "/mcp", guide: "/docs/mcp" },
 } as const;
 
 export type IntegrationPage = (typeof INTEGRATION_PAGES)[keyof typeof INTEGRATION_PAGES];

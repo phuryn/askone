@@ -1,7 +1,5 @@
-/** Where a host installs AskOne outside the browser: the two meeting apps'
- *  marketplace listings, both live since `2026-10-06`, and the ChatGPT plugin's
- *  directory page, published by `2026-11-09` (owner), and the Claude
- *  connector's, published `2026-12-10`. One object, because
+/** Where a host installs AskOne: the meeting apps, the ChatGPT and Claude
+ *  plugins, and the standalone Claude connector (`docs/distribution.md`). One object, because
  *  askone.org links them from several places — Works with, the docs index and
  *  each integration's guide — and `tests/unit/marketplace-links.test.ts` pins
  *  the exact addresses, so a listing that moves fails a test instead of leaving
@@ -22,6 +20,12 @@ export const MARKETPLACE_LISTINGS = {
   chatgpt: {
     marketplace: "ChatGPT plugin directory",
     url: "https://chatgpt.com/plugins/plugin_asdk_app_6adb84711a4081919a0fdcb8bc84a4a8",
+  },
+  /** Published `2026-12-13` (owner). The repository manifest documents the
+   *  plugin; the directory's response to scripts is 403. */
+  claudePlugin: {
+    marketplace: "Claude's plugin directory",
+    url: "https://claude.ai/plugins/id/plugin_01NaMm3EbqvcEsMat9g2nvDk",
   },
   /** The hosted MCP server's listing, published `2026-12-10` (owner). Its slug
    *  is permanent and keeps "pools" from the listing's first name; the name

@@ -65,3 +65,16 @@ export function moderationSummary(mode: ModerationMode): string {
 export function moderationVerb(mode: ModerationMode): string {
   return mode === "none" ? "no moderation" : mode === "manual" ? "human moderation" : "AI moderation";
 }
+
+export function aiSwitchCopy(count: number): string {
+  const first = count === 0 ? "AI will now review every new question."
+    : `AI will now review the ${count} ${count === 1 ? "question" : "questions"} waiting for you, and every new question.`;
+  return `${first} Questions it accepts appear for everyone, including on the projector. It hides abuse and spam. Anything it isn't sure about keeps waiting for you.`;
+}
+
+export type AiReviewProgress = { batch: string; total: number; remaining: number };
+
+export function aiReviewCopy({ total, remaining }: Pick<AiReviewProgress, "total" | "remaining">): string | null {
+  if (remaining === 0) return null;
+  return `AI review: ${total - remaining} of ${total} waiting ${total === 1 ? "question" : "questions"} done. Anything AI can't review keeps waiting for you.`;
+}

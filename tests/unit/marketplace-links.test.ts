@@ -9,17 +9,18 @@ import ZoomPage from "@/app/zoom/page";
 import MeetPage from "@/app/google-meet/page";
 import SlidesPage from "@/app/google-slides/page";
 import ChatGptPage from "@/app/chatgpt/page";
+import ClaudePage from "@/app/claude/page";
 import McpPage from "@/app/mcp/page";
 import DocsIndex from "@/app/docs/page";
 import ZoomGuide from "@/app/docs/zoom/page";
 import McpGuide from "@/app/docs/mcp/page";
 import MeetGuide from "@/app/docs/meet/page";
 import ChatGptGuide from "@/app/docs/chatgpt/page";
+import ClaudeGuide from "@/app/docs/claude/page";
 import { MARKETPLACE_LISTINGS, MCP_DIRECTORY_LISTINGS } from "@/lib/marketplace";
 
 /* The meeting apps' published listings (both live 2026-10-06), the ChatGPT
- * plugin's (published by 2026-11-09) and the Claude connector's (published
- * 2026-12-10), linked from askone.org so a visitor
+ * and Claude plugins' listings and the standalone Claude connector's, linked from askone.org so a visitor
  * installs in one click (owner, BACKLOG item 12).
  * The addresses are literals here on purpose: they are the vendors' and
  * cannot be derived, so a listing that moves, or a constant edited by
@@ -28,7 +29,8 @@ import { MARKETPLACE_LISTINGS, MCP_DIRECTORY_LISTINGS } from "@/lib/marketplace"
 const ZOOM = "https://marketplace.zoom.us/apps/TOnSQOElR1GxRR5EBNrOOw";
 const MEET = "https://workspace.google.com/marketplace/app/askone/442217458175";
 const CHATGPT = "https://chatgpt.com/plugins/plugin_asdk_app_6adb84711a4081919a0fdcb8bc84a4a8";
-const CLAUDE = "https://claude.ai/directory/connectors/ask-one-live-q-a-and-pools";
+const CLAUDE_CONNECTOR = "https://claude.ai/directory/connectors/ask-one-live-q-a-and-pools";
+const CLAUDE_PLUGIN = "https://claude.ai/plugins/id/plugin_01NaMm3EbqvcEsMat9g2nvDk";
 
 const hrefs = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1].replace(/&amp;/g, "&"));
 const textOf = (html: string, href: string) =>
@@ -42,15 +44,18 @@ describe("the published marketplace listings", () => {
     expect(MARKETPLACE_LISTINGS.meet.marketplace).toBe("Google Workspace Marketplace");
     expect(MARKETPLACE_LISTINGS.chatgpt.url).toBe(CHATGPT);
     expect(MARKETPLACE_LISTINGS.chatgpt.marketplace).toBe("ChatGPT plugin directory");
-    expect(MARKETPLACE_LISTINGS.claude.url).toBe(CLAUDE);
+    expect(MARKETPLACE_LISTINGS.claude.url).toBe(CLAUDE_CONNECTOR);
     expect(MARKETPLACE_LISTINGS.claude.marketplace).toBe("Claude connectors directory");
+    expect(MARKETPLACE_LISTINGS.claudePlugin.url).toBe(CLAUDE_PLUGIN);
+    expect(MARKETPLACE_LISTINGS.claudePlugin.marketplace).toBe("Claude's plugin directory");
   });
 
-  it("are linked from the marketing page for each confirmed install surface", () => {
+  it("are the primary links on their marketing pages", () => {
     // Twice since Phase 015: the product template repeats its primary action in
     // the closing button block (`ProductPage`), as /live-qa repeats Start free.
-    for (const [Page, url] of [[ZoomPage, ZOOM], [MeetPage, MEET], [ChatGptPage, CHATGPT], [McpPage, CLAUDE]] as const) {
+    for (const [Page, url] of [[ZoomPage, ZOOM], [MeetPage, MEET], [ChatGptPage, CHATGPT], [ClaudePage, CLAUDE_PLUGIN]] as const) {
       const html = renderToStaticMarkup(createElement(Page));
+      expect(hrefs(html)[0]).toBe(url);
       expect(hrefs(html).filter(href => href === url)).toHaveLength(2);
       const [hero, closing] = textOf(html, url);
       expect(closing).toBe(hero);
@@ -59,37 +64,50 @@ describe("the published marketplace listings", () => {
     expect(hrefs(renderToStaticMarkup(createElement(SlidesPage)))).toEqual(["/docs/slides", "/docs/slides"]);
   });
 
-  it("puts both assistants' listings first on the agents page, Claude's as the primary action", () => {
-    // ChatGPT's plugin is its own surface, but a visitor comparing assistants
-    // starts here (owner, 2026-12-10: "Obviously we need to list ChatGPT
-    // connector on the page too"). The closing block repeats only the primary.
+  it("starts with the setup guide on the MCP page and gives both assistants their own pages", () => {
     const html = renderToStaticMarkup(createElement(McpPage));
-    expect(hrefs(html).slice(0, 3)).toEqual([CLAUDE, CHATGPT, "/docs/mcp"]);
+    expect(hrefs(html)[0]).toBe("/docs/mcp");
+    expect(hrefs(html).at(-1)).toBe("/docs/mcp");
+    expect(hrefs(html)).toEqual(expect.arrayContaining(["/claude", "/chatgpt"]));
+    expect(hrefs(html)).not.toContain(CLAUDE_CONNECTOR);
+    expect(hrefs(html)).not.toContain(CLAUDE_PLUGIN);
     expect(textOf(html, CHATGPT)).toEqual(["Get AskOne for ChatGPT"]);
   });
 
-  it("send each assistant's visitors to the other's listing from its page and guide", () => {
-    // Both apps link both assistants (owner, 2026-12-10: "What about docs and
-    // other subsites?"). Each page keeps its own listing as its action.
+  it("points Claude users to the dedicated page and setup guide from the existing pages", () => {
     const mcpGuide = renderToStaticMarkup(createElement(McpGuide));
     expect(textOf(mcpGuide, CHATGPT)).toEqual(["AskOne from the ChatGPT plugin directory"]);
     expect(textOf(mcpGuide, "/docs/chatgpt")).toContain("the ChatGPT plugin guide");
+    expect(textOf(mcpGuide, "/docs/claude")).toEqual(["the AskOne for Claude guide"]);
     const chatGptGuide = renderToStaticMarkup(createElement(ChatGptGuide));
-    expect(textOf(chatGptGuide, CLAUDE)).toEqual(["AskOne from the Claude connectors directory"]);
-    expect(textOf(chatGptGuide, "/docs/mcp")).toContain("the MCP server guide");
+    expect(textOf(chatGptGuide, "/claude")).toEqual(["AskOne for Claude"]);
+    expect(textOf(chatGptGuide, "/docs/claude")).toContain("the Claude plugin setup guide");
     const chatGptPage = renderToStaticMarkup(createElement(ChatGptPage));
-    expect(textOf(chatGptPage, "/mcp")).toContain("Get AskOne for Claude");
-    expect(hrefs(chatGptPage)).not.toContain(CLAUDE);
+    expect(textOf(chatGptPage, "/claude")).toContain("Get AskOne for Claude");
+    for (const html of [mcpGuide, chatGptGuide, chatGptPage]) {
+      expect(hrefs(html)).not.toContain(CLAUDE_CONNECTOR);
+      expect(hrefs(html)).not.toContain(CLAUDE_PLUGIN);
+    }
   });
 
-  it("are all linked from the docs index, under Integrations", () => {
+  it("links the marketplace listings and the Claude page and guide from the docs index", () => {
     const html = renderToStaticMarkup(createElement(DocsIndex));
     const integrations = html.slice(html.indexOf('<h2 id="integrations-and-api">'), html.indexOf("<h2>Support</h2>"));
-    expect(hrefs(integrations)).toEqual(expect.arrayContaining([ZOOM, MEET, CHATGPT, CLAUDE]));
+    expect(hrefs(integrations)).toEqual(expect.arrayContaining([ZOOM, MEET, CHATGPT, "/claude", "/docs/claude"]));
     expect(textOf(integrations, ZOOM)).toEqual(["Zoom App Marketplace"]);
     expect(textOf(integrations, MEET)).toEqual(["Google Workspace Marketplace"]);
     expect(textOf(integrations, CHATGPT)).toEqual(["ChatGPT plugin directory"]);
-    expect(textOf(integrations, CLAUDE)).toEqual(["Claude connectors directory"]);
+    expect(textOf(integrations, "/claude")).toEqual(["AskOne plugin for Claude"]);
+  });
+
+  it("uses the plugin listing for Claude setup and offers the standalone connector separately", () => {
+    const html = renderToStaticMarkup(createElement(ClaudeGuide));
+    const add = html.match(/<section id="add">([\s\S]*?)<\/section>/)?.[1] ?? "";
+    const alternatives = html.match(/<section id="alternatives">([\s\S]*?)<\/section>/)?.[1] ?? "";
+    expect(hrefs(add)[0]).toBe(CLAUDE_PLUGIN);
+    expect(hrefs(add)).not.toContain(CLAUDE_CONNECTOR);
+    expect(hrefs(alternatives)).toContain(CLAUDE_CONNECTOR);
+    expect(hrefs(alternatives)).not.toContain(CLAUDE_PLUGIN);
   });
 
   it("is the Zoom guide's first step for adding the app", () => {
@@ -152,13 +170,4 @@ describe("the MCP directory listings", () => {
     expect(listings).toContain("Source code (AGPL-3.0; the <code>askone-mcp</code> server is MIT)");
   });
 
-  it("puts the Claude listing first in the MCP guide's sign-in, once", () => {
-    const html = renderToStaticMarkup(createElement(McpGuide));
-    const from = html.indexOf('<section id="sign-in">');
-    expect(from).toBeGreaterThan(0);
-    const signIn = html.slice(from, html.indexOf("</section>", from));
-    expect(hrefs(signIn)[0]).toBe(CLAUDE);
-    expect(textOf(signIn, CLAUDE)).toEqual(["AskOne from the Claude connectors directory"]);
-    expect(hrefs(html).filter(href => href === CLAUDE)).toHaveLength(1);
-  });
 });

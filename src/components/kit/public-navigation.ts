@@ -26,6 +26,7 @@ const integrationDescriptions: Record<(typeof INTEGRATION_LINKS)[number]["href"]
   "/google-meet": "Collect questions and run polls in a Meet call.",
   "/google-slides": "Put a Q&A join slide in your deck.",
   "/chatgpt": "Ask ChatGPT to open a Q&A room or run a poll.",
+  "/claude": "Host live Q&A and polls and recap the session from Claude.",
   "/mcp": "Run Q&A and polls from an MCP client or the API.",
 };
 

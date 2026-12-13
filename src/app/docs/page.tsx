@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ProseMeta } from "@/components/kit";
 import { DocsSupport } from "@/components/DocsGuide";
 import { GuideCard, GuideCards, ReadingFlow, ReadingText } from "@/components/kit/Reading";
-import { DOCS_GUIDES, DOCS_INDEX, DOCS_INTEGRATIONS, DOCS_UPDATED } from "@/lib/docs";
+import { DOCS_GUIDES, DOCS_INDEX, DOCS_INTEGRATIONS } from "@/lib/docs";
+import { INTEGRATION_PAGES } from "@/lib/integration-pages";
 import { MARKETPLACE_LISTINGS } from "@/lib/marketplace";
 
 export const metadata: Metadata = {
@@ -20,7 +22,7 @@ export default function DocsIndexPage() {
       <div className="guide-index-copy">
         <ReadingText>
           <h1>{DOCS_INDEX.title}</h1>
-          <ProseMeta>Last updated {DOCS_UPDATED}</ProseMeta>
+          <ProseMeta>Last updated {DOCS_INDEX.updated}</ProseMeta>
 
           <p>
             AskOne is live audience Q&amp;A and polling for talks, webinars, classes and meetings. Your
@@ -47,8 +49,8 @@ export default function DocsIndexPage() {
             <a href={MARKETPLACE_LISTINGS.zoom.url}>{MARKETPLACE_LISTINGS.zoom.marketplace}</a> for Zoom, or the{" "}
             <a href={MARKETPLACE_LISTINGS.meet.url}>{MARKETPLACE_LISTINGS.meet.marketplace}</a> for Google Meet and Google Slides.
             Add AskOne to ChatGPT from the{" "}
-            <a href={MARKETPLACE_LISTINGS.chatgpt.url}>{MARKETPLACE_LISTINGS.chatgpt.marketplace}</a>, and to Claude from the{" "}
-            <a href={MARKETPLACE_LISTINGS.claude.url}>{MARKETPLACE_LISTINGS.claude.marketplace}</a>.
+            <a href={MARKETPLACE_LISTINGS.chatgpt.url}>{MARKETPLACE_LISTINGS.chatgpt.marketplace}</a>, or get the{" "}
+            <Link href={INTEGRATION_PAGES.claude.href}>AskOne plugin for Claude</Link>.
           </p>
         </ReadingText>
       </section>

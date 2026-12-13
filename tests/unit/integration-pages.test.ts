@@ -2,22 +2,33 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 
 vi.mock("@/components/screens/PublicLayout", () => ({ PublicLayout: ({ children }: { children: ReactNode }) => children }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@clerk/nextjs", () => ({ PricingTable: () => null }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn() }) }));
 import ZoomPage from "@/app/zoom/page";
 import MeetPage from "@/app/google-meet/page";
 import SlidesPage from "@/app/google-slides/page";
 import ChatGptPage from "@/app/chatgpt/page";
+import ClaudePage, { metadata as claudeMetadata } from "@/app/claude/page";
 import McpPage from "@/app/mcp/page";
 import { EmbedPresentButton } from "@/components/screens/EmbedSession";
+import { Landing } from "@/components/screens/Landing";
 import { ANONYMOUS_HOST_NO_ACCOUNT } from "@/lib/anonymous-host-copy";
 import { SLIDES_COPY } from "@/lib/google-slides-copy";
 import { API_TOKEN_SCOPES } from "@/lib/api-contract";
+import { INTEGRATION_PAGES } from "@/lib/integration-pages";
 import { SAMPLE_ROOM, sampleJoinUrl } from "@/lib/shot-samples";
 import { FREE } from "@/lib/plan";
 import { ZOOM_KEEP_ACTION, ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 import { bolded, links, markup, normalise, source, text } from "./support/docs";
 
 describe("Works with claims", () => {
+  it("links the Claude product page from the landing page's integrations section", () => {
+    const landing = markup(() => createElement(Landing, { origin: "https://askone.test" }));
+    const integrations = landing.match(/AskOne in meetings, presentations and AI chats[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(integrations).toMatch(/href="\/claude"[^>]*>Claude<\/a>/);
+    expect(integrations).toMatch(/href="\/mcp"[^>]*>MCP and API<\/a>/);
+  });
+
   it("uses the Free participant limit and anonymous lifetime for Zoom rooms", () => {
     const page = text(markup(ZoomPage));
     expect(page).toContain(ANONYMOUS_HOST_NO_ACCOUNT);
@@ -101,6 +112,20 @@ describe("Works with claims", () => {
     expect(page).toMatch(/open an audience Q&A room or run a live poll/);
   });
 
+  it("describes the Claude plugin's AskOne sign-in and hosting workflow", () => {
+    const html = markup(ClaudePage);
+    const page = text(html);
+    expect(claudeMetadata.alternates?.canonical).toBe(INTEGRATION_PAGES.claude.href);
+    expect(links(html)).toContain(INTEGRATION_PAGES.claude.guide);
+    expect(page).toMatch(/sign in with your AskOne account.*organization you administer/);
+    expect(page).toMatch(/hosted MCP server and includes the askone skill/);
+    expect(page).toMatch(/prepare a room and draft your polls.*launch each poll.*approve or hide waiting questions.*mark questions answered/);
+    expect(page).toMatch(/close the room, draft a FAQ from the approved and answered questions.*report with the poll results/);
+    expect(page).toMatch(/Your audience asks questions, upvotes and answers polls in their browser without an account/);
+    expect(page).not.toContain(ANONYMOUS_HOST_NO_ACCOUNT);
+    expect(page).not.toContain(ZOOM_LIFETIME_SENTENCE);
+  });
+
   it("describes organization admin OAuth and API tokens without giving the agent audience actions", () => {
     const auth = source("src/lib/mcp-auth.ts");
     expect(auth).toContain("return requireApiToken(request, seen)");
@@ -116,12 +141,10 @@ describe("Works with claims", () => {
     const html = markup(McpPage);
     const page = text(html);
     expect(page).toMatch(/need an AskOne organization.*Rooms page once to set up its workspace before connecting with OAuth/);
-    // ChatGPT is its own plugin, not this OAuth server: the page sends its users there (owner, 2026-12-10).
-    expect(page).toMatch(/Using ChatGPT\? Get the AskOne plugin ?\. For Claude and other MCP clients, you need an AskOne organization/);
-    expect(page).toMatch(/Add AskOne in Claude from its connectors directory, or add the server to another MCP client; then sign in and select an organization you administer/);
+    expect(page).toMatch(/Add the server to your MCP client, then sign in and select an organization you administer/);
     expect(page).toContain("With OAuth or a new organization API token");
     expect(page).toContain("asking questions and voting stay with the audience");
-    expect(links(html)).toEqual(expect.arrayContaining(["/chatgpt", "/sign-up", "/rooms"]));
+    expect(links(html)).toEqual(expect.arrayContaining(["/chatgpt", "/claude", "/sign-up", "/rooms"]));
   });
 
   it("describes the token-only REST endpoints and their read and write scopes on the agent page", () => {
@@ -143,7 +166,7 @@ describe("Works with claims", () => {
     const host = source("src/lib/host-api.ts");
     expect(plugin).toMatch(/status: "created", code: room.code, name, \.\.\.links\(room.code, ticket\)/);
     expect(host).toMatch(/join_url: new URL.*projector_url: new URL/s);
-    for (const [component, badge] of [[ChatGptPage, false], [McpPage, true]] as const) {
+    for (const [component, badge] of [[ChatGptPage, false], [ClaudePage, true], [McpPage, true]] as const) {
       const html = markup(component);
       const transcript = text(html.slice(html.indexOf('class="shot__transcript"'), html.indexOf('<figcaption')));
       expect(transcript).toMatch(/You.*Assistant/);
@@ -153,7 +176,7 @@ describe("Works with claims", () => {
     }
   });
 
-  it.each([ZoomPage, MeetPage, SlidesPage, ChatGptPage, McpPage])("keeps off-site buttons in a separate tab and the guide in place ($name)", page => {
+  it.each([ZoomPage, MeetPage, SlidesPage, ChatGptPage, ClaudePage, McpPage])("keeps off-site buttons in a separate tab and the guide in place ($name)", page => {
     const html = markup(page);
     const buttons = html.match(/<div class="lander__cta">([\s\S]*?)<\/div>/)?.[1];
     expect(buttons).toBeDefined();

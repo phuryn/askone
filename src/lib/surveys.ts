@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_SURVEY_QUESTION, MAX_SURVEY_OPTION, MIN_SURVEY_OPTIONS, MAX_SURVEY_OPTIONS } from "./limits";
+import { timestampKey } from "./time";
 import { surveyText } from "./validation";
 
 export type SurveyKind = "choice" | "rating" | "word_cloud";
@@ -148,12 +149,6 @@ export function publicSurveyDisplay(survey: PublicSurvey) {
 export function unansweredSurvey(survey: Survey): PublicSurvey | null {
   if (survey.status === "draft") return null;
   return toPublicSurvey({ ...survey, mine: [], answered: false });
-}
-function timestampKey(value: string | null | undefined) {
-  if (!value) return "";
-  // PostgreSQL JSON uses UTC. Keep all six fractional digits: JS Date alone
-  // would collapse distinct launches within a millisecond and reorder by id.
-  return new Date(value).toISOString().slice(0, 19) + "." + (value.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0");
 }
 /** The surveys the public surfaces draw from now, before any is withheld:
  * every live survey, otherwise the latest close batch — SQL's selection in

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { ArrowUp } from "lucide-react";
 import { Icon } from "./Icon";
 
@@ -14,6 +14,8 @@ export function QRow({
   actions,
   vote,
   menu,
+  rowRef,
+  minHeight,
 }: {
   variant?: "pinned" | "answered" | "pending";
   gutter: ReactNode;
@@ -35,9 +37,12 @@ export function QRow({
    *  `2026-09-16`, the day a phone showed Approve · Reject on one line and the
    *  `…` alone on the next. */
   menu?: ReactNode;
+  rowRef?: Ref<HTMLElement>;
+  minHeight?: number;
 }) {
   return (
-    <article className={["qrow", variant && `qrow--${variant}`, answer && "qrow--has-comment"].filter(Boolean).join(" ")}>
+    <article ref={rowRef} style={minHeight === undefined ? undefined : { minHeight }}
+      className={["qrow", variant && `qrow--${variant}`, answer && "qrow--has-comment"].filter(Boolean).join(" ")}>
       <span className="qrow__rank">{gutter}</span>
       <div className="qrow__main">
         <p className="qrow__text">{text}</p>

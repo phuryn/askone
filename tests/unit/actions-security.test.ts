@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), resolve: vi.fn(), current: vi.fn(), limit: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), resolve: vi.fn(), current: vi.fn(), caller: vi.fn(), limit: vi.fn(), origin: vi.fn(), from: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
-vi.mock("@/lib/request", () => ({ assertSameOrigin: vi.fn() }));
-vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc }) }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }), notFound: () => { throw new Error("not-found"); } }));
+vi.mock("@/lib/request", () => ({ assertSameOrigin: mocks.origin }));
+vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc, from: mocks.from }) }));
+vi.mock("@/lib/session", () => ({ currentCaller: mocks.caller }));
 vi.mock("@/lib/rooms", () => ({ resolveRoom: mocks.resolve, resolveRoomById: mocks.resolve, currentWorkspace: mocks.current }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
 vi.mock("@/lib/organization-service", () => ({ verifiedEmail: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.example", PARTICIPANT_COOKIE_SECRET: "x".repeat(32) }) }));
-import { banParticipant, setPinned, markAnswered, saveQuestionAnswer, openRoom, closeRoom, reopenRoom, updatePreparedRoom, updateRoomDescription, updateRoomName } from "@/app/actions";
+import { advanceRoomAiReview, banParticipant, setPinned, markAnswered, saveQuestionAnswer, openRoom, closeRoom, reopenRoom,
+  moderateConsoleQuestion, readHeldConsoleQuestions, undoConsoleModeration, updatePreparedRoom, updateRoomDescription, updateRoomName } from "@/app/actions";
 import { ORGANIZATION_FIELD } from "@/lib/organization-binding";
 const roomId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -19,6 +21,7 @@ beforeEach(() => {
   mocks.current.mockResolvedValue({ workspace, caller: { userId: "user-a", orgId: "org-a", orgRole: "org:admin" } });
   mocks.rpc.mockResolvedValue({ data: "2026-09-20T12:00:00Z", error: null });
   mocks.limit.mockResolvedValue(null);
+  mocks.origin.mockResolvedValue(undefined);
 });
 describe("actions use the authorized room and permission", () => {
   it("refuses private links in member names and comments", async () => {
@@ -72,5 +75,89 @@ describe("actions use the authorized room and permission", () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "question_not_commentable" } });
     expect(await saveQuestionAnswer("ABC123", actorId, "Wait for approval"))
       .toEqual({ error: "Approve the question before commenting." });
+  });
+  const consoleActions = [
+    ["decide", () => moderateConsoleQuestion("ABC123", actorId, "approve")],
+    ["undo", () => undoConsoleModeration("ABC123", actorId, roomId)],
+    ["inspect", () => readHeldConsoleQuestions("ABC123", [actorId])],
+    ["advance AI review", () => advanceRoomAiReview("ABC123", "2026-12-13T10:00:00Z")],
+  ] as const;
+  it.each(consoleActions)("checks Origin and refuses a foreign organization before %s", async (_label, run) => {
+    const outsider = { userId: "user-b", orgId: "org-b", orgRole: "org:admin" };
+    mocks.current.mockResolvedValue({ caller: outsider });
+    mocks.caller.mockResolvedValue(outsider);
+    mocks.origin.mockRejectedValueOnce(new Error("bad-origin"));
+    await expect(run()).rejects.toThrow("bad-origin");
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    await expect(run()).rejects.toThrow("Not allowed");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("binds quick decisions and Undo to the verified room and moderating member", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { token: actorId, transaction: "101" }, error: null })
+      .mockResolvedValueOnce({ data: "102", error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+    expect(await moderateConsoleQuestion("ABC123", actorId, "recover")).toEqual({ receipt: { token: actorId, transaction: "101" } });
+    expect(mocks.rpc).toHaveBeenLastCalledWith("change_console_question", {
+      p_room_id: roomId, p_workspace_id: workspace.id, p_question_id: actorId, p_decision: "recover",
+    });
+    expect(await undoConsoleModeration("ABC123", actorId, actorId)).toEqual({ transaction: "102" });
+    expect(mocks.rpc).toHaveBeenLastCalledWith("undo_console_question", {
+      p_room_id: roomId, p_workspace_id: workspace.id, p_question_id: actorId, p_token: actorId,
+    });
+    expect(await moderateConsoleQuestion("ABC123", actorId, "approve")).toEqual({ error: "That question has already moved on." });
+    expect(mocks.limit).toHaveBeenCalledWith(workspace.id, "user-a", "moderate", 120);
+  });
+});
+
+describe("advanceRoomAiReview outcomes", () => {
+  const code = "ABC123";
+  const batch = "2026-12-13T10:00:00.123456Z";
+  const room = { id: roomId, code, moderation: "ai", ai_review_batch: "2026-12-13T10:00:00.123456+00:00" };
+
+  beforeEach(() => {
+    mocks.resolve.mockResolvedValue({ room, workspace });
+  });
+
+  function candidate(body: string | null) {
+    const query = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: body === null ? null : { id: actorId, body }, error: null }),
+    };
+    mocks.from.mockReturnValue(query);
+  }
+
+  it.each([
+    { body: "Kurewski, when do we get the slides?", skipProvider: true, claim: "waiting", outcome: "blocklisted" },
+    { body: "When do we get the slides?", skipProvider: false, claim: "waiting", outcome: "idle" },
+    { body: "When do we get the slides?", skipProvider: false, claim: "ended", outcome: "ended" },
+  ])("maps SQL $claim with p_skip_provider=$skipProvider to $outcome", async ({ body, skipProvider, claim, outcome }) => {
+    candidate(body);
+    mocks.rpc.mockResolvedValue({ data: { outcome: claim }, error: null });
+
+    await expect(advanceRoomAiReview(code, batch)).resolves.toEqual({ outcome });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("claim_waiting_question", {
+      p_room_id: roomId, p_workspace_id: workspace.id, p_question_id: actorId, p_batch: batch, p_skip_provider: skipProvider,
+    });
+  });
+
+  it("distinguishes an empty candidate read from a busy claim", async () => {
+    candidate(null);
+    await expect(advanceRoomAiReview(code, batch)).resolves.toEqual({ outcome: "empty" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the room leaves AI moderation", { moderation: "manual" }],
+    ["the batch is cleared", { ai_review_batch: null }],
+    ["the batch changes within the same millisecond", { ai_review_batch: "2026-12-13T10:00:00.123457+00:00" }],
+  ])("ends before searching for a question when %s", async (_label, change) => {
+    mocks.resolve.mockResolvedValue({ room: { ...room, ...change }, workspace });
+    candidate(null);
+
+    await expect(advanceRoomAiReview(code, batch)).resolves.toEqual({ outcome: "ended" });
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

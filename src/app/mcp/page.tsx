@@ -10,7 +10,7 @@ import { PUBLIC_REPOSITORY } from "@/lib/structured-data";
 
 const integration = INTEGRATION_PAGES.mcp;
 const title = integration.label;
-const description = "Run live Q&A and polls from Claude, ChatGPT or another MCP client, and recap what the audience said. Use the REST API from your own scripts and integrations.";
+const description = "Connect an MCP client to run live Q&A and polls and recap what the audience said. Use the REST API from your own scripts and integrations.";
 const [readScope, writeScope] = API_TOKEN_SCOPES;
 
 export const metadata = integrationMetadata(integration, title, description);
@@ -22,19 +22,18 @@ export default function McpPage() {
       title={title}
       description={description}
       hero={<PairedShots><ProductShot scene="mcp-transcript" /><ProductShot scene="join-wall" /></PairedShots>}
-      primary={{ href: MARKETPLACE_LISTINGS.claude.url, label: "Get AskOne for Claude" }}
       listings={[{ href: MARKETPLACE_LISTINGS.chatgpt.url, label: "Get AskOne for ChatGPT" }]}
       supportingLinks={[
         { href: GLAMA_MCP_CONNECTOR, label: "View AskOne on Glama" },
         { href: PUBLIC_REPOSITORY, label: "askone-mcp and issues on GitHub" },
       ]}
       start={<>
-        Using ChatGPT? <Link href="/chatgpt">Get the AskOne plugin</Link>. For Claude and other MCP clients,
-        you need an AskOne organization. <Link href="/sign-up">Sign up</Link> if you’re new, then
+        For a direct MCP connection, you need an AskOne organization. <Link href="/sign-up">Sign up</Link> if you’re new, then
         open your organization’s <Link href="/rooms">Rooms page</Link> once to set up its workspace before connecting
-        with OAuth. Add AskOne in Claude from its connectors directory, or add the server to another MCP client;
-        then sign in and select an organization you administer. You can
-        also use an organization API token, including with the open-source <strong>askone-mcp</strong> server.
+        with OAuth. Add the server to your MCP client, then sign in and select an organization you administer. You can
+        also use an organization API token, including with the open-source <strong>askone-mcp</strong> server. For plugin setup, see{" "}
+        <Link href={INTEGRATION_PAGES.claude.href}>AskOne for Claude</Link> or{" "}
+        <Link href={INTEGRATION_PAGES.chatgpt.href}>AskOne for ChatGPT</Link>.
       </>}
     >
       <LanderSection>

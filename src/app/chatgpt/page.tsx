@@ -24,7 +24,7 @@ export default function ChatGPTPage() {
       primary={{ href: MARKETPLACE_LISTINGS.chatgpt.url, label: "Get AskOne for ChatGPT" }}
       start={<>
         Install the AskOne plugin in ChatGPT and try asking, <strong>“Open a Q&A room with AskOne.”</strong>{" "}
-        {ANONYMOUS_HOST_NO_ACCOUNT} Using Claude? <Link href="/mcp">Get AskOne for Claude</Link>.
+        {ANONYMOUS_HOST_NO_ACCOUNT} Using Claude? <Link href={INTEGRATION_PAGES.claude.href}>Get AskOne for Claude</Link>.
       </>}
     >
       <LanderSection>

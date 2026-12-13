@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import ModerationPage from "@/app/docs/moderation/page";
 import { PERMISSIONS_BY_ROLE } from "@/lib/authz";
 import { MAX_QUESTION_ANSWER } from "@/lib/limits";
-import { MODERATION_CHOICES, NAME_MODERATION_REFUSAL, NAME_MODERATION_SANCTION } from "@/lib/moderation-copy";
+import { aiSwitchCopy, MODERATION_CHOICES, NAME_MODERATION_REFUSAL, NAME_MODERATION_SANCTION } from "@/lib/moderation-copy";
 import { newQuestionsLabel } from "@/lib/question-arrivals";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
 import { bolded, headings, links, markup, normalise, source, text } from "./support/docs";
@@ -120,8 +120,10 @@ describe("the Moderation guide describes the AI the way the product does", () =>
   it("describes a mode change the way the confirmation does", () => {
     expect(ROOM_MODERATION).toContain("become visible to everyone, including on the projector");
     expect(guide).toContain("becomes visible to everyone at once, including on the projector");
-    expect(ROOM_MODERATION).toContain("Existing waiting questions will not be re-judged");
-    expect(guide).toContain("Questions already waiting are not re-judged");
+    expect(ROOM_MODERATION).toContain("aiSwitchCopy(confirmation.aiCount ?? 0)");
+    expect(aiSwitchCopy(2)).toContain("review the 2 questions waiting for you, and every new question");
+    expect(guide).toContain("reviews new questions and the waiting questions named in the confirmation");
+    expect(guide).toContain("Questions sent back by a moderator or already reviewed by AI keep their state");
     expect(ROOM_MODERATION).toContain("keep their current state");
     expect(guide).toContain("keep their state");
   });

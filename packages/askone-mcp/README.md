@@ -45,7 +45,7 @@ claude mcp add --transport http askone https://askone.org/api/mcp \
   --scope project --header 'Authorization: Bearer ${ASKONE_API_TOKEN}'
 ```
 
-This and the local command below write `.mcp.json` holding only the variable's name; Claude Code fills in the value from your environment when it starts, and the file is safe to commit.
+This and the local command below write `.mcp.json` holding only the variable's name; Claude Code fills in the value from your environment when it starts, and the file is safe to commit. Start Claude Code from a shell where the variable is set; in a new terminal, set it again first.
 
 #### Local: the `askone-mcp` package (Node.js 20.3+)
 

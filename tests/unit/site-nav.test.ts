@@ -69,10 +69,19 @@ describe("SiteNav", () => {
     expect(sheet).not.toMatch(/<(details|summary)\b/);
   });
 
-  it.each(["/pricing", "/docs", "/live-qa", "/mcp"])("marks %s in its desktop and phone menu", path => {
+  it.each(["/pricing", "/docs", "/live-qa", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
     const markup = full(false, path);
     const markedLinks = [...markup.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(([anchor]) => hrefs(anchor)[0]);
     expect(markedLinks).toEqual([path, path]);
+  });
+
+  it("names Claude and MCP and API separately in both Works with menus", () => {
+    const { panels, sheet } = parts(full(false));
+    expect(panels).toHaveLength(2);
+    expect(panels[1]).toMatch(/href="\/claude"[^>]*><span class="site-nav__name">Claude<\/span>/);
+    expect(panels[1]).toMatch(/href="\/mcp"[^>]*><span class="site-nav__name">MCP and API<\/span>/);
+    expect(sheet).toMatch(/href="\/claude"[^>]*>Claude</);
+    expect(sheet).toMatch(/href="\/mcp"[^>]*>MCP and API</);
   });
 
   it.each([undefined, "ABC123"])("shares all editorial destinations and their order with the footer (demo: %s)", demoCode => {

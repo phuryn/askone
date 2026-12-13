@@ -22,6 +22,7 @@ import Meet, { metadata as meetMetadata } from "@/app/docs/meet/page";
 import Slides, { metadata as slidesMetadata } from "@/app/docs/slides/page";
 import Zoom, { metadata as zoomMetadata } from "@/app/docs/zoom/page";
 import ChatGPT, { metadata as chatgptMetadata } from "@/app/docs/chatgpt/page";
+import Claude, { metadata as claudeMetadata } from "@/app/docs/claude/page";
 import { DOCS_GUIDES, DOCS_INDEX, DOCS_INTEGRATIONS, DOCS_SITEMAP_PATHS } from "@/lib/docs";
 import { headings, links, markup, source, text } from "./support/docs";
 
@@ -44,6 +45,7 @@ const GUIDES: Record<string, [ComponentType, Metadata]> = {
   "/docs/slides": [Slides, slidesMetadata],
   "/docs/zoom": [Zoom, zoomMetadata],
   "/docs/chatgpt": [ChatGPT, chatgptMetadata],
+  "/docs/claude": [Claude, claudeMetadata],
 };
 const REGISTERED = [...DOCS_GUIDES, ...DOCS_INTEGRATIONS];
 const APP = join(process.cwd(), "src", "app");
@@ -59,6 +61,7 @@ const PRODUCTS: Record<string, string> = {
   "/docs/meet": "/google-meet",
   "/docs/slides": "/google-slides",
   "/docs/chatgpt": "/chatgpt",
+  "/docs/claude": "/claude",
   "/docs/mcp": "/mcp",
 };
 
@@ -149,7 +152,7 @@ describe("the sitemap carries the documentation", () => {
     expect(paths).toContain("/pricing"); // the real sitemap, not an empty list
     for (const path of [
       "/docs", ...DOCS_GUIDES.map(guide => guide.href),
-      "/zoom", "/google-meet", "/google-slides", "/chatgpt", "/mcp",
+      "/zoom", "/google-meet", "/google-slides", "/chatgpt", "/claude", "/mcp",
     ]) {
       expect(paths, path).toContain(path);
     }
@@ -162,7 +165,7 @@ describe("the sitemap carries the documentation", () => {
     // Held out until L44 for a reason that had expired (`src/lib/docs.ts`);
     // each guide has its own canonical and is indexable (owner, 2026-12-10:
     // "Why integration guides are not in the Sitemap?").
-    for (const path of ["/docs/zoom", "/docs/meet", "/docs/slides", "/docs/chatgpt", "/docs/mcp", "/support"]) {
+    for (const path of ["/docs/zoom", "/docs/meet", "/docs/slides", "/docs/chatgpt", "/docs/claude", "/docs/mcp", "/support"]) {
       expect(paths, path).toContain(path);
     }
   });

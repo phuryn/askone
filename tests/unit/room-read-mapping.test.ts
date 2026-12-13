@@ -31,7 +31,7 @@ function roomRow(overrides: Partial<TestRoomRow> = {}): TestRoomRow {
   return {
     id: "room-a", code: "ABC123", name: "Workshop", description: "HOST-NOTE-CANARY",
     duplicated_from: null, branding_enabled: false, status: "open", participant_cap: 100,
-    moderation: "manual", ai_question_allowance: null, api_creation_payload: null, moderated: true,
+    moderation: "manual", ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true,
     opened_at: "2026-09-16T13:28:30Z", closed_at: null, purge_after: null,
     created_at: "2026-09-15T10:00:00Z", starts_at: null, starts_tz: null,
     workspace_id: workspace.id, request_id: "REQUEST-ID-CANARY", ...overrides,
@@ -47,6 +47,10 @@ function readQuery(data: unknown, count?: number) {
     in: vi.fn().mockResolvedValue(result),
     then: (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve(result).then(resolve, reject),
   };
+}
+
+function consolePage(questions: unknown[] = []) {
+  return { snapshot: "5:6:", questions, rejected: [], rejectedCount: 0 };
 }
 
 function mockHostRoom(row: TestRoomRow) {
@@ -96,7 +100,8 @@ beforeEach(() => {
   mocks.entitlements.mockResolvedValue(FREE);
   mocks.token.mockResolvedValue("returned-cookie-hash");
   mocks.rpc.mockImplementation((name: string) => Promise.resolve({
-    data: name === "room_report" ? emptyReport : name === "room_surveys" ? { surveys: [] } : [], error: null,
+    data: name === "room_report" ? emptyReport : name === "room_surveys" ? { surveys: [] }
+      : name === "console_question_page" ? consolePage() : [], error: null,
   }));
 });
 afterEach(() => vi.useRealTimers());
@@ -117,13 +122,21 @@ describe("member room mapping", () => {
     const cursor = { bucket: 1, pin: 1, score: -1, time: "123456", id: "00000000-0000-4000-8000-000000000001" };
     const rows = Array.from({ length: 51 }, (_, index) => ({ ...snapshot(roomRow()).questions[0],
       id: `question-${index}`, status: "approved", cursor: { ...cursor, time: String(123456 + index) } }));
-    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "question_feed" ? rows : emptyReport, error: null }));
+    mocks.rpc.mockImplementation((name: string) => Promise.resolve({
+      data: name === "question_feed" ? rows : name === "console_question_page" ? consolePage(rows) : emptyReport, error: null,
+    }));
     const result = await hostRoomView("ABC123", { sort: "recent", cursor: JSON.stringify(cursor) }, view);
-    expect(mocks.rpc).toHaveBeenCalledWith("question_feed", {
-      p_room_id: "room-a", p_participant_id: undefined, p_moderator: view !== "audience",
-      p_sort: "recent", p_after: cursor, p_limit: 50,
-      p_view: view === "moderate" ? "queue" : view === "answered" ? "answered" : "active",
-    });
+    if (view === "audience") {
+      expect(mocks.rpc).toHaveBeenCalledWith("question_feed", {
+        p_room_id: "room-a", p_participant_id: undefined, p_moderator: false,
+        p_sort: "recent", p_after: cursor, p_limit: 50, p_view: "active",
+      });
+    } else {
+      expect(mocks.rpc).toHaveBeenCalledWith("console_question_page", {
+        p_room_id: "room-a", p_sort: "recent", p_after: cursor, p_view: view === "moderate" ? "queue" : "answered",
+      });
+      expect(result?.questionSnapshot).toBe("5:6:");
+    }
     // undefined is omitted in transport, selecting question_feed's SQL default
     // null. These unit assertions prove the request, not SQL visibility itself.
     expect(mocks.token).not.toHaveBeenCalled();
@@ -189,7 +202,7 @@ describe("member room mapping", () => {
         { id: "00000000-0000-4000-8000-000000000003", label: "Second", position: 2, count: 0 },
       ],
     }] };
-    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "room_report" ? result : [], error: null }));
+    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "room_report" ? result : consolePage(), error: null }));
     const first = await hostRoomView("ABC123");
     expect(first?.report).toEqual(result);
     expect(first?.surveys).toBe(first?.report?.surveys);
@@ -386,7 +399,7 @@ describe("public snapshot mapping", () => {
     // 50 rows on this page, three of them unnumbered: 50 before + 47.
     expect(JSON.parse(second!.nextCursor!)).toMatchObject({ view: "audience", ranked: 97 });
     mockHostRoom(roomRow());
-    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "question_feed" ? questions : emptyReport, error: null }));
+    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "console_question_page" ? consolePage(questions) : emptyReport, error: null }));
     const console = await hostRoomView("ABC123", { sort: "top", cursor: JSON.stringify({ ...cursor, view: "moderate", ranked: 50 }) });
     expect(JSON.parse(console!.nextCursor!)).toMatchObject({ view: "moderate", ranked: 97 });
   });

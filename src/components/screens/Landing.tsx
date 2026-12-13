@@ -289,9 +289,9 @@ export function Landing({ origin, demoCode, demoQr }: { origin: string; demoCode
         <LanderSection>
           <LanderHead>AskOne in meetings, presentations and AI chats</LanderHead>
           <LanderSub>
-            Run Q&amp;A in the browser or a meeting side panel, add a join slide to your deck, or ask
-            ChatGPT to open a room or poll. Connect an AskOne organization to Claude or another
-            MCP client to run sessions from there.
+            Run Q&amp;A in the browser or a meeting side panel, add a join slide to your deck, or host with
+            an AskOne plugin for ChatGPT or Claude. Connect an MCP client to your AskOne organization to
+            run sessions from other tools.
           </LanderSub>
           <LanderCta>
             {INTEGRATION_LINKS.map(({ href, label }) => (

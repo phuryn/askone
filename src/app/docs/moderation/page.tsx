@@ -97,8 +97,11 @@ export default function ModerationPage() {
               approved, answered, waiting or rejected keep their state.
             </li>
             <li>
-              <strong>To AI moderation</strong>: the AI reviews new questions first. Questions already
-              waiting are not re-judged; you still decide them.
+              <strong>To AI moderation</strong>: the AI reviews new questions and the waiting questions
+              named in the confirmation. Questions sent back by a moderator or already reviewed by AI
+              keep their state. Review continues while a console is open, including in another tab.
+              If you close the console, you can reopen it to resume. Anything the AI cannot review
+              keeps waiting for you.
             </li>
           </ul>
           <ReadingCallout kind="Note">
@@ -118,8 +121,8 @@ export default function ModerationPage() {
           <ul>
             <li>
               <strong>Approve</strong> or <strong>Reject</strong> a waiting question. An approved
-              question reaches the phones and the projector. A question you reject reaches no screen,
-              and cannot be brought back.
+              question reaches the phones and the projector. A question you reject is hidden from the room.
+              The row stays in place and offers <strong>Undo</strong> for eight seconds.
             </li>
             <li>
               <strong>Pin</strong> marks an approved question <strong>Up next</strong> for the whole
@@ -134,7 +137,9 @@ export default function ModerationPage() {
               characters, shown under the question as <strong>From the host</strong> on the phones and
               the projector. <strong>Save comment</strong> leaves the question&rsquo;s status alone;{" "}
               <strong>Save and mark answered</strong> does both. <strong>Edit comment</strong> and{" "}
-              <strong>Remove comment</strong> change it later.
+              <strong>Remove comment</strong> change it later. The order stays in place while you write.
+              If someone marks the question answered, you can still save. If they hide it, send it back
+              or delete it, you can copy your draft.
             </li>
             <li>
               <strong>Send back</strong>, in an approved question&rsquo;s <strong>&hellip;</strong> menu,

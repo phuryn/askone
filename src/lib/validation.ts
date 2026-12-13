@@ -69,6 +69,8 @@ export const moderationConfirmation = z.object({
   moderation: roomModerationMode.optional(),
   pendingCount: z.number().int().nonnegative(),
   pendingToken: z.string().regex(/^[0-9a-f]{32}$/),
+  aiCount: z.number().int().nonnegative().optional(),
+  aiToken: z.string().regex(/^[0-9a-f]{32}$/).optional(),
 }).transform(value => ({ ...value, moderation: value.moderation ?? (value.moderated ? "manual" as const : "none" as const) }));
 export type ModerationConfirmation = z.infer<typeof moderationConfirmation>;
 export const roomModerationInput = z.object({

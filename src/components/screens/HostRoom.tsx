@@ -42,6 +42,8 @@ import { ModeratedQuestions } from "./ModeratedQuestions";
 import { PreparedRoomEditor } from "./PreparedRoomEditor";
 import { RoomNameEditor } from "./RoomNameEditor";
 import { RoomModeration } from "./RoomModeration";
+import { RoomAiReview } from "./RoomAiReview";
+import type { AiReviewProgress } from "@/lib/moderation-copy";
 import { RoomDescription } from "./RoomDescription";
 import { RoomActions } from "./RoomActions";
 import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
@@ -71,6 +73,8 @@ export function HostRoom({
   questions,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
+  questionSnapshot = null,
+  aiReviewProgress = null,
   aiModerationPaused = false,
   surveys,
   report,
@@ -84,6 +88,8 @@ export function HostRoom({
   questions: Question[];
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
+  questionSnapshot?: string | null;
+  aiReviewProgress?: AiReviewProgress | null;
   aiModerationPaused?: boolean;
   surveys: Survey[];
   report: Report | null;
@@ -213,6 +219,7 @@ export function HostRoom({
                 </TabsNavigation>
               </Cluster>}
             </PanelHead>
+            {aiReviewProgress && <RoomAiReview code={room.code} progress={aiReviewProgress} />}
             {aiModerationPaused && <PanelPane><PanelNote>{canModerate
               ? "AI moderation is paused for today. New questions wait for you."
               : "AI moderation is paused for today. New questions wait for a moderator."}</PanelNote></PanelPane>}
@@ -220,7 +227,7 @@ export function HostRoom({
                 every row known rather than holding them all as arrivals. */}
             <ModeratedQuestions key={`${view}:${options.sort}:${options.cursor ?? ""}`}
               code={room.code} questions={questions} aiRejectedQuestions={aiRejectedQuestions}
-              aiRejectedCount={aiRejectedCount} canModerate={canModerate} canBan={canBan} closed={closed}
+              aiRejectedCount={aiRejectedCount} snapshot={questionSnapshot} canModerate={canModerate} canBan={canBan} closed={closed}
               sort={options.sort} view={view} atEnd={!nextCursor} rankFrom={rankBefore(options.cursor)} />
             <FeedPages base={`/rooms/${room.code}`} cursor={options.cursor} nextCursor={nextCursor} sort={options.sort} view={view} />
           </Panel></div>}

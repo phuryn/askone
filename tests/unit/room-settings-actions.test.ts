@@ -22,7 +22,7 @@ import { moderationConfirmation, roomModerationInput } from "@/lib/validation";
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
 const caller = { userId: "user-a", orgId: "org-a", orgRole: "org:admin" };
 const room = { id: "room-a", code: "ABC123", status: "open", moderated: true };
-const snapshot = { moderated: true, pendingCount: 4, pendingToken: "a".repeat(32) };
+const snapshot = { moderated: true, pendingCount: 4, pendingToken: "a".repeat(32), aiCount: 2, aiToken: "c".repeat(32) };
 const input = { moderation: "none" as const, pendingToken: snapshot.pendingToken };
 const operations = [
   ["rename", () => updateRoomName("ABC123", "Renamed")],
@@ -79,16 +79,24 @@ describe("room settings contracts", () => {
   it("loads a snapshot without a mutation or question/participant details", async () => {
     mocks.rpc.mockResolvedValue({ data: { ...snapshot, body: "PRIVATE", participant: "SECRET" }, error: null });
     expect(await previewRoomModeration("ABC123")).toEqual({ confirmation: { ...snapshot, moderation: "manual" } });
-    expect(mocks.rpc).toHaveBeenCalledWith("room_moderation_state", { p_room_id: room.id });
+    expect(mocks.rpc).toHaveBeenCalledWith("console_moderation_confirmation", { p_room_id: room.id, p_workspace_id: workspace.id });
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
   it("passes the confirmed digest to the locked SQL write and refreshes all surfaces", async () => {
     expect(await updateRoomModeration("ABC123", input)).toEqual({ ok: true });
-    expect(mocks.rpc).toHaveBeenCalledWith("set_room_moderation", {
-      p_room_id: room.id, p_moderated: false, p_moderation: "none",
+    expect(mocks.rpc).toHaveBeenCalledWith("set_console_moderation", {
+      p_room_id: room.id, p_workspace_id: workspace.id, p_moderation: "none",
       p_ai_allowance: undefined, p_pending_token: snapshot.pendingToken,
     });
     expect(mocks.revalidate).toHaveBeenCalledTimes(4);
+  });
+  it("uses the distinct confirmed AI waiting set and the current allowance", async () => {
+    mocks.current.mockResolvedValue({ workspace, caller, entitlements: { aiQuestionLimit: 1000 } });
+    expect(await updateRoomModeration("ABC123", { moderation: "ai", pendingToken: snapshot.aiToken })).toEqual({ ok: true });
+    expect(mocks.rpc).toHaveBeenCalledWith("set_console_moderation", {
+      p_room_id: room.id, p_workspace_id: workspace.id, p_moderation: "ai",
+      p_ai_allowance: 1000, p_pending_token: snapshot.aiToken,
+    });
   });
   it("returns a refreshed confirmation without retrying a stale write automatically", async () => {
     const fresh = { ...snapshot, pendingCount: 5, pendingToken: "b".repeat(32) };

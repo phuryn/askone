@@ -36,11 +36,14 @@ import {
   id as uuid,
 } from "@/lib/validation";
 import { hostPreparedRoomInput, hostQuestionAnswer, hostRoomName, hostSurveyInput } from "@/lib/host-text";
-import { canonicalizeTimeZone, instantToWallTime } from "@/lib/time";
+import { canonicalizeTimeZone, instantToWallTime, timestampKey } from "@/lib/time";
 import { type Visitor, CookiesRequired, ParticipantBanned, RoomFull, RoomNotOpen, requireVisitor, visitorTokenHash } from "@/lib/visitor";
 import { participantBanExpiry, participantBanMessage } from "@/lib/ban";
 import { acceptsWordCloudResponse, moderationClassifier, moderationContext, moderationStatus, nameModerationOutcome } from "@/lib/moderation-ai";
 import { hasBlocklistedWord } from "@/lib/moderation-blocklist";
+import { QUESTION_MOVED_ON } from "@/lib/presenter-controls";
+import type { ConsoleDecision, HeldQuestionState, ModerationReceipt } from "@/lib/console-moderation";
+import type { QuestionStatus } from "@/lib/rooms";
 import { cleanVisibleText, isBlankText } from "@/lib/visible-text";
 import {
   NAME_MODERATION_REFUSAL,
@@ -290,7 +293,9 @@ export async function previewRoomModeration(code: string): Promise<
 > {
   const { resolved, limited } = await roomSettingsAccess(code);
   if (limited) return limited;
-  const { data, error } = await db().rpc("room_moderation_state", { p_room_id: resolved.room.id });
+  const { data, error } = await db().rpc("console_moderation_confirmation", {
+    p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id,
+  });
   if (error) throw error;
   if (!data) notFound();
   return { confirmation: moderationConfirmation.parse(data) };
@@ -301,8 +306,8 @@ export async function updateRoomModeration(code: string, input: RoomModerationIn
   if (limited) return limited;
   const parsed = roomModerationInput.safeParse(input);
   if (!parsed.success) return { error: "Review the moderation change again before confirming." };
-  const { data, error } = await db().rpc("set_room_moderation", {
-    p_room_id: resolved.room.id, p_moderated: parsed.data.moderation !== "none",
+  const { data, error } = await db().rpc("set_console_moderation", {
+    p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id,
     p_moderation: parsed.data.moderation,
     p_ai_allowance: parsed.data.moderation === "ai" ? current.entitlements.aiQuestionLimit : undefined,
     p_pending_token: parsed.data.pendingToken,
@@ -321,6 +326,48 @@ export async function updateRoomModeration(code: string, input: RoomModerationIn
   };
   revalidateRoom(resolved.room.code);
   return { ok: true };
+}
+
+/** An open member console processes one waiting question per call. The SQL
+ * batch and claim are authoritative if another console is doing the same. */
+export async function advanceRoomAiReview(code: string, batch: string): Promise<
+  { outcome: "reviewed" | "blocklisted" | "idle" | "empty" | "ended" } | { error: string }
+> {
+  const { resolved, limited } = await consoleModerationAccess(code);
+  if (limited) return limited;
+  const reviewedBatch = z.iso.datetime({ offset: true }).parse(batch);
+  if (resolved.room.moderation !== "ai" || timestampKey(resolved.room.ai_review_batch) !== timestampKey(reviewedBatch)) {
+    return { outcome: "ended" };
+  }
+  const { data: candidate, error: readError } = await db().from("questions").select("id,body")
+    .eq("room_id", resolved.room.id).eq("ai_review_batch", reviewedBatch)
+    .eq("status", "pending").eq("moderator_decided", false).is("ai_decided_at", null).eq("ai_review_finished", false)
+    .order("created_at").order("id").limit(1).maybeSingle();
+  if (readError) throw readError;
+  if (!candidate) return { outcome: "empty" };
+
+  const question = cleanVisibleText(candidate.body);
+  const skipProvider = hasBlocklistedWord(question);
+  const args = { p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id, p_question_id: candidate.id, p_batch: reviewedBatch };
+  const { data, error } = await db().rpc("claim_waiting_question", {
+    ...args, p_skip_provider: skipProvider,
+  });
+  if (error?.code === "PT404") notFound();
+  if (error) throw error;
+  const claim = z.discriminatedUnion("outcome", [
+    z.object({ outcome: z.literal("claimed"), claim: uuid }),
+    z.object({ outcome: z.literal("waiting") }),
+    z.object({ outcome: z.literal("ended") }),
+  ]).parse(data);
+  if (claim.outcome === "ended") return { outcome: "ended" };
+  // The blocklist leaves the question for a moderator and holds no provider claim.
+  if (claim.outcome === "waiting") return { outcome: skipProvider ? "blocklisted" : "idle" };
+
+  const verdict = await questionVerdict(resolved.room, question);
+  const finish = await db().rpc("finish_waiting_question", { ...args, p_claim_id: claim.claim, ...verdict });
+  if (finish.error?.code === "PT404") notFound();
+  if (finish.error) throw finish.error;
+  return { outcome: verdict.p_status !== undefined ? "reviewed" : "idle" };
 }
 
 async function roomSettingsAccess(code: string) {
@@ -573,14 +620,63 @@ export async function updateRoomDescription(code: string, description: string): 
  *  from its code, finds the workspace that owns it and checks
  *  `question:moderate` there — so a moderator of one organization holds nothing
  *  in another, whatever question id they send. */
-export async function approveQuestion(code: string, questionId: string): Promise<ActionResult> {
-  return moderate(code, questionId, ["pending", "hidden"], "approved");
+export async function moderateConsoleQuestion(code: string, questionId: string, decision: ConsoleDecision):
+  Promise<{ receipt: ModerationReceipt } | { error: string; retryAfter?: number }> {
+  const { resolved, limited } = await consoleModerationAccess(code);
+  if (limited) return limited;
+  const { data, error } = await db().rpc("change_console_question", {
+    p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id, p_question_id: uuid.parse(questionId),
+    p_decision: z.enum(["approve", "reject", "recover"]).parse(decision),
+  });
+  if (error?.code === "PT404") notFound();
+  if (error) throw error;
+  if (!data) return { error: QUESTION_MOVED_ON };
+  // The console's existing poll reconciles this receipt. Revalidating here
+  // would also rerender the whole console after every click in Next's queue.
+  return { receipt: z.object({ token: uuid, transaction: z.string().regex(/^\d+$/) }).parse(data) };
 }
 
-/** A person's rejection is hidden everywhere. AI rejection is the narrow
- * recovery exception: its asker gets a receipt and moderators may approve it. */
-export async function rejectQuestion(code: string, questionId: string): Promise<ActionResult> {
-  return moderate(code, questionId, ["pending"], "hidden");
+export async function undoConsoleModeration(code: string, questionId: string, token: string):
+  Promise<{ transaction: string } | { error: string; retryAfter?: number }> {
+  const { resolved, limited } = await consoleModerationAccess(code);
+  if (limited) return limited;
+  const { data, error } = await db().rpc("undo_console_question", {
+    p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id, p_question_id: uuid.parse(questionId),
+    p_token: uuid.parse(token),
+  });
+  if (error?.code === "PT404") notFound();
+  if (error) throw error;
+  return data ? { transaction: data } : { error: QUESTION_MOVED_ON };
+}
+
+async function consoleModerationAccess(code: string) {
+  await assertSameOrigin();
+  const resolved = await resolveRoom(roomCode.parse(code));
+  if (!resolved) notFound();
+  const current = await currentWorkspace();
+  requireWorkspaceAccess(resolved.workspace, current?.caller ?? null, "question:moderate");
+  const limited = await rateLimit(resolved.workspace.id, current!.caller.userId, "moderate", 120);
+  return { resolved, limited };
+}
+
+/** Look up only rows a moderator still has on screen after they leave the
+ * current feed page. The usual page refresh continues to deliver all others. */
+export async function readHeldConsoleQuestions(code: string, ids: string[]): Promise<HeldQuestionState[]> {
+  await assertSameOrigin();
+  const resolved = await resolveRoom(roomCode.parse(code));
+  if (!resolved) notFound();
+  requireWorkspaceAccess(resolved.workspace, await currentCaller(), "question:moderate");
+  const parsed = z.array(uuid).min(1).max(100).parse(ids);
+  const { data, error } = await db().from("questions")
+    .select("id,status,pinned,vote_count,answer_body,answered_at,moderation_source")
+    .eq("room_id", resolved.room.id).in("id", parsed);
+  if (error) throw error;
+  return data.map(row => ({
+    id: row.id, status: row.status as QuestionStatus, pinned: row.pinned, votes: row.vote_count,
+    answer: row.status === "hidden" ? null : row.answer_body,
+    answeredAt: row.status === "hidden" ? null : row.answered_at,
+    moderationSource: row.moderation_source === "ai" ? "ai" : "person",
+  }));
 }
 
 /** An approved question can go back to the queue — the moderator who let one
@@ -841,19 +937,10 @@ export async function askQuestion(code: string, text: string, requestId: string)
     const dispatch = claim.data[0];
     status = dispatch?.status;
     if (dispatch?.claim_id) {
-      /* One paragraph is enough room context. Each question classification
-         already used 468 input tokens before any description on 2026-09-21.
-         SQL releases blocklisted questions without consuming a dispatch. */
-      const result = await moderationClassifier().classify({
-        room: cleanVisibleText(resolved.room.name),
-        description: moderationContext(resolved.room.description === null ? null : cleanVisibleText(resolved.room.description)),
-        question: parsed.data,
-      });
       const decision = await db().rpc("finish_ai_moderation_claim", {
         ...args,
         p_claim_id: dispatch.claim_id,
-        ...(result.kind !== "unavailable" ? { p_status: moderationStatus(result) } : {}),
-        ...(result.kind === "answered" ? { p_model: result.model, p_probability: result.probability } : {}),
+        ...await questionVerdict(resolved.room, parsed.data),
       });
       // The question may have been deleted during classification. The RPC
       // checks under the room lock, so the lost question needs no retry.
@@ -866,6 +953,19 @@ export async function askQuestion(code: string, text: string, requestId: string)
 
   revalidatePath(`/r/${resolved.room.code}`);
   return { ok: true, pending: status === "pending" };
+}
+
+async function questionVerdict(room: { name: string; description: string | null }, question: string) {
+  // Both entry points send the same text and bounded room context.
+  const result = await moderationClassifier().classify({
+    room: cleanVisibleText(room.name),
+    description: moderationContext(room.description === null ? null : cleanVisibleText(room.description)),
+    question,
+  });
+  return {
+    ...(result.kind !== "unavailable" ? { p_status: moderationStatus(result) } : {}),
+    ...(result.kind === "answered" ? { p_model: result.model, p_probability: result.probability } : {}),
+  };
 }
 
 export async function setVote(code: string, questionId: string, voted: boolean): Promise<ActionResult> {

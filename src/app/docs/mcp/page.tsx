@@ -11,6 +11,7 @@ import {
   MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_ROOM, MIN_SURVEY_OPTIONS,
 } from "@/lib/limits";
 import { MARKETPLACE_LISTINGS, MCP_DIRECTORY_LISTINGS } from "@/lib/marketplace";
+import { INTEGRATION_PAGES } from "@/lib/integration-pages";
 import { siteUrl } from "@/lib/site-url";
 import { MCP_BUNDLE_RELEASE, MCP_PACKAGE_VERSION, PUBLIC_REPOSITORY } from "@/lib/structured-data";
 
@@ -45,10 +46,12 @@ const SET_TOKEN = "read -rsp 'AskOne API token: ' ASKONE_API_TOKEN; echo; export
 
 const SIGN_IN_CLAUDE_CODE = `claude mcp add --transport http askone ${MCP_ENDPOINT}`;
 
+// Single quotes keep the shell from expanding the token into the command's
+// arguments; Claude Code reads the variable when it starts (round 22 #1).
 const HOSTED_CLAUDE_CODE = `claude mcp add --transport http askone ${MCP_ENDPOINT} \\
-  --header "Authorization: Bearer $ASKONE_API_TOKEN"`;
+  --scope project --header 'Authorization: Bearer \${ASKONE_API_TOKEN}'`;
 
-const LOCAL_CLAUDE_CODE = `claude mcp add askone -e ASKONE_API_TOKEN="$ASKONE_API_TOKEN" -- npx -y askone-mcp`;
+const LOCAL_CLAUDE_CODE = `claude mcp add --scope project askone -e 'ASKONE_API_TOKEN=\${ASKONE_API_TOKEN}' -- npx -y askone-mcp`;
 
 const LOCAL_JSON = `{
   "mcpServers": {
@@ -198,7 +201,7 @@ const API_SURVEY_SAMPLE = `{
 export default function McpPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="10 December 2026"
+      entry={GUIDE} updated="13 December 2026"
       details={{
         facts: {
           who: "Organization administrator connects an agent or issues a token.",
@@ -206,7 +209,7 @@ export default function McpPage() {
           audience: "A browser with cookies enabled to participate. No account needed.",
         },
         contents: Object.values(sections),
-        product: { href: "/mcp", title: "AI agents and API" },
+        product: { href: INTEGRATION_PAGES.mcp.href, title: INTEGRATION_PAGES.mcp.label },
       }}
       intro={<>
         <p>
@@ -230,10 +233,12 @@ export default function McpPage() {
     >
       <DocsSection {...sections.signIn}>
         <p>
-          In Claude, add{" "}
-          <a href={MARKETPLACE_LISTINGS.claude.url}>AskOne from the {MARKETPLACE_LISTINGS.claude.marketplace}</a>.
-          In another MCP client that supports signing in (OAuth), add <code>{MCP_ENDPOINT}</code> as the
-          server URL, with no header. Either way, the client opens AskOne&rsquo;s sign-in:
+          For the plugin in Claude or Claude Code, or the standalone Claude connector, see{" "}
+          <Link href={INTEGRATION_PAGES.claude.guide}>the AskOne for Claude guide</Link>.
+        </p>
+        <p>
+          For a direct connection in an MCP client that supports signing in (OAuth), add <code>{MCP_ENDPOINT}</code> as the
+          server URL, with no header. The client opens AskOne&rsquo;s sign-in.
         </p>
         <ol>
           <li>Sign in with your AskOne account.</li>
@@ -244,7 +249,7 @@ export default function McpPage() {
           </li>
           <li>Allow the access the client asks for.</li>
         </ol>
-        <p>In Claude Code, add the server, then run <code>/mcp</code> and choose askone to sign in:</p>
+        <p>To add just the server in Claude Code, run this command, then run <code>/mcp</code> and choose askone to sign in.</p>
         <GuideCodeBlock code={SIGN_IN_CLAUDE_CODE} />
         <p>
           The connection can read and change that one organization&rsquo;s rooms, like a token that can
@@ -281,7 +286,7 @@ export default function McpPage() {
           change rooms with an older token, create a new one, put it in your configuration and revoke
           the old one.
         </p>
-        <p>The commands below read the token from <code>ASKONE_API_TOKEN</code>. To set it without leaving it in your shell history:</p>
+        <p>The commands below read the token from <code>ASKONE_API_TOKEN</code>. Set it with a prompt, so it stays out of your shell history:</p>
         <GuideCodeBlock code={SET_TOKEN} />
       </DocsSection>
 
@@ -292,7 +297,12 @@ export default function McpPage() {
           custom header to a Streamable HTTP server can use it. In Claude Code:
         </p>
         <GuideCodeBlock code={HOSTED_CLAUDE_CODE} />
-        <p>This stores the token in your local Claude Code configuration; keep that file private.</p>
+        <p>
+          This and the local command below write <code>.mcp.json</code> holding only the variable&rsquo;s name,
+          in single quotes so the shell never puts the token in a command&rsquo;s arguments. Claude Code fills in
+          the value from your environment when it starts, and the file is safe to commit. Start Claude Code
+          from a shell where the variable is set; in a new terminal, set it again first.
+        </p>
       </DocsSection>
 
       <DocsSection {...sections.local}>

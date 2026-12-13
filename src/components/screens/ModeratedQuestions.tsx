@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowUp, Check, Hourglass, MessageSquarePlus, MessageSquareText, Pin, ShieldCheck, Trash, Undo2, UserX, X } from "lucide-react";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
 import {
@@ -26,11 +27,12 @@ import {
 } from "@/components/kit";
 import {
   markAnswered, markUnanswered, setPinned,
-  approveQuestion,
   banParticipant,
   deleteAiRejectedQuestions,
   deleteQuestion,
-  rejectQuestion,
+  moderateConsoleQuestion,
+  readHeldConsoleQuestions,
+  undoConsoleModeration,
   unapproveQuestion,
   type ActionResult,
 } from "@/app/actions";
@@ -40,6 +42,8 @@ import { takesRank, type FeedOptions, type MemberFeedView } from "@/lib/feed";
 import { rankQuestions } from "@/lib/question-order";
 import { banTimeLeft } from "@/lib/ban";
 import { newQuestionsLabel, splitArrivals } from "@/lib/question-arrivals";
+import { inHeldOrder, reconcileDecision, snapshotIncludes, type ConsoleDecision, type HeldQuestionState, type HeldRow, type RowDecision } from "@/lib/console-moderation";
+import { PRESENTER_UNDO_MS } from "@/lib/presenter-controls";
 import { QuestionAnswer } from "./QuestionAnswer";
 
 /** The moderator's queue.
@@ -60,6 +64,7 @@ export function ModeratedQuestions({
   questions,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
+  snapshot = null,
   canModerate,
   canBan,
   closed = false,
@@ -72,6 +77,7 @@ export function ModeratedQuestions({
   questions: Question[];
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
+  snapshot?: string | null;
   canModerate: boolean;
   canBan: boolean;
   closed?: boolean;
@@ -84,7 +90,7 @@ export function ModeratedQuestions({
   const [pending, startMoving] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [bannedUntil, setBannedUntil] = useState<string | null>(null);
-  const [editingComment, setEditingComment] = useState<string | null>(null);
+  const [editingComment, setEditingComment] = useState<{ id: string; startedAnswered: boolean } | null>(null);
   const [deletion, setDeletion] = useState<Question | "ai-rejected" | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteStatus, setDeleteStatus] = useState<string | null>(null);
@@ -93,19 +99,67 @@ export function ModeratedQuestions({
   const deleteDescription = useId();
   const commentTriggers = useRef(new Map<string, HTMLButtonElement>());
   const [optimistic, moveOptimistic] = useOptimistic(questions, applyMove);
-  const [rejected, removeRejected] = useOptimistic(aiRejectedQuestions,
-    (state, id: string) => state.filter(question => question.id !== id));
+  const [decisions, setDecisions] = useState<Record<string, RowDecision>>({});
+  const [hold, setHold] = useState<{ main: HeldRow[]; rejected: HeldRow[] } | null>(null);
+  const [now, setNow] = useState(0);
+  const [heldStates, setHeldStates] = useState<{ key: string; rows: Map<string, HeldQuestionState> } | null>(null);
+  const router = useRouter();
+  const rows = useRef(new Map<string, HTMLElement>());
+  const editorOffset = useRef<number | null>(null);
+  const writing = useRef(new Set<string>());
+  const lastClick = useRef<{ id: string; x: number; y: number; scroll: number; time: number } | null>(null);
+  const queuedUndo = useRef(new Set<string>());
   const audience = view === "audience";
   const answeredView = view === "answered";
-  const visible = optimistic.filter(q => q.status !== "hidden" && (answeredView
+  const latest = new Map([...optimistic, ...aiRejectedQuestions].map(q => [q.id, q]));
+  const reconciled = new Map(latest);
+  for (const [id, decision] of Object.entries(decisions)) {
+    const row = reconcileDecision(decision, latest.get(id), snapshot);
+    if (row) reconciled.set(id, row);
+    else reconciled.delete(id);
+  }
+  const visible = [...reconciled.values()].filter(q => q.status !== "hidden" && (answeredView
     ? q.status === "answered"
     : audience ? q.status === "approved" : q.status !== "answered"));
+  const rejected = [...reconciled.values()].filter(q => q.status === "hidden" && q.moderationSource === "ai");
 
   // Arrivals wait behind a count instead of pushing the queue down under the
   // moderator's pointer (`src/lib/question-arrivals.ts`). HostRoom keys this
   // component by view, sort and page, so each of those starts with all known.
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set(questions.map(q => q.id)));
-  const { shown, held } = splitArrivals(visible, known);
+  const { shown, held } = splitArrivals(visible, known, hold !== null);
+  const mainRows = inHeldOrder(hold?.main ?? null, rankQuestions(shown, sort));
+  const rejectedRows = inHeldOrder(hold?.rejected ?? null, rankQuestions(rejected, "recent"));
+  const missingIds = hold ? [...hold.main, ...hold.rejected].map(row => row.question.id)
+    .filter(id => (!latest.has(id) || decisions[id]?.error) && !writing.current.has(id)).sort().join(",") : "";
+  const stateKey = `${snapshot}|${missingIds}`;
+  useEffect(() => {
+    if (!missingIds) return;
+    let active = true;
+    // A row falling off a ranked page looks just like a delete in the page
+    // response. Read it by ID before saying what happened or disabling a save.
+    void attempt(() => readHeldConsoleQuestions(code, missingIds.split(","))).then(result => {
+      if (active && !("error" in result)) setHeldStates({ key: stateKey, rows: new Map(result.map(row => [row.id, row])) });
+    });
+    return () => { active = false; };
+  }, [code, missingIds, stateKey]);
+  const observed = heldStates?.key === stateKey ? heldStates.rows : undefined;
+
+  useLayoutEffect(() => {
+    if (!editingComment) {
+      editorOffset.current = null;
+      return;
+    }
+    const editor = rows.current.get(editingComment.id)?.querySelector("textarea");
+    if (!editor) return;
+    const offset = editor.getBoundingClientRect().top + window.scrollY;
+    // Preserve the editor's viewport position if an updating row above it
+    // changes height. Absolute placement also lets the moderator scroll.
+    if (editorOffset.current !== null && offset !== editorOffset.current) {
+      window.scrollBy({ top: offset - editorOffset.current, behavior: "instant" });
+    }
+    editorOffset.current = offset;
+  });
   const shownUnknown = shown.filter(q => !known.has(q.id)).map(q => q.id).join(",");
   useEffect(() => {
     // An empty queue shows its first arrivals at once. Remember them, or the
@@ -113,6 +167,27 @@ export function ModeratedQuestions({
     if (shownUnknown) setKnown(prev => new Set([...prev, ...shownUnknown.split(",")]));
   }, [shownUnknown]);
   const listStart = useRef<HTMLDivElement>(null);
+  const deadlines = Object.values(decisions).map(row => row.until).filter((until): until is number => until !== undefined && until > now);
+  const nextDeadline = Math.min(...deadlines);
+  const busyDeciding = Object.values(decisions).some(row => row.phase === "writing" || row.phase === "undoing");
+  useEffect(() => {
+    if (!Number.isFinite(nextDeadline)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextDeadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextDeadline]);
+  useEffect(() => {
+    if (hold && !busyDeciding && !editingComment && !Number.isFinite(nextDeadline)) setHold(null);
+  }, [hold, busyDeciding, editingComment, nextDeadline]);
+  useEffect(() => {
+    const finished = Object.entries(decisions).filter(([, row]) => row.until !== undefined && row.until <= now
+      && (row.error || snapshotIncludes(snapshot, row.transaction)));
+    if (finished.length === 0) return;
+    setDecisions(current => {
+      const next = { ...current };
+      for (const [id, row] of finished) if (next[id] === row) delete next[id];
+      return next;
+    });
+  }, [decisions, now, snapshot]);
   useEffect(() => {
     // The trigger can disappear with its question or the entire recovery list.
     // Bring the result into view even when that list followed a long queue.
@@ -120,6 +195,7 @@ export function ModeratedQuestions({
   }, [deleteStatus]);
 
   function reveal() {
+    if (hold) return;
     setKnown(new Set(visible.map(q => q.id)));
     requestAnimationFrame(() => {
       const start = listStart.current;
@@ -132,10 +208,84 @@ export function ModeratedQuestions({
   /* Always mounted, empty when nothing waits, so a screen reader hears the
      count arrive; it floats, so appearing moves nothing on the page. */
   const arrivals = <div className="feed-new" role="status">
-    {held.length > 0 && <Btn variant="primary" size="sm" tap type="button" onClick={reveal}>
+    {held.length > 0 && <Btn variant="primary" size="sm" tap type="button" disabled={Boolean(hold)} onClick={reveal}>
       {newQuestionsLabel(held.length)} <Icon glyph={ArrowUp} size={14} />
     </Btn>}
   </div>;
+
+  function holdOrder() {
+    if (hold) return;
+    const measure = ({ question }: HeldRow) => ({ question, minHeight: rows.current.get(question.id)?.getBoundingClientRect().height });
+    setHold({ main: mainRows.map(measure), rejected: rejectedRows.map(measure) });
+  }
+
+  function rowRef(id: string) {
+    return (node: HTMLElement | null) => {
+      if (node) rows.current.set(id, node);
+      else rows.current.delete(id);
+    };
+  }
+
+  function decide(event: MouseEvent, question: Question, decision: ConsoleDecision) {
+    const { id } = question;
+    const last = lastClick.current;
+    if (writing.current.has(id) || event.detail > 1 || (event.detail > 0 && last && last.id !== id && last.scroll === window.scrollY
+      && event.timeStamp - last.time < 500 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 4)) return;
+    lastClick.current = { id, x: event.clientX, y: event.clientY, scroll: window.scrollY, time: event.timeStamp };
+    holdOrder();
+    writing.current.add(id);
+    const row: RowDecision = { before: question, decision, phase: "writing" };
+    setDecisions(current => ({ ...current, [id]: row }));
+    if (decision === "recover") setKnown(current => new Set(current).add(id));
+    void attempt(() => moderateConsoleQuestion(code, id, decision)).then(result => {
+      writing.current.delete(id);
+      const requestedUndo = queuedUndo.current.delete(id);
+      const until = Date.now() + PRESENTER_UNDO_MS;
+      if ("error" in result) {
+        setDecisions(current => ({ ...current, [id]: { ...row, phase: "failed", error: result.error, until } }));
+        router.refresh();
+      } else {
+        const committed: RowDecision = { ...row, phase: "committed", receipt: result.receipt, transaction: result.receipt.transaction, until };
+        if (requestedUndo) undo(committed);
+        else setDecisions(current => ({ ...current, [id]: committed }));
+      }
+    });
+  }
+
+  function undo(row: RowDecision) {
+    const { before: { id }, receipt } = row;
+    if (row.phase === "writing") {
+      queuedUndo.current.add(id);
+      setDecisions(current => ({ ...current, [id]: { ...row, phase: "undoing" } }));
+      return;
+    }
+    if (!receipt || !row.until || row.until <= Date.now() || writing.current.has(id)) return;
+    writing.current.add(id);
+    setDecisions(current => ({ ...current, [id]: { ...row, phase: "undoing", transaction: undefined } }));
+    void attempt(() => undoConsoleModeration(code, id, receipt.token)).then(result => {
+      writing.current.delete(id);
+      setDecisions(current => ({
+        ...current, [id]: "error" in result
+          ? { ...row, phase: "undo-failed", error: result.error, until: Date.now() + PRESENTER_UNDO_MS }
+          : { ...row, phase: "undone", transaction: result.transaction },
+      }));
+      if ("error" in result) router.refresh();
+    });
+  }
+
+  function decisionActions(row: RowDecision | undefined) {
+    if (!row) return null;
+    const expired = row.until !== undefined && row.until <= now;
+    if (expired && row.phase !== "undoing" && (!hold || row.error)) return null;
+    if (row.error) return <span role="alert"><FieldError>{row.error}</FieldError></span>;
+    const undoing = row.phase === "undoing";
+    const done = row.phase === "committed";
+    return <>
+      <span role="status">{undoing ? "Undoing…" : row.phase === "undone" ? "Undone" : row.decision === "reject" ? "Rejected" : "Approved"}</span>
+      {((done && !expired) || row.phase === "writing") &&
+        <MonoAction type="button" btn onClick={event => { if (event.detail <= 1) undo(row); }}><Icon glyph={Undo2} size={12} /> Undo</MonoAction>}
+    </>;
+  }
 
   function move(id: string, to: Question["status"], act: () => Promise<ActionResult>) {
     startMoving(async () => {
@@ -204,7 +354,6 @@ export function ModeratedQuestions({
       {({ close, confirm }) => <>
         {canSendBack && <MonoAction type="button" btn disabled={pending} onClick={() => {
           close();
-          setEditingComment(null);
           move(q.id, "pending", () => unapproveQuestion(code, q.id));
         }}><Icon glyph={Undo2} size={12} /> {QUESTION_CONTROLS.sendBack}</MonoAction>}
         {canBanParticipant && <MonoAction
@@ -232,26 +381,30 @@ export function ModeratedQuestions({
   const banStatus = bannedUntil
     ? <PanelPane><PanelNote><span role="status">Participant banned. They can take part again {banTimeLeft(bannedUntil)}. Their existing questions stay hidden.</span></PanelNote></PanelPane>
     : null;
-  const rejectedBlock = canModerate && !audience && !answeredView && aiRejectedCount > 0
+  const rejectedBlock = canModerate && !audience && !answeredView && (aiRejectedCount > 0 || rejectedRows.length > 0)
     ? <PanelDisclosure title={`Rejected by AI (${aiRejectedCount})`} hint="Only moderators and admins can see this list.">
       <PanelPane actions>
         <PanelNote>Delete them when you have checked them.</PanelNote>
-        <Btn type="button" variant="danger" size="sm" tap disabled={pending} onClick={() => openDeletion("ai-rejected")}>
-          <Icon glyph={Trash} size={14} /> {aiRejectedCount === 1 ? "Delete 1…" : `Delete all ${aiRejectedCount}…`}
+        <Btn type="button" variant="danger" size="sm" tap disabled={pending || aiRejectedCount === 0} onClick={() => openDeletion("ai-rejected")}>
+          <Icon glyph={Trash} size={14} /> {aiRejectedCount === 0 ? "Delete all…" : aiRejectedCount === 1 ? "Delete 1…" : `Delete all ${aiRejectedCount}…`}
         </Btn>
       </PanelPane>
-      {rejected.map(q => <QRow key={q.id} variant="pending" gutter={<Icon glyph={X} size={13} />} text={q.text}
-        meta={<><Chip>Rejected by AI</Chip>{q.byName && <By>{q.byName}</By>}</>}
-        actions={<MonoAction btn disabled={pending} onClick={() => startMoving(async () => {
-          // The moderator's own recovery is not an arrival: it joins the queue
-          // in place rather than waiting behind the count it would otherwise add.
-          setKnown(prev => new Set(prev).add(q.id));
-          removeRejected(q.id);
-          const result = await attempt(() => approveQuestion(code, q.id));
-          setError("error" in result ? result.error : null);
-        })}><Icon glyph={ShieldCheck} size={12} /> {QUESTION_CONTROLS.approve}</MonoAction>}
+      {rejectedRows.map(({ question: heldQuestion, minHeight }) => {
+        const lookedUp = observed?.get(heldQuestion.id);
+        const q = lookedUp ? { ...heldQuestion, ...lookedUp } : reconciled.get(heldQuestion.id) ?? heldQuestion;
+        const decision = decisions[q.id];
+        const available = q.status === "hidden" && q.moderationSource === "ai"
+          && (decision?.error ? Boolean(lookedUp) : rejected.some(row => row.id === q.id));
+        const receipt = decisionActions(decision);
+        return <QRow key={q.id} rowRef={rowRef(q.id)} minHeight={minHeight} variant="pending" gutter={<Icon glyph={X} size={13} />} text={q.text}
+        meta={<>{available && <Chip>Rejected by AI</Chip>}{q.byName && <By>{q.byName}</By>}</>}
+        actions={<>{receipt}{available && (!receipt || decision?.error) &&
+          <MonoAction btn onClick={event => decide(event, q, "recover")}>
+            <Icon glyph={ShieldCheck} size={12} /> {QUESTION_CONTROLS.approve}
+          </MonoAction>}</>}
         vote={<VoteCount count={q.votes} />}
-        menu={questionMenu(q)} />)}
+        menu={available && !receipt ? questionMenu(q) : undefined} />;
+      })}
       {rejected.length > 0 && aiRejectedCount > rejected.length && <PanelPane><PanelNote>Showing the latest {rejected.length} rejected questions.</PanelNote></PanelPane>}
     </PanelDisclosure> : null;
 
@@ -267,39 +420,58 @@ export function ModeratedQuestions({
         {deleteStatus && <PanelPane><PanelNote>{deleteStatus}</PanelNote></PanelPane>}
       </div>
       <div ref={listStart} className="feed-start" tabIndex={-1} />
-      {visible.length === 0 && <Empty>
+      {mainRows.length === 0 && <Empty>
         <EmptyTitle>{answeredView ? "No answered questions yet." : closed ? "No questions to show." : audience ? "No questions to show the room yet." : "The live queue is empty."}</EmptyTitle>
       </Empty>}
-      {rankQuestions(shown, sort).map((q) => {
+      {mainRows.map(({ question: heldQuestion, minHeight }) => {
+        const lookedUp = observed?.get(heldQuestion.id);
+        const current = decisions[heldQuestion.id]?.error && observed
+          ? (lookedUp && { ...heldQuestion, ...lookedUp }) : reconciled.get(heldQuestion.id);
+        const q = current ?? (lookedUp ? { ...heldQuestion, ...lookedUp } : heldQuestion);
+        const decision = decisions[q.id];
+        const available = (current || lookedUp) && q.status !== "hidden"
+          && (answeredView ? q.status === "answered" : audience ? q.status === "approved" : q.status !== "answered")
+          && (!decision?.error || Boolean(observed));
+        const receipt = decisionActions(decision);
         const waiting = q.status === "pending";
         const answered = q.status === "answered";
-        const editing = editingComment === q.id;
-        if (takesRank(q.status)) rank += 1;
+        const editing = editingComment?.id === q.id;
+        const currentStatus = current?.status ?? lookedUp?.status ?? (observed ? "deleted" : "checking");
+        const departed = currentStatus === "hidden" || currentStatus === "deleted";
+        const ranked = currentStatus === "approved" && takesRank(q.status);
+        if (ranked) rank += 1;
 
         return (
           <QRow
             key={q.id}
-            variant={q.pinned ? "pinned" : answered ? "answered" : waiting ? "pending" : undefined}
-            gutter={waiting ? <Icon glyph={Hourglass} size={13} /> : answered ? <Icon glyph={Check} size={13} /> : pad(rank)}
+            rowRef={rowRef(q.id)}
+            minHeight={minHeight}
+            variant={q.pinned && ranked ? "pinned" : answered ? "answered" : waiting ? "pending" : undefined}
+            gutter={departed ? <Icon glyph={X} size={13} />
+              : waiting ? <Icon glyph={Hourglass} size={13} /> : answered ? <Icon glyph={Check} size={13} />
+              : ranked ? pad(rank) : null}
             text={q.text}
             answer={(q.answer || editing) ? <QuestionAnswer code={code} questionId={q.id} body={q.answer}
-              answered={answered} editing={editing} onClose={() => closeComment(q.id)} /> : undefined}
+              answered={answered} editing={editing} currentStatus={currentStatus}
+              startedAnswered={editingComment?.startedAnswered} onClose={() => closeComment(q.id)} /> : undefined}
             meta={
               <>
-                {q.pinned && (
+                {q.pinned && ranked && (
                   <Chip>
                     <Icon glyph={Pin} size={10} /> {closed ? "Pinned" : "Up next"}
                   </Chip>
                 )}
                 {answered && <Chip tone="answered">Answered</Chip>}
-                {waiting && <Chip tone="live">Waiting for you</Chip>}
+                {waiting && available && <Chip tone="live">Waiting for you</Chip>}
+                {departed && !editing && !receipt && <Chip>{currentStatus === "deleted" ? "Deleted" : "Hidden"}</Chip>}
                 {q.byName && <By>{q.byName}</By>}
               </>
             }
             actions={
               canModerate && !audience && !editing ? (
                 <>
-                  {waiting ? (
+                  {receipt}
+                  {available && (!receipt || decision?.error) && (waiting ? (
                     <>
                       {/* The waiting row's one small primary: Approve is what the
                           row exists for, and Reject stays the plain secondary
@@ -307,25 +479,19 @@ export function ModeratedQuestions({
                           the room is taking questions: a closed console's
                           primary is Reopen, and whether it should offer Approve
                           at all is the owner's open question. */}
-                      {closed ? <MonoAction btn disabled={pending}
-                        onClick={() => move(q.id, "approved", () => approveQuestion(code, q.id))}>
+                      {closed ? <MonoAction btn onClick={event => decide(event, q, "approve")}>
                         <Icon glyph={ShieldCheck} size={12} /> {QUESTION_CONTROLS.approve}
-                      </MonoAction> : <Btn variant="primary" size="sm" tap disabled={pending}
-                        onClick={() =>
-                          move(q.id, "approved", () => approveQuestion(code, q.id))
-                        }
+                      </MonoAction> : <Btn variant="primary" size="sm" tap onClick={event => decide(event, q, "approve")}
                       >
                         <Icon glyph={ShieldCheck} size={12} /> {QUESTION_CONTROLS.approve}
                       </Btn>}
                       <MonoAction
-                        btn disabled={pending}
-                        onClick={() => move(q.id, "hidden", () => rejectQuestion(code, q.id))}
+                        btn onClick={event => decide(event, q, "reject")}
                       >
                         <Icon glyph={X} size={12} /> {QUESTION_CONTROLS.reject}
                       </MonoAction>
                     </>
-                  ) : null}
-                  {!waiting && <>
+                  ) : <>
                     {!answered && <MonoAction btn disabled={pending} onClick={() => startMoving(async () => {
                       const result = await attempt(() => setPinned(code, q.id, !q.pinned));
                       setError("error" in result ? result.error : null);
@@ -333,19 +499,22 @@ export function ModeratedQuestions({
                     <MonoAction ref={node => {
                       if (node) commentTriggers.current.set(q.id, node);
                       else commentTriggers.current.delete(q.id);
-                    }} btn disabled={pending} onClick={() => setEditingComment(q.id)}>
+                    }} btn disabled={pending || Boolean(editingComment)} onClick={() => {
+                      holdOrder();
+                      setEditingComment({ id: q.id, startedAnswered: answered });
+                    }}>
                       <Icon glyph={q.answer ? MessageSquareText : MessageSquarePlus} size={12} /> {q.answer ? "Edit comment" : "Comment"}
                     </MonoAction>
                     <MonoAction btn disabled={pending} onClick={() => move(q.id, answered ? "approved" : "answered",
                       () => answered ? markUnanswered(code, q.id) : markAnswered(code, q.id))}>
                       <Icon glyph={answered ? Undo2 : Check} size={12} /> {answered ? QUESTION_CONTROLS.markUnanswered : QUESTION_CONTROLS.markAnswered}
                     </MonoAction>
-                  </>}
+                  </>)}
                 </>
               ) : undefined
             }
-            vote={<VoteCount count={q.votes} />}
-            menu={questionMenu(q)}
+            vote={currentStatus === "deleted" ? null : <VoteCount count={q.votes} />}
+            menu={available && !editing && !receipt ? questionMenu(q) : undefined}
           />
         );
       })}

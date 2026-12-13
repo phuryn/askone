@@ -1944,6 +1944,9 @@ main.reading {
 .guide-next > div { display: grid; }
 .guide-next a { text-decoration: underline; font-weight: var(--fw-semibold); }
 .guide-contents ul { gap: 0; }
+/* A thumb gets --tap rows; a mouse gets the footer's --tap-fine rows, so the
+   contents read as a list, not a column of buttons (owner, `2026-12-13`). */
+@media (hover: hover) and (pointer: fine) { .guide-contents ul { gap: var(--s-1); } .guide-contents li > a { min-height: var(--tap-fine); } }
 .guide-contents h2 { margin-block: 0 var(--s-2); }
 .guide-steps {
   display: grid;

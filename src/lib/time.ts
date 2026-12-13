@@ -119,3 +119,9 @@ export function instantToWallTime(instant: string | Date, timeZone: string): str
   if (wallDate.getUTCSeconds() !== 0) return iso.slice(0, 19);
   return iso.slice(0, 16);
 }
+
+/** A sortable UTC key that retains PostgreSQL's microsecond precision. */
+export function timestampKey(value: string | null | undefined) {
+  if (!value) return "";
+  return new Date(value).toISOString().slice(0, 19) + "." + (value.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0");
+}

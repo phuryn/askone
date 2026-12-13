@@ -3,13 +3,13 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { previewRoomModeration, updateRoomModeration } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
-import { MODERATION_CHOICES, moderationSummary, moderationVerb } from "@/lib/moderation-copy";
+import { aiSwitchCopy, MODERATION_CHOICES, moderationSummary, moderationVerb } from "@/lib/moderation-copy";
 import type { ModerationMode } from "@/lib/rooms";
 import type { ModerationConfirmation } from "@/lib/validation";
-import { Btn, Choice, ChoiceMore, Choices, Cluster, FieldError, Label, Overlay, PanelNote, PanelPane, Stack, type OverlayHandle } from "@/components/kit";
+import { Btn, Choice, ChoiceMore, Choices, Cluster, FieldError, Label, Overlay, PanelNote, PanelPane, PanelTitle, Stack, type OverlayHandle } from "@/components/kit";
 
-/** The loaded queue snapshot stays fixed while the host reads it. SQL refuses
- * to apply None if that waiting set changed before confirmation. */
+/** The loaded queue snapshot stays fixed while the host reads it. SQL checks
+ * the appropriate set again when the host confirms None or AI. */
 export function RoomModeration({ code, moderated, moderation, canManage }: {
   code: string;
   moderated: boolean;
@@ -24,6 +24,7 @@ export function RoomModeration({ code, moderated, moderation, canManage }: {
   const [saving, startSaving] = useTransition();
   const dialog = useRef<OverlayHandle>(null);
   const descriptionId = useId();
+  const title = target && `Switch to ${MODERATION_CHOICES.find(choice => choice.mode === target)?.title}?`;
 
   function choose(mode: ModerationMode) {
     if (mode === current || loading || saving) return;
@@ -71,7 +72,7 @@ export function RoomModeration({ code, moderated, moderation, canManage }: {
         </Choices>
         <Overlay ref={dialog} presentation="dialog" open={confirmation !== null} undismissable={saving}
           label="Confirm moderation change" describedBy={descriptionId}
-          title={confirmation && target && <Label bright>Switch to {MODERATION_CHOICES.find(c => c.mode === target)?.title}?</Label>}
+          title={confirmation && title && (target === "ai" ? <PanelTitle>{title}</PanelTitle> : <Label bright>{title}</Label>)}
           closeDisabled={saving}
           onClose={() => { setConfirmation(null); setTarget(null); setError(null); }}>
           {confirmation && target && <>
@@ -79,13 +80,13 @@ export function RoomModeration({ code, moderated, moderation, canManage }: {
               ? `${confirmation.pendingCount} waiting ${confirmation.pendingCount === 1 ? "question will" : "questions will"} become visible to everyone, including on the projector. New questions will appear immediately.`
               : target === "manual"
               ? "New questions will wait for you. Existing approved, answered, waiting and rejected questions keep their current state."
-              : "AI will review new questions first. Existing waiting questions will not be re-judged; you still decide anything the AI holds."}</PanelNote>
+              : aiSwitchCopy(confirmation.aiCount ?? 0)}</PanelNote>
             <Cluster>
               <Btn variant="primary" tap disabled={saving} onClick={() => {
                 setError(null);
                 startSaving(async () => {
                   const result = await attempt(() => updateRoomModeration(code, {
-                    moderation: target, pendingToken: confirmation.pendingToken,
+                    moderation: target, pendingToken: target === "ai" ? (confirmation.aiToken ?? "") : confirmation.pendingToken,
                   }));
                   if ("error" in result) {
                     setError(result.error);

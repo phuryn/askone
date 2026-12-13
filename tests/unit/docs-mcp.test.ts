@@ -107,7 +107,10 @@ describe("the MCP guide's connection details", () => {
     const blocks = [...html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map(match => normalise(match[1].replace(/<[^>]*>/g, "")));
     expect(blocks.some(block => block.startsWith("claude mcp add --transport http askone https://askone.org/api/mcp"))).toBe(true);
     expect(blocks).toContain("claude mcp add --transport http askone https://askone.org/api/mcp");
-    expect(blocks.some(block => block.startsWith("claude mcp add askone -e ASKONE_API_TOKEN="))).toBe(true);
+    expect(blocks).toContain("claude mcp add --scope project askone -e 'ASKONE_API_TOKEN=${ASKONE_API_TOKEN}' -- npx -y askone-mcp");
+    expect(blocks).toContain("claude mcp add --transport http askone https://askone.org/api/mcp \\ --scope project --header 'Authorization: Bearer ${ASKONE_API_TOKEN}'");
+    // The shell must never expand the token into a client's arguments.
+    expect(blocks.filter(block => block.startsWith("claude mcp add")).some(block => block.includes("$ASKONE_API_TOKEN"))).toBe(false);
     const json = [...html.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map(match => match[1])
       .find(block => block.trim().startsWith("{"))!;
     const config = JSON.parse(json.replace(/&quot;/g, '"').replace(/&amp;/g, "&"));

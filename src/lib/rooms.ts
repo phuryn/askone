@@ -167,6 +167,8 @@ export type HostRoomView = {
   questions: Question[];
   aiRejectedQuestions: Question[];
   aiRejectedCount: number;
+  questionSnapshot: string | null;
+  aiReviewProgress: import("./moderation-copy").AiReviewProgress | null;
   aiModerationPaused: boolean;
   /** The close email's receipt, read only for an administrator's closed console. */
   closeReceipt: { status: string; recipient_hash: string } | null;
@@ -213,6 +215,7 @@ export type WorkspaceView = {
 
 type RoomRow = Pick<Tables<"rooms">,
   "id" | "code" | "name" | "description" | "status" | "moderated" | "moderation" | "ai_question_allowance" | "participant_cap" |
+  "ai_review_batch" |
   "opened_at" | "closed_at" | "purge_after" | "workspace_id" |
   "created_at" | "starts_at" | "starts_tz"
 >;
@@ -226,7 +229,7 @@ type Stats = {
 };
 
 const ROOM_COLUMNS =
-  "id, code, name, description, status, participant_cap, moderated, moderation, ai_question_allowance, opened_at, closed_at, purge_after, workspace_id, created_at, starts_at, starts_tz";
+  "id, code, name, description, status, participant_cap, moderated, moderation, ai_question_allowance, ai_review_batch, opened_at, closed_at, purge_after, workspace_id, created_at, starts_at, starts_tz";
 
 const WORKSPACE_COLUMNS = "id, kind, clerk_org_id";
 
@@ -481,12 +484,15 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   // Everything below depends only on the resolved room and the caller, so it
   // is one parallel batch: each read is a database round trip, and a console
   // that waited for them in turn waited for all of them (`2026-09-25`).
-  const [questions, stats, { entitlements, brand }, aggregates, rejected, usage, closeReceipt] = await Promise.all([
+  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview] = await Promise.all([
     // A prepared room has never admitted an audience; the member console needs
     // only its settings. Opened rooms still read their current feed and counts.
     // Audience mode is still a member read, with public visibility applied in
     // SQL before pagination. No visitor identity or participant cookie is read.
-    prepared ? Promise.resolve({ questions: [], nextCursor: null }) : questionsIn(room.id, null, moderate, options, 50, view),
+    prepared ? Promise.resolve({ questions: [], nextCursor: null, rejected: [], rejectedCount: 0, snapshot: null })
+      : canModerate && moderate ? consoleQuestionPage(room.id, options, view)
+      : questionsIn(room.id, null, moderate, options, 50, view)
+        .then(page => ({ ...page, rejected: [], rejectedCount: 0, snapshot: null })),
     prepared ? Promise.resolve(new Map<string, Stats>()) : statsFor([room.id]),
     currentEntitlements().then(async entitlements => ({
       entitlements,
@@ -497,7 +503,6 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     closed
       ? roomReportForRoom(resolved, caller).then(report => ({ report, surveys: canSurvey ? report.surveys : [] }))
       : (canSurvey ? listSurveys(resolved, caller) : Promise.resolve([])).then(surveys => ({ report: null, surveys })),
-    !prepared && canModerate ? aiRejectedIn(room.id) : Promise.resolve({ questions: [], count: 0 }),
     room.moderation === "ai"
       ? db().from("ai_moderation_usage").select("count").eq("workspace_id", resolved.workspace.id)
         .eq("day", new Date().toISOString().slice(0, 10)).maybeSingle()
@@ -507,17 +512,24 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       ? db().from("close_emails").select("status,recipient_hash").eq("room_id", room.id).eq("closed_at", room.closed_at)
         .order("closed_at", { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve(null),
+    canModerate && room.moderation === "ai" && room.ai_review_batch
+      ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
+      : Promise.resolve(null),
   ]);
   if (usage?.error) throw usage.error;
+  if (aiReview?.error) throw aiReview.error;
 
   return {
     brand,
     closeReceipt: closeReceipt?.data ?? null,
     room: toRoom(room, stats.get(room.id), new Date()),
-    ...questions,
+    questions: feed.questions,
+    nextCursor: feed.nextCursor,
     ...aggregates,
-    aiRejectedQuestions: rejected.questions,
-    aiRejectedCount: rejected.count,
+    aiRejectedQuestions: feed.rejected,
+    aiRejectedCount: feed.rejectedCount,
+    questionSnapshot: feed.snapshot,
+    aiReviewProgress: (aiReview?.data ?? null) as HostRoomView["aiReviewProgress"],
     aiModerationPaused: room.moderation === "ai" && room.ai_question_allowance !== null
       && (usage?.data?.count ?? 0) >= room.ai_question_allowance,
     workspace: workspaceView(resolved.workspace, caller, entitlements, role),
@@ -588,21 +600,20 @@ function pageFrom(rows: FeedRow[], limit: number, moderator: boolean, view: Memb
   };
 }
 
-async function aiRejectedIn(roomId: string): Promise<{ questions: Question[]; count: number }> {
-  // Count first and read the list only when there is one. Reading both side by
-  // side was tried (`2026-09-25`) and reverted: it saved a round trip only in
-  // AI rooms that had rejections, and put an extra read — one more thing that
-  // can fail and take the console down — on every other console render.
-  const total = await db().from("questions").select("id", { count: "exact", head: true }).eq("room_id", roomId)
-    .eq("status", "hidden").eq("moderation_source", "ai");
-  if (total.error) throw total.error;
-  const count = total.count ?? 0;
-  if (count === 0) return { questions: [], count };
-  const feed = await db().rpc("question_feed", {
-    p_room_id: roomId, p_moderator: true, p_sort: "recent", p_limit: 50, p_view: "ai_rejected",
+async function consoleQuestionPage(roomId: string, options: FeedOptions, view: MemberFeedView) {
+  const limit = 50;
+  const { data, error } = await db().rpc("console_question_page", {
+    p_room_id: roomId, p_sort: options.sort, p_view: view === "answered" ? "answered" : "queue",
+    p_after: parseCursor(options.cursor) ?? undefined,
   });
-  if (feed.error) throw feed.error;
-  return { questions: pageFrom((feed.data ?? []) as unknown as FeedRow[], 50, true).questions, count };
+  if (error) throw error;
+  const page = data as unknown as { snapshot: string; questions: FeedRow[]; rejected: FeedRow[]; rejectedCount: number };
+  return {
+    ...pageFrom(page.questions, limit, true, view, rankBefore(options.cursor)),
+    snapshot: page.snapshot,
+    rejected: pageFrom(page.rejected, limit, true).questions,
+    rejectedCount: page.rejectedCount,
+  };
 }
 
 type SnapshotRoom =

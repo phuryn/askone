@@ -342,6 +342,8 @@ export type Database = {
           ai_dispatch_expires_at: string | null
           ai_model: string | null
           ai_probability: number | null
+          ai_review_batch: string | null
+          ai_review_finished: boolean
           ai_usage_day: string | null
           answer_body: string | null
           answered_at: string | null
@@ -349,6 +351,8 @@ export type Database = {
           created_at: string
           id: string
           moderation_source: string
+          moderation_undo: Json | null
+          moderator_decided: boolean
           participant_id: string | null
           pinned: boolean
           request_id: string | null
@@ -362,6 +366,8 @@ export type Database = {
           ai_dispatch_expires_at?: string | null
           ai_model?: string | null
           ai_probability?: number | null
+          ai_review_batch?: string | null
+          ai_review_finished?: boolean
           ai_usage_day?: string | null
           answer_body?: string | null
           answered_at?: string | null
@@ -369,6 +375,8 @@ export type Database = {
           created_at?: string
           id?: string
           moderation_source?: string
+          moderation_undo?: Json | null
+          moderator_decided?: boolean
           participant_id?: string | null
           pinned?: boolean
           request_id?: string | null
@@ -382,6 +390,8 @@ export type Database = {
           ai_dispatch_expires_at?: string | null
           ai_model?: string | null
           ai_probability?: number | null
+          ai_review_batch?: string | null
+          ai_review_finished?: boolean
           ai_usage_day?: string | null
           answer_body?: string | null
           answered_at?: string | null
@@ -389,6 +399,8 @@ export type Database = {
           created_at?: string
           id?: string
           moderation_source?: string
+          moderation_undo?: Json | null
+          moderator_decided?: boolean
           participant_id?: string | null
           pinned?: boolean
           request_id?: string | null
@@ -423,6 +435,8 @@ export type Database = {
       rooms: {
         Row: {
           ai_question_allowance: number | null
+          ai_review_batch: string | null
+          ai_review_until: string | null
           api_creation_payload: Json | null
           branding_enabled: boolean
           closed_at: string | null
@@ -445,6 +459,8 @@ export type Database = {
         }
         Insert: {
           ai_question_allowance?: number | null
+          ai_review_batch?: string | null
+          ai_review_until?: string | null
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -467,6 +483,8 @@ export type Database = {
         }
         Update: {
           ai_question_allowance?: number | null
+          ai_review_batch?: string | null
+          ai_review_until?: string | null
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -1432,6 +1450,40 @@ export type Database = {
         Returns: Json
       }
       shared_room_feed: { Args: { p_code: string }; Returns: Json }
+      change_console_question: {
+        Args: { p_workspace_id: string; p_room_id: string; p_question_id: string; p_decision: string }
+        Returns: Json
+      }
+      undo_console_question: {
+        Args: { p_workspace_id: string; p_room_id: string; p_question_id: string; p_token: string }
+        Returns: string | null
+      }
+      console_question_page: {
+        Args: { p_room_id: string; p_sort: string; p_view: string; p_after?: Json }
+        Returns: Json
+      }
+      console_moderation_confirmation: {
+        Args: { p_workspace_id: string; p_room_id: string }
+        Returns: Json
+      }
+      set_console_moderation: {
+        Args: { p_workspace_id: string; p_room_id: string; p_moderation: string; p_pending_token: string; p_ai_allowance?: number }
+        Returns: Json
+      }
+      room_ai_review_progress: { Args: { p_room_id: string }; Returns: Json }
+      claim_question_moderation: {
+        Args: { p_room_id: string; p_question_id: string; p_skip_provider: boolean; p_review_batch: string | null }
+        Returns: { claim_id: string; status: string }[]
+      }
+      claim_waiting_question: {
+        Args: { p_workspace_id: string; p_room_id: string; p_question_id: string; p_batch: string; p_skip_provider: boolean }
+        Returns: Json
+      }
+      finish_waiting_question: {
+        Args: { p_workspace_id: string; p_room_id: string; p_question_id: string; p_batch: string; p_claim_id: string;
+          p_status?: string; p_model?: string; p_probability?: number }
+        Returns: boolean
+      }
       question_feed: {
         Args: {
           p_after?: Json

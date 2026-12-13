@@ -648,6 +648,6 @@ describe("the examples run against the documented endpoints", () => {
   it("reuses the token variable the page tells the reader to set", () => {
     expect(guide).toContain("export ASKONE_API_TOKEN");
     expect(links(html)).toContain("/docs/open-a-room");
-    expect(normalise(guide)).toContain("Last updated 10 December 2026");
+    expect(normalise(guide)).toContain("Last updated 13 December 2026");
   });
 });

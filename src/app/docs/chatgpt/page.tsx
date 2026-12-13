@@ -6,6 +6,7 @@ import { IntegrationGuideShot } from "@/components/guide/IntegrationGuideShot";
 import { docsEntry, docsTitle } from "@/lib/docs";
 import { ZoomRetention } from "@/components/ZoomRetention";
 import { ZOOM_HANDOFF_MAX_AGE, ZOOM_KEEP_ACTION } from "@/lib/zoom-policy";
+import { INTEGRATION_PAGES } from "@/lib/integration-pages";
 import { MARKETPLACE_LISTINGS } from "@/lib/marketplace";
 import { siteHost } from "@/lib/site-url";
 
@@ -64,10 +65,8 @@ export default function ChatGptDocsPage() {
           guide covers adding the plugin, using it, and removing it.
         </p>
         <p>
-          Using Claude? Add{" "}
-          <a href={MARKETPLACE_LISTINGS.claude.url}>AskOne from the {MARKETPLACE_LISTINGS.claude.marketplace}</a>{" "}
-          instead. It connects to an AskOne organization you administer, and{" "}
-          <Link href="/docs/mcp">the MCP server guide</Link> covers it.
+          Using Claude? See <Link href={INTEGRATION_PAGES.claude.href}>AskOne for Claude</Link> and follow{" "}
+          <Link href={INTEGRATION_PAGES.claude.guide}>the Claude plugin setup guide</Link>.
         </p>
       </>}
       lead={<IntegrationGuideShot service="chatgpt" />}
