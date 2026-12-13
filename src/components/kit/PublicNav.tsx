@@ -11,6 +11,7 @@ import { LogoLink } from "./LogoLink";
 import { Overlay } from "./Overlay";
 import { Btn, Lamp, MonoAction } from "./primitives";
 import { publicHeaderGroups, publicHeaderPages } from "./public-navigation";
+import { usePublicSignedIn } from "./usePublicSignedIn";
 
 const SHEET_ID = "public-nav-sheet";
 
@@ -36,18 +37,28 @@ function openPanel(event: MouseEvent<HTMLButtonElement>) {
   positionPanel(event.currentTarget);
 }
 
-export function PublicNav({ signedIn, demoCode }: { signedIn: boolean; demoCode?: string }) {
+function PublicAccountLinks({ sheet = false }: { sheet?: boolean }) {
+  const signedIn = usePublicSignedIn();
+  const size = sheet ? undefined : "sm";
+  if (signedIn) return <Btn variant="primary" size={size} tap fullLoad href="/rooms">Your rooms</Btn>;
+
+  const signIn = <a className="lander__link" href="/sign-in">Sign in</a>;
+  return <>
+    {sheet ? signIn : <div className="site-nav__sign-in">{signIn}</div>}
+    <Btn variant="primary" size={size} tap fullLoad href="/sign-up">Start free</Btn>
+  </>;
+}
+
+export function PublicNav({ demoCode }: { demoCode?: string }) {
   const path = usePathname();
   const nav = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const restoreSheetFocus = useRef(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const groups = publicHeaderGroups(demoCode);
-  const home = signedIn ? "/rooms" : "/";
-  const primary = signedIn ? { href: "/rooms", label: "Your rooms" } : { href: "/sign-up", label: "Start free" };
   const current = (href: string) => path === href ? "page" : undefined;
   const logo = <LanderMark>
-    <LogoLink fullLoad className="lander__home" href={home} aria-current={current(home)}><Lamp />AskOne</LogoLink>
+    <LogoLink fullLoad className="lander__home" href="/" aria-current={current("/")}><Lamp />AskOne</LogoLink>
   </LanderMark>;
   const pageLinks = publicHeaderPages.map(({ href, label }) => <LanderLink key={href} href={href} aria-current={current(href)}>{label}</LanderLink>);
 
@@ -166,8 +177,7 @@ export function PublicNav({ signedIn, demoCode }: { signedIn: boolean; demoCode?
     </div>
     <div className="site-nav__actions">
       <ThemeSwitch />
-      {!signedIn && <div className="site-nav__sign-in"><LanderLink href="/sign-in">Sign in</LanderLink></div>}
-      <Btn variant="primary" size="sm" tap href={primary.href}>{primary.label}</Btn>
+      <PublicAccountLinks />
       <MonoAction ref={menuButton} type="button" icon quiet className="site-nav__open" aria-label="Menu" aria-haspopup="dialog" aria-controls={SHEET_ID} onClick={() => {
         restoreSheetFocus.current = true;
         setSheetOpen(true);
@@ -197,8 +207,7 @@ export function PublicNav({ signedIn, demoCode }: { signedIn: boolean; demoCode?
       </div>
       <ThemeSwitch labelled />
       <div className="site-nav__sheet-actions">
-        {!signedIn && <LanderLink href="/sign-in">Sign in</LanderLink>}
-        <Btn variant="primary" tap href={primary.href}>{primary.label}</Btn>
+        <PublicAccountLinks sheet />
       </div>
     </Overlay>
   </LanderNav>;

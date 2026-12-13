@@ -76,7 +76,7 @@ describe("display-name screening action", () => {
     mocks.visitor.mockResolvedValue({ ...visitor, displayName: "Marta" });
     mocks.classifyName.mockResolvedValue({ kind: "unavailable", reason: "network" });
     await expect(setDisplayName(room.code, "  Mar\u200bta  ")).resolves.toEqual({ ok: true });
-    expect(mocks.visitor).toHaveBeenCalledExactlyOnceWith(room.id);
+    expect(mocks.visitor).toHaveBeenCalledExactlyOnceWith(room.id, room.code, undefined);
     expect(mocks.limit).not.toHaveBeenCalled();
     expect(mocks.classifyName).not.toHaveBeenCalled();
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(["participant_name_block_expiry"]);

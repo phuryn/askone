@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { PairedShots, ReadingText } from "@/components/kit/Reading";
 import { ProductShot } from "@/components/screens/ProductShot";
 import { WorksWithPage } from "@/components/screens/WorksWithPage";
@@ -20,9 +19,9 @@ export default function ClaudePage() {
       hero={<PairedShots><ProductShot scene="mcp-transcript" /><ProductShot scene="phone" /></PairedShots>}
       primary={{ href: MARKETPLACE_LISTINGS.claudePlugin.url, label: "Get the AskOne plugin for Claude" }}
       start={<>
-        You need an AskOne organization: <Link href="/sign-up">sign up</Link> if you’re new, then open its{" "}
-        <Link href="/rooms">Rooms page</Link> once. Add the AskOne plugin, sign in with your AskOne account and choose
-        an organization you administer. The plugin connects to AskOne’s hosted MCP server and includes the <code>askone</code> skill, which guides
+        Add the AskOne plugin and sign in with your AskOne account. New to AskOne? Sign up when Claude asks you to
+        sign in; everything is ready on your first request. Choose an organization you administer. The plugin
+        connects to AskOne’s hosted MCP server and includes the <code>askone</code> skill, which guides
         Claude from preparing your room and polls to writing your recap.
       </>}
     >

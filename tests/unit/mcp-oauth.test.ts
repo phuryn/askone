@@ -3,17 +3,21 @@ import { ApiError } from "@/lib/api-contract";
 // Real MCP/auth policy and SDK adapter; fake signature verifier, Clerk
 // memberships, database/workspace lookup and host tools. No provider traffic.
 const mock = vi.hoisted(() => ({ verify: vi.fn(), members: vi.fn(), token: vi.fn(), limit: vi.fn(),
-  workspace: vi.fn(), rooms: vi.fn(), open: vi.fn() }));
+  workspace: vi.fn(), insert: vi.fn(), winner: vi.fn(), rpc: vi.fn(), rooms: vi.fn(), open: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@clerk/nextjs/server", () => ({ verifyToken: mock.verify,
   clerkClient: async () => ({ jwks: { getJwks: async () => ({ keys: [{ kid: "ins_test" }] }) }, organizations: { getOrganizationMembershipList: mock.members } }) }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.example",
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("clerk.example$").toString("base64")}`, CLERK_SECRET_KEY: "sk_test_fake" }) }));
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("clerk.example$").toString("base64")}`, CLERK_SECRET_KEY: "sk_test_fake",
+  API_TOKEN_PEPPER: "unit-test-pepper" }) }));
+vi.mock("@/lib/session", () => ({ currentCaller: vi.fn(), currentEntitlements: vi.fn() }));
 vi.mock("@/lib/api-tokens", () => ({ requireApiToken: mock.token }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mock.limit }));
-vi.mock("@/lib/db", () => ({ db: () => ({ from: (table: string) => {
+vi.mock("@/lib/db", () => ({ db: () => ({ rpc: (name: string, args: unknown) =>
+  name === "log_mcp_call" ? Promise.resolve({ error: null }) : mock.rpc(name, args), from: (table: string) => {
   expect(table).toBe("workspaces");
-  const query = { select: vi.fn(() => query), eq: vi.fn(() => query), maybeSingle: mock.workspace };
+  const query = { select: vi.fn(() => query), eq: vi.fn(() => query), maybeSingle: mock.workspace,
+    insert: (row: unknown) => ({ select: () => ({ single: () => mock.insert(row) }) }), single: mock.winner };
   return query;
 } }) }));
 vi.mock("@/lib/host-api", () => ({ apiRooms: mock.rooms, apiRoomQa: vi.fn(), apiSurveyResults: vi.fn(),
@@ -24,6 +28,7 @@ import { requireMcpPrincipal } from "@/lib/mcp-auth";
 import { GET, OPTIONS } from "@/app/api/mcp/route";
 
 const now = () => Math.floor(Date.now() / 1000);
+const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org_a" };
 const claims = () => ({ sub: "user_admin", client_id: "client_a", org_id: "org_a", iss: "https://clerk.example",
   aud: "https://askone.example/api/mcp", exp: now() + 86400, scope: "openid profile email user:org:read" });
 // JWT-shaped with a kid Clerk's (mocked) key list knows: the verifier gates on it.
@@ -40,11 +45,38 @@ beforeEach(() => {
   vi.resetAllMocks();
   mock.verify.mockResolvedValue(claims());
   mock.members.mockResolvedValue({ data: [{ role: "org:admin", organization: { id: "org_a" }, publicUserData: { userId: "user_admin" } }] });
-  mock.workspace.mockResolvedValue({ data: { id: "workspace-a", kind: "organization", clerk_org_id: "org_a" }, error: null });
+  mock.workspace.mockResolvedValue({ data: workspace, error: null });
+  mock.rpc.mockResolvedValue({ data: 0, error: null });
   mock.limit.mockResolvedValue(null);
 });
 
 describe("MCP OAuth authorization", () => {
+  it("admits a first request when the organization has no AskOne workspace", async () => {
+    mock.workspace.mockResolvedValue({ data: null, error: null });
+    mock.insert.mockResolvedValue({ data: workspace, error: null });
+    const seen = vi.fn();
+    expect(await requireMcpPrincipal(request(), undefined, seen)).toMatchObject({ workspaceId: workspace.id });
+    expect(mock.insert).toHaveBeenCalledWith({ kind: "organization", clerk_org_id: "org_a", creation_origin: "mcp_oauth" });
+    expect(seen).toHaveBeenNthCalledWith(1, expect.objectContaining({ workspaceId: null, userId: "user_admin" }));
+    expect(seen).toHaveBeenNthCalledWith(2, expect.objectContaining({ workspaceId: workspace.id, userId: "user_admin" }));
+    const [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit] = [
+      mock.verify.mock.invocationCallOrder[0], seen.mock.invocationCallOrder[0], mock.rpc.mock.invocationCallOrder[0],
+      mock.members.mock.invocationCallOrder[0], mock.workspace.mock.invocationCallOrder[0], mock.insert.mock.invocationCallOrder[0],
+      seen.mock.invocationCallOrder[1], mock.limit.mock.invocationCallOrder[0],
+    ];
+    const order = [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit];
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+  it("uses the unique-index winner when two first requests try to create the workspace", async () => {
+    mock.workspace.mockResolvedValue({ data: null, error: null });
+    mock.insert.mockResolvedValueOnce({ data: workspace, error: null })
+      .mockResolvedValueOnce({ data: null, error: { code: "23505" } });
+    mock.winner.mockResolvedValue({ data: workspace, error: null });
+    const results = await Promise.all([requireMcpPrincipal(request()), requireMcpPrincipal(request())]);
+    expect(results.map(result => result.workspaceId)).toEqual([workspace.id, workspace.id]);
+    expect(mock.insert).toHaveBeenCalledTimes(2);
+    expect(mock.winner).toHaveBeenCalledTimes(1);
+  });
   it("admits an admin to exactly the selected organization with both API scopes", async () => {
     expect(await requireMcpPrincipal(request())).toEqual({ workspaceId: "workspace-a",
       tokenId: JSON.stringify(["oauth", "client_a", "user_admin"]), scopes: ["rooms:read", "rooms:write"] });
@@ -61,8 +93,10 @@ describe("MCP OAuth authorization", () => {
     const response = await mcpPost(request());
     expect(response.status).toBe(403);
     expect((await response.json()).error).toMatchObject({ code: "admin_required", message: expect.stringContaining("not an administrator") });
-    expect(mock.limit).toHaveBeenCalledWith("workspace-a", JSON.stringify(["oauth-admission", "user_admin"]), "mcp-oauth-admission", 60);
-    expect(mock.limit).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "host-api", 60);
+    expect(mock.rpc).toHaveBeenCalledWith("consume_mcp_oauth_admission", { p_actor_hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(mock.limit).not.toHaveBeenCalled();
+    expect(mock.workspace).not.toHaveBeenCalled();
+    expect(mock.insert).not.toHaveBeenCalled();
   });
   it("does not accept membership returned for another user or organization", async () => {
     for (const row of [{ role: "org:admin", organization: { id: "org_b" }, publicUserData: { userId: "user_admin" } },
@@ -70,6 +104,7 @@ describe("MCP OAuth authorization", () => {
       mock.members.mockResolvedValue({ data: [row] });
       expect((await mcpPost(request())).status).toBe(403);
     }
+    expect(mock.insert).not.toHaveBeenCalled();
   });
   it("refuses a verified token without org_id or its organization scope", async () => {
     mock.verify.mockResolvedValue({ ...claims(), org_id: undefined });
@@ -79,15 +114,17 @@ describe("MCP OAuth authorization", () => {
     response = await mcpPost(request());
     expect(response.status).toBe(403); expect((await response.json()).error.code).toBe("insufficient_scope");
     expect(mock.members).not.toHaveBeenCalled();
+    expect(mock.rpc).not.toHaveBeenCalled();
   });
-  it("refuses missing/non-organization/foreign workspaces", async () => {
-    for (const data of [null, { id: "x", kind: "zoom", clerk_org_id: "org_a" },
+  it("refuses non-organization and foreign workspaces without replacing them", async () => {
+    for (const data of [{ id: "x", kind: "zoom", clerk_org_id: "org_a" },
       { id: "x", kind: "organization", clerk_org_id: "org_b" }]) {
       mock.workspace.mockResolvedValue({ data, error: null });
       const response = await mcpPost(request());
       expect(response.status).toBe(403); expect((await response.json()).error.code).toBe("organization_not_found");
     }
     expect(mock.limit).not.toHaveBeenCalled();
+    expect(mock.insert).not.toHaveBeenCalled();
   });
   it("rechecks removal/demotion on every request and fails closed on Clerk outages", async () => {
     expect((await mcpPost(request())).status).toBe(200);
@@ -96,8 +133,15 @@ describe("MCP OAuth authorization", () => {
     mock.members.mockRejectedValue({ status: 404 });
     expect((await mcpPost(request())).status).toBe(403);
     mock.members.mockRejectedValue({ status: 503 });
+    mock.workspace.mockClear();
     const response = await mcpPost(request());
-    expect(response.status).toBe(503); expect((await response.json()).error.code).toBe("authorization_unavailable");
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toMatchObject({ code: "authorization_unavailable", message: expect.stringContaining("Try again") });
+    expect(mock.workspace).not.toHaveBeenCalled();
+    expect(mock.insert).not.toHaveBeenCalled();
+    mock.members.mockRejectedValue(new DOMException("timeout", "TimeoutError"));
+    expect((await mcpPost(request())).status).toBe(503);
+    expect(mock.workspace).not.toHaveBeenCalled();
   });
   it.each(["expired", "invalid", "wrong issuer", "missing client"])("challenges %s tokens", async kind => {
     if (kind === "invalid") mock.verify.mockRejectedValue({ reason: "token-invalid-signature" });
@@ -145,9 +189,8 @@ describe("MCP OAuth authorization", () => {
     mock.members.mockResolvedValue({ data: [{ role: "org:member", organization: { id: "org_a" }, publicUserData: { userId: "user_admin" } }] });
     expect((await mcpPost(request())).status).toBe(403);
     expect(mock.members).toHaveBeenCalledTimes(1);
-    expect(mock.limit.mock.calls[0]?.[2]).toBe("mcp-oauth-admission");
-    expect(mock.limit.mock.invocationCallOrder[0]).toBeLessThan(mock.members.mock.invocationCallOrder[0]);
-    mock.limit.mockResolvedValue({ retryAfter: 23, error: "wait" });
+    expect(mock.rpc.mock.invocationCallOrder[0]).toBeLessThan(mock.members.mock.invocationCallOrder[0]);
+    mock.rpc.mockResolvedValue({ data: 23, error: null });
     const response = await mcpPost(request());
     expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("23");
     expect(mock.members).toHaveBeenCalledTimes(1);
@@ -177,15 +220,33 @@ describe("MCP OAuth authorization", () => {
     await mcpPost(request());
     expect(mock.limit.mock.calls.at(-1)?.[1]).toBe(JSON.stringify(["oauth", "client_b", "user_admin"]));
   });
-  it("keys admission on the user alone, so a newly registered client shares it", async () => {
+  it("keys admission on the user alone across organizations and registered clients", async () => {
     // DCR is open: a refused member who registers another client must not get
     // another 60 membership lookups a minute.
     mock.members.mockResolvedValue({ data: [] });
-    for (const client_id of ["client_a", "client_b", "client_c"]) {
-      mock.verify.mockResolvedValue({ ...claims(), client_id });
+    for (const [client_id, org_id] of [["client_a", "org_a"], ["client_b", "org_a"], ["client_b", "org_b"]]) {
+      mock.verify.mockResolvedValue({ ...claims(), client_id, org_id });
       expect((await mcpPost(request())).status).toBe(403);
     }
-    const admission = mock.limit.mock.calls.filter(call => call[2] === "mcp-oauth-admission").map(call => call[1]);
-    expect(admission).toEqual(Array(3).fill(JSON.stringify(["oauth-admission", "user_admin"])));
+    const keys = mock.rpc.mock.calls.map(([, args]) => args.p_actor_hash);
+    expect(keys).toEqual(Array(3).fill(keys[0]));
+    mock.verify.mockResolvedValue({ ...claims(), sub: "user_other" });
+    expect((await mcpPost(request())).status).toBe(403);
+    expect(mock.rpc.mock.calls.at(-1)?.[1].p_actor_hash).not.toBe(keys[0]);
+  });
+  it.each([
+    [{}, [], true],
+    [{ cursor: "abc" }, [], false],
+    [{}, [{ code: "ABC123" }], false],
+  ])("keeps the list payload unchanged with arguments %j and rooms %j", async (args, rooms, note) => {
+    const page = { rooms, next_cursor: null };
+    mock.rooms.mockResolvedValue(page);
+    const response = await mcpPost(request(FAKE_JWT, "tools/call", { name: "list_rooms", arguments: args }));
+    const { result } = await response.json();
+    expect(result.structuredContent).toEqual(page);
+    expect(result.content).toEqual([
+      { type: "text", text: JSON.stringify(page) },
+      ...(note ? [{ type: "text", text: "No rooms yet. Ask me to create one for your next session." }] : []),
+    ]);
   });
 });

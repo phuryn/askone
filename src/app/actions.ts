@@ -795,7 +795,7 @@ export async function banParticipant(code: string, participantId: string): Promi
 
 /* ── the anonymous public ───────────────────────────────────────────────── */
 
-export async function answerWordCloud(code: string, surveyId: string, text: string, readReceipt = true): Promise<AnswerResult> {
+export async function answerWordCloud(code: string, surveyId: string, text: string, readReceipt = true, offer?: unknown): Promise<AnswerResult> {
   await assertSameOrigin();
   const codeParsed = roomCode.safeParse(code);
   if (!codeParsed.success) notFound();
@@ -804,7 +804,7 @@ export async function answerWordCloud(code: string, surveyId: string, text: stri
   if (resolved.room.status !== "open") return { error: resolved.room.status === "prepared" ? PREPARED : "This survey has closed." };
   const parsed = wordCloudAnswer.safeParse({ surveyId, text });
   if (!parsed.success) return { error: "Use 1–40 characters for your response." };
-  const visitor = await joinOrRefuse(resolved.room.id);
+  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
   if ("error" in visitor) return { error: visitor.error === CLOSED ? "This survey has closed." : visitor.error };
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "answer", 30);
   if (limited) return limited;
@@ -859,7 +859,7 @@ export async function answerWordCloud(code: string, surveyId: string, text: stri
   return { ok: true, survey: readReceipt ? await answeredSurvey(resolved.room.code, id) : null };
 }
 
-export async function answerSurvey(code: string, surveyId: string, optionIds: string[], readReceipt = true): Promise<AnswerResult> {
+export async function answerSurvey(code: string, surveyId: string, optionIds: string[], readReceipt = true, offer?: unknown): Promise<AnswerResult> {
   await assertSameOrigin();
   const codeParsed = roomCode.safeParse(code);
   if (!codeParsed.success) notFound();
@@ -868,7 +868,7 @@ export async function answerSurvey(code: string, surveyId: string, optionIds: st
   if (resolved.room.status !== "open") return { error: resolved.room.status === "prepared" ? PREPARED : "This survey has closed." };
   const parsed = surveyAnswer.safeParse({ surveyId, optionIds });
   if (!parsed.success) return { error: "Choose valid survey options before answering." };
-  const visitor = await joinOrRefuse(resolved.room.id);
+  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
   if ("error" in visitor) return { error: visitor.error === CLOSED ? "This survey has closed." : visitor.error };
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "answer", 30);
   if (limited) return limited;
@@ -895,7 +895,7 @@ export async function answerSurvey(code: string, surveyId: string, optionIds: st
   return { ok: true, survey: readReceipt ? await answeredSurvey(resolved.room.code, parsed.data.surveyId) : null };
 }
 
-export async function askQuestion(code: string, text: string, requestId: string): Promise<ActionResult> {
+export async function askQuestion(code: string, text: string, requestId: string, offer?: unknown): Promise<ActionResult> {
   await assertSameOrigin();
 
   const resolved = await resolveRoom(roomCode.parse(code));
@@ -905,7 +905,7 @@ export async function askQuestion(code: string, text: string, requestId: string)
   const parsed = questionBody.safeParse(text);
   if (!parsed.success) return { error: "A question is between 1 and 300 characters." };
 
-  const visitor = await joinOrRefuse(resolved.room.id);
+  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
   if ("error" in visitor) return visitor;
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "ask", 12);
   if (limited) return limited;
@@ -968,14 +968,14 @@ async function questionVerdict(room: { name: string; description: string | null 
   };
 }
 
-export async function setVote(code: string, questionId: string, voted: boolean): Promise<ActionResult> {
+export async function setVote(code: string, questionId: string, voted: boolean, offer?: unknown): Promise<ActionResult> {
   await assertSameOrigin();
 
   const resolved = await resolveRoom(roomCode.parse(code));
   if (!resolved) return { error: NO_ROOM };
   if (resolved.room.status !== "open") return { error: resolved.room.status === "prepared" ? PREPARED : CLOSED };
 
-  const visitor = await joinOrRefuse(resolved.room.id);
+  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
   if ("error" in visitor) return visitor;
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "vote", 120);
   if (limited) return limited;
@@ -1003,7 +1003,7 @@ export async function setVote(code: string, questionId: string, voted: boolean):
 
 const NAME_SCREENING_RETRY = "Name screening is temporarily unavailable. Try again later.";
 
-export async function setDisplayName(code: string, name: string): Promise<ActionResult> {
+export async function setDisplayName(code: string, name: string, offer?: unknown): Promise<ActionResult> {
   await assertSameOrigin();
 
   const resolved = await resolveRoom(roomCode.parse(code));
@@ -1030,7 +1030,7 @@ export async function setDisplayName(code: string, name: string): Promise<Action
   const parsed = displayName.safeParse(name);
   if (!parsed.success) return { error: "A display name is at most 24 characters." };
 
-  const visitor = await joinOrRefuse(resolved.room.id);
+  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
   if ("error" in visitor) return visitor;
   if (parsed.data !== null && parsed.data === visitor.displayName) return { ok: true };
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "name", 10);
@@ -1098,9 +1098,9 @@ function nameBlockExpiry(message: string): string | null {
 
 /* ── plumbing ───────────────────────────────────────────────────────────── */
 
-async function joinOrRefuse(roomId: string): Promise<Visitor | { error: string }> {
+async function joinOrRefuse(roomId: string, roomCode: string, offer: unknown): Promise<Visitor | { error: string }> {
   try {
-    return await requireVisitor(roomId);
+    return await requireVisitor(roomId, roomCode, offer);
   } catch (cause) {
     if (cause instanceof CookiesRequired) return { error: "Allow cookies for this site to keep your question yours and count your vote once." };
     if (cause instanceof ParticipantBanned) return { error: participantBanMessage(cause.expiresAt) };

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { Foot } from "./Foot";
 import { RoomBrand } from "./RoomBrand";
+import type { RoomOfferVariant } from "@/lib/room-offer";
 
 /* The small primitives of `design/kit.css`, one component per block. Each keeps
    the kit's class name; screens compose components, never class strings. */
@@ -10,7 +11,7 @@ import { RoomBrand } from "./RoomBrand";
 /** `measure` gives a screen the participant reading width without the
  *  participant's offer footer: a host panel opened in a desktop browser
  *  would otherwise stretch across the window (L3). */
-export function Screen({ children, participant = false, projector = false, compact = false, measure = false, branded = false, demo = false, demoDisclosure = false, meeting = false, publicFooter }: {
+export function Screen({ children, participant = false, projector = false, compact = false, measure = false, branded = false, demo = false, demoDisclosure = false, meeting = false, publicFooter, offer }: {
   children: ReactNode;
   participant?: boolean;
   projector?: boolean;
@@ -21,6 +22,7 @@ export function Screen({ children, participant = false, projector = false, compa
   demoDisclosure?: boolean;
   meeting?: boolean;
   publicFooter?: { demoCode?: string };
+  offer?: RoomOfferVariant;
 }) {
   // The wall omits legal navigation; compact embeds put Privacy/Terms in their
   // meeting toolbar. Ordinary participants keep the shared footer, which drops
@@ -48,10 +50,10 @@ export function Screen({ children, participant = false, projector = false, compa
   // not `compact`: that is a layout, and the next compact screen need not be
   // in a meeting (`AGENTS.md § 1.7`, rename rather than widen).
   const content = <>{children}
-    {participant && <RoomBrand branded={branded} demo={demo} demoDisclosure={demoDisclosure} meeting={meeting} />}
+    {participant && <RoomBrand branded={branded} demo={demo} demoDisclosure={demoDisclosure} meeting={meeting} variant={offer} />}
     {!projector && !compact && <Foot branded={participant && branded} publicFooter={publicFooter} />}
   </>;
-  return <div className={compact ? "screen screen--embed" : "screen"}>{participant || measure ? <div className="screen__content">{content}</div> : content}</div>;
+  return <div className={compact ? "screen screen--embed" : "screen"} data-room-offer={offer}>{participant || measure ? <div className="screen__content">{content}</div> : content}</div>;
 }
 
 /** `.stack` / `.cluster` / `.push` — the only layout helpers. */

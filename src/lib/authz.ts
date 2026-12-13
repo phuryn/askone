@@ -81,7 +81,11 @@ export function roleInWorkspace(workspace: WorkspaceRef, caller: Caller | null):
   // asks this.
   if (!workspace.clerk_org_id || workspace.clerk_org_id !== caller.orgId) return null;
 
-  return ORG_ROLES[caller.orgRole ?? ""] ?? null;
+  return organizationRole(caller.orgRole);
+}
+
+export function organizationRole(role: string | null): Role | null {
+  return role && Object.hasOwn(ORG_ROLES, role) ? ORG_ROLES[role] : null;
 }
 
 /** Clerk's role strings, mapped onto ours. Anything not named here holds

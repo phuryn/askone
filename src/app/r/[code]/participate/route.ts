@@ -7,7 +7,9 @@ import { feedOptions } from "@/lib/feed";
 import { audienceRoomView, participantWaitingState } from "@/lib/rooms";
 
 const feed = z.object({ sort: z.enum(["top", "recent"]), view: z.enum(["audience", "answered"]), cursor: z.string().max(500).nullable() });
-const choice = { feed: feed.optional() };
+// Admission validates the optional measurement label. An unrecognized value
+// must never make an otherwise valid action fail schema validation.
+const choice = { feed: feed.optional(), offer: z.unknown().optional() };
 const privateHeaders = { "Cache-Control": "private, no-store", "Netlify-CDN-Cache-Control": "no-store" };
 const actionSchema = z.discriminatedUnion("action", [
   // Cookie bootstrap. A Server Action that sets a cookie makes Next re-render
@@ -64,11 +66,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     await prepareVisitor();
     return Response.json({ ok: true }, { headers: privateHeaders });
   }
-  const result = data.action === "ask" ? await askQuestion(code, data.text, data.requestId)
-    : data.action === "vote" ? await setVote(code, data.questionId, data.voted)
-    : data.action === "answer" ? await answerSurvey(code, data.surveyId, data.optionIds, !data.feed)
-    : data.action === "word_cloud" ? await answerWordCloud(code, data.surveyId, data.text, !data.feed)
-    : await setDisplayName(code, data.name);
+  const result = data.action === "ask" ? await askQuestion(code, data.text, data.requestId, data.offer)
+    : data.action === "vote" ? await setVote(code, data.questionId, data.voted, data.offer)
+    : data.action === "answer" ? await answerSurvey(code, data.surveyId, data.optionIds, !data.feed, data.offer)
+    : data.action === "word_cloud" ? await answerWordCloud(code, data.surveyId, data.text, !data.feed, data.offer)
+    : await setDisplayName(code, data.name, data.offer);
   const retryAfter = "error" in result ? result.retryAfter : undefined;
   if (data.feed && !retryAfter) {
     const state = await audienceRoomView(code, feedOptions({ ...data.feed, cursor: data.feed.cursor ?? undefined }, data.feed.view), data.feed.view);

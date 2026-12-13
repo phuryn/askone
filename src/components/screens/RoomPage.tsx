@@ -32,6 +32,7 @@ import {
   Vote,
 } from "@/components/kit";
 import { ClosedRoomOffer, SurveyOffer } from "@/components/kit/RoomPromotions";
+import { roomOfferEligible, type RoomOfferVariant } from "@/lib/room-offer";
 import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, prepareEmbedParticipation,
   prepareParticipation, readParticipantRoom, readParticipantWaiting, type ParticipantResult } from "@/lib/participant-call";
 import { mergeRoomFeed, mergeWaitingState, type AudienceRoomView } from "@/lib/room-feed";
@@ -67,6 +68,7 @@ export function RoomPage(props: {
   /** This is the configured demo room. Its open, non-embedded view gets the
    *  demo footer; the server decides its identity from `DEMO_ROOM_CODE`. */
   demo?: boolean;
+  offer?: RoomOfferVariant;
   basePath?: string;
   room: PublicRoom;
   questions: Question[];
@@ -238,6 +240,14 @@ export function RoomPage(props: {
      that shows it. The real enforcement is the token itself — this is the
      explanation, not the gate. (`2026-09-03`, building `007`.) */
   const [cookiesOn, setCookiesOn] = useState(true);
+  // Keep the initial assignment across refreshes, including an ineligible load.
+  const [assignedOffer] = useState(props.offer);
+  const offer = roomOfferEligible({ branded: room.branded, demo, embed }) ? assignedOffer : undefined;
+  useEffect(() => {
+    if (!offer) return;
+    const analytics = window as Window & { clarity?: (method: "set", name: string, value: string) => void };
+    analytics.clarity?.("set", "offer", offer);
+  }, [offer]);
   useEffect(() => {
     setCookiesOn(navigator.cookieEnabled);
     if (hasVisitorCookie) ready.current = null;
@@ -255,7 +265,7 @@ export function RoomPage(props: {
     startVoting(async () => {
       updateOptimistic({ type: "vote", id: q.id, voted: !q.voted });
       if (!await prepare()) return;
-      const result = await submitWrite(() => setVote(code, q.id, !q.voted, selection, embed));
+      const result = await submitWrite(() => setVote(code, q.id, !q.voted, selection, embed, offer));
       if ("error" in result) {
         setError(result.error);
         return;
@@ -297,7 +307,7 @@ export function RoomPage(props: {
         resolve(false);
         return;
       }
-      const result = await submitWrite(() => askQuestion(code, text, requestId, selection, embed), true);
+      const result = await submitWrite(() => askQuestion(code, text, requestId, selection, embed, offer), true);
       if ("error" in result) {
         setError(result.error);
         resolve(false);
@@ -325,7 +335,7 @@ export function RoomPage(props: {
     const next = parsed.data ?? "";
     startNaming(async () => {
       if (!await prepare()) return;
-      const result = await submitWrite(() => setDisplayName(code, next, selection, embed));
+      const result = await submitWrite(() => setDisplayName(code, next, selection, embed, offer));
       if ("error" in result) {
         if ("nameBlockedUntil" in result && result.nameBlockedUntil) {
           setActiveNameBlock(result.nameBlockedUntil);
@@ -373,7 +383,7 @@ export function RoomPage(props: {
       setOptimisticSurvey({ id: current.id, survey: { ...current, mine: optionIds } });
       try {
         if (!await prepare()) return;
-        const result = await submitWrite(() => answerSurvey(code, current.id, optionIds, selection, embed));
+        const result = await submitWrite(() => answerSurvey(code, current.id, optionIds, selection, embed, offer));
         if ("error" in result) setSurveyError(current.id, result.error);
         else if ("state" in result) {
           const saved = result.state?.surveys.find(item => item.id === current.id);
@@ -395,7 +405,7 @@ export function RoomPage(props: {
     startAnswering(async () => {
       try {
         if (!await prepare()) return;
-        const result = await submitWrite(() => answerWordCloud(code, current.id, parsed.data.text, selection, embed));
+        const result = await submitWrite(() => answerWordCloud(code, current.id, parsed.data.text, selection, embed, offer));
         if ("error" in result) setSurveyError(current.id, result.error);
       } finally {
         setSurveyPending(current.id, false);
@@ -408,7 +418,7 @@ export function RoomPage(props: {
   if (room.status === "prepared") {
     const starts = formatRoomStarts(room.startsAt, room.startsTz);
     return (
-      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} offer={offer}>
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <EmptyTitle small>This room hasn&apos;t opened yet</EmptyTitle>
@@ -423,7 +433,7 @@ export function RoomPage(props: {
   // different things.
   if (banned) {
     return (
-      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} offer={offer}>
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <EmptyTitle small>You can&rsquo;t take part in this room right now.</EmptyTitle>
@@ -439,7 +449,7 @@ export function RoomPage(props: {
 
   if (open && !cookiesOn) {
     return (
-      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} offer={offer}>
         <RoomHead name={room.name} live stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <Icon glyph={CookieIcon} size={22} />
@@ -465,7 +475,7 @@ export function RoomPage(props: {
   const offeredSurveyId = surveys
     .find(survey => survey.kind === "word_cloud" ? survey.answered : survey.mine.length > 0)?.id ?? null;
   return (
-    <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} demoDisclosure={demo && open && !embed}>
+    <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} demoDisclosure={demo && open && !embed} offer={offer}>
       {/* The demo demonstrates an ordinary room, so nothing special precedes
           its name. Its footer alone carries the pitch and reset disclosure.
           Closed demos do not reset: they need only the ordinary, unconditional
@@ -488,7 +498,7 @@ export function RoomPage(props: {
       {optimisticSurveys.map(survey => <AudienceSurvey key={survey.id} survey={survey} pending={answeringIds.has(survey.id)}
         roomOpen={open} answer={(optionIds) => answer(survey, optionIds)} answerText={(text) => answerText(survey, text)}
         error={surveyErrors[survey.id] ?? null}
-        promotion={showPromotions && survey.id === offeredSurveyId ? <SurveyOffer meeting={embed} /> : undefined} />)}
+        promotion={showPromotions && survey.id === offeredSurveyId ? <SurveyOffer meeting={embed} variant={offer} /> : undefined} />)}
       {Object.entries(surveyErrors).filter(([id]) => !optimisticSurveys.some(survey => survey.id === id)).map(([id, message]) => <PanelPane key={id}>
         <span role="alert"><FieldError>{message}</FieldError></span>
       </PanelPane>)}
@@ -711,7 +721,7 @@ export function RoomPage(props: {
           )}
         />
       )}
-      {room.status === "closed" && showPromotions && <ClosedRoomOffer meeting={embed} />}
+      {room.status === "closed" && showPromotions && <ClosedRoomOffer meeting={embed} variant={offer} />}
     </Screen></>
   );
 }

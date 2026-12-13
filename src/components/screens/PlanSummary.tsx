@@ -1,8 +1,4 @@
 import { LanderSub } from "@/components/kit";
-// The same constant the line itself renders from. Quoting it by hand is how a
-// marketing sentence ends up naming something the product no longer says
-// (`AGENTS.md § 1.6`, the PlanSummary receipt).
-import { ROOM_OFFER } from "@/components/kit/RoomBrand";
 import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
 import { FREE, PREMIUM } from "@/lib/plan";
 
@@ -15,7 +11,7 @@ export function PlanSummary() {
         {FREE.planName} includes Q&amp;A, surveys, the projector, optional moderation
         and the moderators who do it. What is paid is capacity and branding: {FREE.planName} is {FREE.openRoomLimit}{" "}
         open {FREE.openRoomLimit === 1 ? "room" : "rooms"} at a time and up to{" "}
-        {FREE.participantCap.toLocaleString("en-US")} participants per room, with a small &ldquo;{ROOM_OFFER}&rdquo; line{" "}
+        {FREE.participantCap.toLocaleString("en-US")} participants per room, with an AskOne invitation{" "}
         on the audience&rsquo;s screens. No credit card or trial clock.{" "}
         {PREMIUM.planName} includes the same features with up to {PREMIUM.openRoomLimit} open{" "}
         {PREMIUM.openRoomLimit === 1 ? "room" : "rooms"} at a time and{" "}

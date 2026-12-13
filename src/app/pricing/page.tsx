@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
 import { PricingTable } from "@clerk/nextjs";
 import {
-  Btn,
   Lander,
-  LanderCta,
   LanderFine,
   LanderHead,
   LanderSection,
   Screen,
 } from "@/components/kit";
 import { PlanSummary } from "@/components/screens/PlanSummary";
+import { PricingCta } from "@/components/screens/PricingCta";
 import { SiteNav } from "@/components/screens/SiteNav";
 import { FREE, PREMIUM } from "@/lib/plan";
-import { currentCaller } from "@/lib/session";
 import { demoRoomCode } from "@/lib/demo-config";
 
 /** Derived from the enforcement constants, like everything else on this page:
@@ -46,13 +44,11 @@ export const metadata: Metadata = {
  * and the enforced capacities in the server HTML without duplicating a price. */
 export const dynamic = "force-dynamic";
 
-export default async function PricingPage() {
-  const caller = await currentCaller();
-
+export default function PricingPage() {
   return (
     <Screen publicFooter={{ demoCode: demoRoomCode() }}>
       <Lander>
-        <SiteNav signedIn={!!caller} />
+        <SiteNav />
 
         <LanderSection id="pricing">
           <LanderHead as="h1">Start free. Grow when you need to.</LanderHead>
@@ -61,11 +57,7 @@ export default async function PricingPage() {
           {/* Clerk renders no control for a visitor with no session (measured
               2026-09-18), so the next step is ours. A member already has one —
               Clerk's own card — and is sent to their rooms instead. */}
-          <LanderCta>
-            <Btn variant="primary" tap href={caller ? "/rooms" : "/sign-up"}>
-              {caller ? "Go to your rooms" : "Start free"}
-            </Btn>
-          </LanderCta>
+          <PricingCta />
           <LanderFine>
             Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.
           </LanderFine>

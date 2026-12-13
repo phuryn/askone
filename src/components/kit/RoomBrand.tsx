@@ -1,3 +1,7 @@
+import { roomOfferClickHref, roomOfferHref, type RoomOfferVariant } from "@/lib/room-offer";
+import { AudienceAssistantLinks } from "./AssistantLink";
+import { Cluster } from "./primitives";
+
 /** The two things that used to share one slot, now separated because they are
  *  not the same object and do not belong in the same place.
  *
@@ -22,13 +26,6 @@
  *  line: it is read from the back of a hall. */
 export const ROOM_OFFER = "Create your own room — free";
 export const ROOM_OFFER_APPS = "Zoom, Google Meet, Google Slides and ChatGPT";
-
-/** Every audience offer differs only in `utm_content`, so Clarity can count
- *  each slot (`footer`, `closed`, `survey`). The disclosed demo view keeps its
- *  own `utm_source`. */
-export function roomOfferHref(slot: "footer" | "closed" | "survey", demo = false) {
-  return `/?utm_source=${demo ? "demo" : "room"}&utm_medium=participant&utm_campaign=loop&utm_content=${slot}`;
-}
 
 /** The paid letterhead, above the room's name on both public surfaces. The
  *  caller passes a key only for a branded room. */
@@ -57,18 +54,29 @@ export function RoomLogo({ logoKey, wall = false }: { logoKey?: string | null; w
  *
  *  The arrow is the new tab, and the new tab is the point — a visitor part-way
  *  through typing a question must not lose the room to read about us. */
-export function RoomBrand({ branded = false, wall = false, preview = false, demo = false, demoDisclosure = false, meeting = false }: {
+export function RoomBrand({ branded = false, wall = false, preview = false, demo = false, demoDisclosure = false, meeting = false, variant }: {
   branded?: boolean;
   wall?: boolean;
   preview?: boolean;
   demo?: boolean;
   demoDisclosure?: boolean;
   meeting?: boolean;
+  variant?: RoomOfferVariant;
 }) {
   if (branded) return null;
   if (wall) {
     return <span className="room-brand room-brand--wall">
       <span>{ROOM_OFFER} · <span className="room-brand__address">askone.org</span></span>
+    </span>;
+  }
+  const audienceVariant = meeting || preview || demo ? undefined : variant;
+  if (audienceVariant === "plugins") {
+    return <span className="room-brand room-brand--cta">
+      <span className="room-brand__offer">
+        <span className="room-brand__verb">Run your own Q&amp;A from Claude or ChatGPT — free</span>
+        <span>Your assistant sets up the room and polls, and recaps the questions.</span>
+        <Cluster as="span"><AudienceAssistantLinks placement="footer" /></Cluster>
+      </span>
     </span>;
   }
   /* `demo` says this is the demo room, in any state or surface: it keeps the
@@ -103,6 +111,7 @@ export function RoomBrand({ branded = false, wall = false, preview = false, demo
      own preview would be one of them. So the same classes, no anchor. */
   return <span className="room-brand room-brand--cta">
     {meeting || preview ? <span className="room-brand__offer">{offer}</span>
-      : <a className="room-brand__offer" href={roomOfferHref("footer", demo && demoDisclosure)} target="_blank" rel="noopener noreferrer">{offer}</a>}
+      : <a className="room-brand__offer" href={audienceVariant === "today" ? roomOfferClickHref("footer", "askone") : roomOfferHref("footer", demo && demoDisclosure)}
+        target="_blank" rel="noopener noreferrer">{offer}</a>}
   </span>;
 }

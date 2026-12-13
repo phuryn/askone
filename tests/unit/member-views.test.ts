@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 // Real console/dashboard, question rows, navigation and kit markup. Clerk,
 // actions and router are inert; no database or browser/layout is exercised.
-vi.mock("@clerk/nextjs", () => ({ OrganizationSwitcher: () => createElement("button", null, "Workshop team"), UserButton: () => null, useClerk: () => ({ openOrganizationProfile: () => {} }) }));
+vi.mock("@clerk/nextjs", () => ({ OrganizationSwitcher: () => createElement("button", null, "Workshop team"), UserButton: () => null,
+  useClerk: () => ({ openOrganizationProfile: () => {} }), useOrganization: () => ({ organization: null }) }));
 vi.mock("@/components/screens/WorkspaceOrganizationSwitcher", () => ({
   WorkspaceOrganizationSwitcher: ({ canManage, canTokens }: { canManage: boolean; canTokens: boolean }) =>
     createElement("button", { "data-can-manage": canManage, "data-can-tokens": canTokens }, "Workshop team"),

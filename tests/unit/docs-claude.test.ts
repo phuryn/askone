@@ -20,9 +20,13 @@ describe("the Claude plugin guide", () => {
     expect(guide).toMatch(/bundles the hosted MCP server with the askone skill/);
     expect(guide).toMatch(/Sign in with your AskOne account.*Choose an organization you currently administer/);
     expect(guide).toContain("The connection can read and change rooms in the organization you chose.");
-    expect(links(html)).toContain("/rooms");
+    expect(links(html)).not.toContain("/rooms");
+    expect(guide).toContain("Your workspace is ready on your first request.");
+    // The first MCP request sets up the workspace (creation_origin 'mcp_oauth'); the bundled skill once told hosts to open the dashboard first (round 25).
+    expect(skill).toContain("The workspace is ready on the first request");
+    expect(skill).not.toMatch(/dashboard/i);
     const auth = source("src/lib/mcp-auth.ts");
-    expect(auth).toContain('hasPermission(workspace, caller, "token:manage")');
+    expect(auth).toContain('PERMISSIONS_BY_ROLE[role].includes("token:manage")');
     expect(auth).toContain('"organization_not_found"');
     expect(auth).toContain('"admin_required"');
     expect(guide).toContain("Rooms follow your AskOne organization's plan.");

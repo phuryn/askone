@@ -140,11 +140,12 @@ describe("Works with claims", () => {
     expect(auth).toContain('"organization_not_found"');
     const html = markup(McpPage);
     const page = text(html);
-    expect(page).toMatch(/need an AskOne organization.*Rooms page once to set up its workspace before connecting with OAuth/);
+    expect(page).toContain("AskOne sets up the workspace on your first authorized request.");
     expect(page).toMatch(/Add the server to your MCP client, then sign in and select an organization you administer/);
     expect(page).toContain("With OAuth or a new organization API token");
     expect(page).toContain("asking questions and voting stay with the audience");
-    expect(links(html)).toEqual(expect.arrayContaining(["/chatgpt", "/claude", "/sign-up", "/rooms"]));
+    expect(links(html)).toEqual(expect.arrayContaining(["/chatgpt", "/claude"]));
+    expect(links(html)).not.toContain("/rooms");
   });
 
   it("describes the token-only REST endpoints and their read and write scopes on the agent page", () => {

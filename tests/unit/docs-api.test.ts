@@ -315,7 +315,8 @@ describe("the REST reference lists exactly the endpoints the tree serves", () =>
     // Every OAuth request first spends the per-user admission bucket, keyed on the user alone
     // (a client_id is free to mint), so a second client adds no capacity (L18 review 2).
     const auth = source("src/lib/mcp-auth.ts");
-    expect(auth).toContain('JSON.stringify(["oauth-admission", identity.userId]), "mcp-oauth-admission", 60)');
+    expect(auth).toContain("adapters.admit(identity.userId)");
+    expect(source("supabase/migrations/20261213230000_mcp_first_connection.sql")).toMatch(/v_window\.hits < 60/);
     expect(guide).toContain("a signed-in person gets the same 60 per minute across every client they connect.");
   });
 

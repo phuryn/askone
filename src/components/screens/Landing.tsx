@@ -99,7 +99,7 @@ export function Landing({ origin, demoCode, demoQr }: { origin: string; demoCode
   return (
     <Screen publicFooter={{ demoCode }}>
       <Lander>
-        <SiteNav signedIn={false} />
+        <SiteNav />
 
         <LanderHero>
           <div>

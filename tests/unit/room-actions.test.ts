@@ -11,6 +11,7 @@ import type { RoomStatus, WorkspaceView } from "@/lib/rooms";
 // No browser opening, focus or geometry is simulated by this harness.
 vi.mock("@clerk/nextjs", () => ({
   OrganizationSwitcher: () => null, UserButton: () => null,
+  useOrganization: () => ({ organization: null }),
   useClerk: () => ({ openOrganizationProfile: () => {} }),
 }));
 vi.mock("@/components/screens/WorkspaceOrganizationSwitcher", () => ({ WorkspaceOrganizationSwitcher: () => null }));

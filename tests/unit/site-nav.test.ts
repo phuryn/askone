@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { usePathname } from "next/navigation";
 import { describe, expect, it, vi } from "vitest";
 import { publicFooterGroups } from "@/components/kit/public-navigation";
+import { hasClerkClientCookie } from "@/components/kit/usePublicSignedIn";
 import { SiteNav } from "@/components/screens/SiteNav";
 import { demoRoomCode } from "@/lib/demo-config";
 
@@ -16,10 +17,10 @@ const PANELS = /<div[^>]*id="public-nav-(product|works-with)"[^>]*>([\s\S]*?)<\/
 const SHEET = /<dialog\b[^>]*id="public-nav-sheet"[^>]*>/;
 const LAMP = /<span class="lamp[^"]*"><\/span>/g;
 
-function full(signedIn: boolean, path = "/", demoCode?: string) {
+function full(path = "/", demoCode?: string) {
   vi.mocked(usePathname).mockReturnValue(path);
   vi.mocked(demoRoomCode).mockReturnValue(demoCode);
-  return renderToStaticMarkup(createElement(SiteNav, { signedIn }));
+  return renderToStaticMarkup(createElement(SiteNav));
 }
 
 function parts(markup: string) {
@@ -31,11 +32,11 @@ const hrefs = (markup: string) => [...markup.matchAll(/<a\b[^>]*href="([^"]+)"/g
 const order = (markup: string) => [...markup.matchAll(/(?:<a\b[^>]*>|<button\b[^>]*popovertarget="public-nav-(?:product|works-with)"[^>]*>)([^<]+)/gi)].map(([, label]) => label);
 
 describe("SiteNav", () => {
-  it.each([false, true])("orders the public bar and its account links (signed in: %s)", signedIn => {
-    const { bar, sheet } = parts(full(signedIn));
-    expect(order(bar)).toEqual(["AskOne", "Product", "Works with", "Pricing", "Guides", ...(signedIn ? ["Your rooms"] : ["Sign in", "Start free"])]);
-    const account = signedIn ? ["/rooms"] : ["/sign-in", "/sign-up"];
-    expect(hrefs(bar)).toEqual([signedIn ? "/rooms" : "/", "/pricing", "/docs", ...account]);
+  it("server-renders the public bar and sheet with signed-out account links", () => {
+    const { bar, sheet } = parts(full());
+    expect(order(bar)).toEqual(["AskOne", "Product", "Works with", "Pricing", "Guides", "Sign in", "Start free"]);
+    const account = ["/sign-in", "/sign-up"];
+    expect(hrefs(bar)).toEqual(["/", "/pricing", "/docs", ...account]);
     expect(hrefs(sheet).slice(-account.length)).toEqual(account);
     expect(bar.indexOf('theme-switch"')).toBeGreaterThan(bar.indexOf(">Guides</a>"));
     expect(bar.indexOf('theme-switch"')).toBeLessThan(bar.indexOf(`href="${account[0]}"`, bar.indexOf(">Guides</a>")));
@@ -45,12 +46,12 @@ describe("SiteNav", () => {
   });
 
   // The dot is the logo's, so it is inside the way home: a tap on it goes home too (review gk-r2 #4).
-  it.each([[false, "/"], [true, "/rooms"]] as const)("puts the logo's dot inside the home link (signed in: %s)", (signedIn, href) => {
-    expect(full(signedIn)).toMatch(new RegExp(`<a[^>]*href="${href}"[^>]*><span class="lamp"></span>AskOne</a>`));
+  it("puts the logo's dot inside the home link", () => {
+    expect(full()).toMatch(/<a[^>]*href="\/"[^>]*><span class="lamp"><\/span>AskOne<\/a>/);
   });
 
   it("carries the logo's menu, closed, with the three logo files", () => {
-    const [, menu] = [...full(false).matchAll(LOGO_MENU)][0];
+    const [, menu] = [...full().matchAll(LOGO_MENU)][0];
     expect(menu).toContain("Copy logo as SVG</button>");
     expect([...menu.matchAll(/<a[^>]*href="([^"]*)"[^>]*download="([^"]*)"/g)].map(([, href, file]) => [href, file])).toEqual([
       ["/brand/askone-logo.svg", "askone-logo.svg"],
@@ -60,7 +61,7 @@ describe("SiteNav", () => {
   });
 
   it("gives Menu a native dialog with a focus target and two flat lists", () => {
-    const markup = full(false);
+    const markup = full();
     const { bar, sheet } = parts(markup);
     expect(bar).toMatch(/<button\b(?=[^>]*aria-label="Menu")(?=[^>]*aria-haspopup="dialog")(?=[^>]*aria-controls="public-nav-sheet")[^>]*>/);
     expect(markup.match(SHEET)?.[0]).toContain('aria-label="Site menu"');
@@ -70,13 +71,13 @@ describe("SiteNav", () => {
   });
 
   it.each(["/pricing", "/docs", "/live-qa", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
-    const markup = full(false, path);
+    const markup = full(path);
     const markedLinks = [...markup.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(([anchor]) => hrefs(anchor)[0]);
     expect(markedLinks).toEqual([path, path]);
   });
 
   it("names Claude and MCP and API separately in both Works with menus", () => {
-    const { panels, sheet } = parts(full(false));
+    const { panels, sheet } = parts(full());
     expect(panels).toHaveLength(2);
     expect(panels[1]).toMatch(/href="\/claude"[^>]*><span class="site-nav__name">Claude<\/span>/);
     expect(panels[1]).toMatch(/href="\/mcp"[^>]*><span class="site-nav__name">MCP and API<\/span>/);
@@ -85,7 +86,7 @@ describe("SiteNav", () => {
   });
 
   it.each([undefined, "ABC123"])("shares all editorial destinations and their order with the footer (demo: %s)", demoCode => {
-    const markup = full(false, "/", demoCode);
+    const markup = full("/", demoCode);
     const { bar, panels, sheet } = parts(markup);
     const [product, integrations, resources] = publicFooterGroups(demoCode);
     const expected = [product.links.filter(({ href }) => href !== "/pricing"), integrations.links];
@@ -101,10 +102,10 @@ describe("SiteNav", () => {
   // should be links." As ghost buttons they put two boxes beside the primary,
   // and at the small size they were 35px tall at 390.
   const classOf = (markup: string, text: string) => markup.match(new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${text}<`))?.[1];
-  it.each([false, true])("draws one boxed control, the primary, and the rest as text links (signed in: %s)", signedIn => {
-    const { bar: markup } = parts(full(signedIn));
+  it("draws one boxed control, the primary, and the rest as text links", () => {
+    const { bar: markup } = parts(full());
     expect(classOf(markup, "Pricing")).toBe("lander__link");
-    if (!signedIn) expect(classOf(markup, "Sign in")).toBe("lander__link");
+    expect(classOf(markup, "Sign in")).toBe("lander__link");
     const boxed = [...markup.matchAll(/class="(btn[^"]*)"/g)].map(([, cls]) => cls);
     expect(boxed).toHaveLength(1);
     expect(boxed[0]).toContain("btn--primary");
@@ -116,6 +117,16 @@ describe("SiteNav", () => {
     expect(rule).toContain("color: var(--text)");
     expect(rule).not.toMatch(/box-shadow|border:|background/);
   });
+});
+
+describe("Clerk's public navigation cookie hint", () => {
+  it.each(["__client_uat=123", "theme=dark; __client_uat_test=123", "__client_uat=0; __client_uat_test=123"])(
+    "shows the member link for %s", cookies => expect(hasClerkClientCookie(cookies)).toBe(true),
+  );
+  it.each(["", "__client_uat=", "__client_uat=0", "__client_uat_test=0", "__client_uat_test=", "other=__client_uat=123",
+    "__client_uatfake=123", "__client_uat_=123", "__session=123"])(
+    "shows the signed-out links for %s", cookies => expect(hasClerkClientCookie(cookies)).toBe(false),
+  );
 });
 
 describe("PublicLayout owns the frame of the reading pages", () => {

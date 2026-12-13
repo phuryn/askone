@@ -55,3 +55,9 @@ it("prunes action limits inside the current expiry job without scheduling it aga
   expect(body).toMatch(/^\s*perform public\.prune_action_limits\(v_now\);$/m);
   expect(read(name)).not.toMatch(/cron\.schedule/i);
 });
+
+it("prunes OAuth admission windows through the same scheduled expiry function", () => {
+  const { name, body } = latestExpiryBody();
+  expect(body).toMatch(/^\s*perform public\.prune_mcp_oauth_admission\(v_now\);$/m);
+  expect(read(name)).not.toMatch(/cron\.schedule/i);
+});

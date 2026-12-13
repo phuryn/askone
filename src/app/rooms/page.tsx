@@ -21,23 +21,24 @@ export async function generateViewport() {
   return roomBrandViewport(current && await memberBrand(current.workspace, current.caller, current.entitlements));
 }
 
-/** The workspace's rooms. `proxy.ts` keeps a stranger off this route; this page
- *  checks again rather than trusting it, and every row it shows came out of a
- *  query scoped to the caller's workspace.
+const SIGN_IN = "/sign-in?redirect_url=%2Frooms";
+
+/** The workspace's rooms. This page checks the caller and every row it shows
+ *  came out of a query scoped to the caller's workspace.
  *
  *  A moderator lands here too — `room:read` is the permission, and the controls
  *  that open and close rooms are gated separately on `room:manage`. */
 export default async function RoomsPage({ searchParams }: { searchParams: Promise<{ after?: string }> }) {
   const cursor = (await searchParams).after ?? null;
   const current = await currentWorkspace();
-  if (!current) redirect("/sign-in");
+  if (!current) redirect(SIGN_IN);
   const maySeeBanner = showBrandBanner(current.view.canManage, current.entitlements.branding, null, null);
   const [rooms, branding, brand] = await Promise.all([
     listRooms(cursor, current),
     maySeeBanner ? workspaceBrand(current.workspace, current.caller) : null,
     memberBrand(current.workspace, current.caller, current.entitlements),
   ]);
-  if (!rooms) redirect("/sign-in");
+  if (!rooms) redirect(SIGN_IN);
 
   return <>
     <RoomBrandStyle brand={brand} />

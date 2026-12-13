@@ -78,10 +78,10 @@ describe("the MCP guide's connection details", () => {
     expect(existsSync("src/app/.well-known/oauth-protected-resource/api/mcp/route.ts")).toBe(true);
     const AUTH = source("src/lib/mcp-auth.ts");
     expect(AUTH).toContain('"admin_required"');
-    expect(guide).toContain("You must be an administrator of it");
+    expect(guide).toContain("Choose an organization you administer.");
     expect(guide).toContain("A moderator who signs in is refused");
-    expect(AUTH).toContain('"organization_not_found"');
-    expect(guide).toContain("it must already have an AskOne dashboard");
+    expect(AUTH).toContain('adapters.workspace(caller, "mcp_oauth")');
+    expect(guide).toContain("AskOne sets up its workspace on your first authorized request.");
     // The local package takes a token only.
     expect(guide).toContain("the open-source server you run on your own machine uses a token");
   });

@@ -12,6 +12,7 @@ import { pluralLabel } from "@/lib/format";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { formatRoomStartTime } from "@/lib/room-schedule";
 import { AutoRefresh } from "./AutoRefresh";
+import { AssistantPromotion } from "./AssistantPromotion";
 import { NewRoom } from "./OpenRoomForm";
 import { RoomMore } from "./RoomMore";
 import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
@@ -49,6 +50,7 @@ export function HostRooms({ open, prepared, closed, closedCount, workspace, next
         {cursor && <Btn variant="ghost" href="/rooms">First closed rooms</Btn>}
         {nextCursor && <Btn variant="ghost" href={`/rooms?after=${encodeURIComponent(nextCursor)}`}>More closed rooms</Btn>}
       </Cluster>}
+      {workspace.canTokens && <AssistantPromotion organizationId={workspace.organization} />}
       {!empty && <PageFoot>{canManage
         ? `Upcoming rooms open only when you choose Open now. Closing keeps the Q&A and its link for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days.`
         : "Open a room to moderate its questions. An administrator manages the room's lifecycle."}</PageFoot>}

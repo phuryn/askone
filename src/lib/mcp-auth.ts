@@ -1,10 +1,11 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { clerkClient, verifyToken } from "@clerk/nextjs/server";
 import { TokenVerificationErrorReason } from "@clerk/backend/errors";
 import { z } from "zod";
 import { ApiError, API_TOKEN_SCOPES } from "./api-contract";
 import { requireApiToken, type ApiPrincipal } from "./api-tokens";
-import { hasPermission, type WorkspaceRef } from "./authz";
+import { organizationRole, PERMISSIONS_BY_ROLE } from "./authz";
 import { db } from "./db";
 import { env } from "./env";
 import type { SeenCaller } from "./mcp-call-log";
@@ -123,7 +124,8 @@ export const clerkMcpOAuthVerifier = createClerkMcpOAuthVerifier();
 type McpAuthDependencies = {
   verifier: McpOAuthVerifier;
   membershipRole(orgId: string, userId: string): Promise<string | null>;
-  workspace(orgId: string): Promise<WorkspaceRef | null>;
+  workspace: typeof import("./rooms").callerWorkspace;
+  admit(userId: string): Promise<number>;
   limit: typeof rateLimit;
 };
 const dependencies: McpAuthDependencies = {
@@ -142,9 +144,15 @@ const dependencies: McpAuthDependencies = {
       throw new ApiError(503, "authorization_unavailable", "Organization access could not be checked. Try again later.");
     }
   },
-  async workspace(orgId) {
-    const { data, error } = await db().from("workspaces").select("id,kind,clerk_org_id")
-      .eq("kind", "organization").eq("clerk_org_id", orgId).maybeSingle();
+  async workspace(caller, origin) {
+    // API tokens and discovery can load this module without the member session code.
+    const { callerWorkspace } = await import("./rooms");
+    return callerWorkspace(caller, origin);
+  },
+  async admit(userId) {
+    const key = createHmac("sha256", env().API_TOKEN_PEPPER).update("askone/mcp-oauth/admission/v1").digest();
+    const actorHash = createHmac("sha256", key).update(userId).digest("hex");
+    const { data, error } = await db().rpc("consume_mcp_oauth_admission", { p_actor_hash: actorHash });
     if (error) throw error;
     return data;
   },
@@ -168,22 +176,20 @@ export async function requireMcpPrincipal(request: Request, adapters = dependenc
   seen?.({ ...verified, workspaceId: null });
   if (!identity.orgId) throw new ApiError(403, "organization_required", "Select an organization when connecting AskOne. This OAuth token has no organization.");
   if (!identity.scopes.includes("user:org:read")) throw new ApiError(403, "insufficient_scope", "Reconnect AskOne with the user:org:read scope to select an organization.");
-  const workspace = await adapters.workspace(identity.orgId);
+  const retryAfter = await adapters.admit(identity.userId);
+  if (retryAfter > 0) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", retryAfter);
+  const orgRole = await adapters.membershipRole(identity.orgId, identity.userId);
+  const role = organizationRole(orgRole);
+  if (!role || !PERMISSIONS_BY_ROLE[role].includes("token:manage")) {
+    throw new ApiError(403, "admin_required", "You are not an administrator of the organization selected for this connection.");
+  }
+  const caller = { userId: identity.userId, orgId: identity.orgId, orgRole };
+  const workspace = await adapters.workspace(caller, "mcp_oauth");
   if (!workspace || workspace.kind !== "organization" || workspace.clerk_org_id !== identity.orgId) {
-    throw new ApiError(403, "organization_not_found", "Organization not found in AskOne. Open your organization's dashboard in AskOne before connecting.");
+    throw new ApiError(403, "organization_not_found", "This organization could not be connected in AskOne.");
   }
   seen?.({ ...verified, workspaceId: workspace.id });
   const actor = JSON.stringify(["oauth", identity.clientId, identity.userId]);
-  // A signed organization claim locates the counter, not data authority. Bound
-  // live Clerk lookups for refused members too, before asking for membership,
-  // per user across every client they register.
-  const admissionLimit = await adapters.limit(workspace.id, JSON.stringify(["oauth-admission", identity.userId]), "mcp-oauth-admission", 60);
-  if (admissionLimit) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", admissionLimit.retryAfter);
-  const role = await adapters.membershipRole(identity.orgId, identity.userId);
-  const caller = { userId: identity.userId, orgId: identity.orgId, orgRole: role };
-  if (!hasPermission(workspace, caller, "token:manage")) {
-    throw new ApiError(403, "admin_required", "You are not an administrator of the organization selected for this connection.");
-  }
   const limited = await adapters.limit(workspace.id, actor, "host-api", 60);
   if (limited) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", limited.retryAfter);
   return { workspaceId: workspace.id, tokenId: actor, scopes: [...API_TOKEN_SCOPES] };

@@ -16,7 +16,7 @@ export const metadata: Metadata = { title, description, alternates: { canonical:
 export default function CustomBrandingPage() {
   return <ProductPage title={title} description={description}
     primary={{ href: "/pricing", label: "See pricing" }}
-    supporting={[{ href: "/docs/branding", label: "Branding guide" }]}
+    supporting={[{ href: "/docs/branding", label: "Set up your branding" }]}
     hero={<BrandPreview scale={resolveBrandScale("grape")} logoKey={null} picture only="Light phone" />}>
     <LanderSection>
       <ReadingText>

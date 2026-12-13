@@ -465,6 +465,12 @@ export default function PrivacyPage() {
             how people use AskOne and improving it.
           </p>
         </>}
+        <p data-click-counts>
+          <strong>Click counts.</strong> We count how often some pages, buttons and links are used, and we
+          may show different visitors different versions of a page to learn which works better.
+          These are daily totals that identify no one, and they never include what anyone asks,
+          answers or votes in a room.
+        </p>
         <p data-usage-log="api-mcp">
           <strong>API and MCP usage log.</strong> When an AI assistant, a script or the AskOne
           plugin in ChatGPT calls our API or MCP server, we record one line per request whose caller

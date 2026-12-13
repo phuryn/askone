@@ -1,0 +1,13 @@
+"use client";
+
+import { Btn, LanderCta } from "@/components/kit";
+import { usePublicSignedIn } from "@/components/kit/usePublicSignedIn";
+
+export function PricingCta() {
+  const signedIn = usePublicSignedIn();
+  return <LanderCta>
+    <Btn variant="primary" tap fullLoad href={signedIn ? "/rooms" : "/sign-up"}>
+      {signedIn ? "Go to your rooms" : "Start free"}
+    </Btn>
+  </LanderCta>;
+}

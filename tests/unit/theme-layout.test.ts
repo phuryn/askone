@@ -12,7 +12,12 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.cookie }), h
 vi.mock("next/font/google", () => ({
   Figtree: () => ({ variable: "figtree" }), Bricolage_Grotesque: () => ({ variable: "bricolage" }),
 }));
-vi.mock("@clerk/nextjs", () => ({ ClerkProvider: ({ children }: { children: ReactNode }) => { mocks.clerk(); return children; } }));
+vi.mock("@clerk/nextjs", () => ({
+  ClerkProvider: ({ children, ...props }: { children: ReactNode }) => {
+    mocks.clerk(props);
+    return children;
+  },
+}));
 vi.mock("@/components/Clarity", () => ({
   CLARITY_PROJECT_ID: "layout-test-project",
   Clarity: (props: unknown) => { mocks.clarity(props); return null; },
@@ -49,7 +54,13 @@ describe("cookie-driven root HTML and viewport", () => {
     mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "web" : "test-nonce");
     mocks.cookie.mockReturnValue(undefined);
     const html = renderToStaticMarkup(await RootLayout({ children: createElement(ThemeSwitch) }));
-    expect(mocks.clerk).toHaveBeenCalledOnce();
+    expect(mocks.clerk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      nonce: "test-nonce",
+      signInFallbackRedirectUrl: "/rooms",
+      signUpFallbackRedirectUrl: "/rooms",
+      afterSignOutUrl: "/",
+    }));
+    expect(mocks.clerk.mock.calls[0][0]).not.toHaveProperty("dynamic");
     expect(mocks.clarity).toHaveBeenCalledExactlyOnceWith({ projectId: "layout-test-project", nonce: "test-nonce" });
     // The mask must cover the document body itself, where Clerk can append portals.
     expect(html).toMatch(/<body\s+data-clarity-mask="True"[^>]*>/);

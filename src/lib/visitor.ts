@@ -2,6 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { EMBED_HEADER } from "./embed-policy";
 import { db } from "./db";
+import { demoRoomCode } from "./demo-config";
 import { env } from "./env";
 import {
   VISITOR_COOKIE,
@@ -12,6 +13,7 @@ import {
   signVisitorToken,
 } from "./visitor-token";
 import { participantBanExpiry } from "./ban";
+import { ROOM_OFFER_EXPERIMENT } from "./room-offer";
 
 /* `requireVisitor` — the second of the three functions in `AGENTS.md § 1.1`.
    The anonymous public: a token issued on first action, a row per token, the
@@ -69,15 +71,19 @@ export async function currentVisitor(roomId: string): Promise<Visitor | null> {
  *
  *  The room's participant cap is checked inside the transaction that creates
  *  the row (`§ 1.1`), not here. */
-export async function requireVisitor(roomId: string): Promise<Visitor> {
-  const secret = await visitorSecret();
+export async function requireVisitor(roomId: string, roomCode?: string, offer?: unknown): Promise<Visitor> {
+  const { name } = await cookiePolicy();
+  const secret = await visitorSecret(name);
   if (!secret) throw new CookiesRequired();
 
   const tokenHash = hashVisitorSecret(secret);
-  const { data, error } = await db().rpc("join_room", {
-    p_room_id: roomId,
-    p_token_hash: tokenHash,
-  });
+  const args = { p_room_id: roomId, p_token_hash: tokenHash };
+  // The page supplies the measurement label. SQL checks branding at insertion.
+  const countOffer = (offer === "today" || offer === "plugins") && ROOM_OFFER_EXPERIMENT
+    && name === VISITOR_COOKIE && roomCode && roomCode !== demoRoomCode();
+  const { data, error } = countOffer
+    ? await db().rpc("join_room_with_offer", { ...args, p_variant: offer })
+    : await db().rpc("join_room", args);
 
   if (error) {
     if (error.message.includes("participant_banned")) throw new ParticipantBanned(participantBanExpiry(error.message));
@@ -91,17 +97,17 @@ export async function requireVisitor(roomId: string): Promise<Visitor> {
 }
 
 /** Sets only a cookie. A subsequent request must return it before admission. */
-export async function prepareVisitor(): Promise<void> {
+export async function prepareVisitor() {
   const jar = await cookies();
   const key = env().PARTICIPANT_COOKIE_SECRET;
   const { name, ...options } = await cookiePolicy();
-  if (readVisitorToken(jar.get(name)?.value, key)) return;
-  jar.set(name, signVisitorToken(mintVisitorSecret(), key), options);
+  const existing = readVisitorToken(jar.get(name)?.value, key);
+  if (!existing) jar.set(name, signVisitorToken(mintVisitorSecret(), key), options);
 }
 
-async function visitorSecret(): Promise<string | null> {
+async function visitorSecret(name?: string): Promise<string | null> {
   const jar = await cookies();
-  return readVisitorToken(jar.get((await cookiePolicy()).name)?.value, env().PARTICIPANT_COOKIE_SECRET);
+  return readVisitorToken(jar.get(name ?? (await cookiePolicy()).name)?.value, env().PARTICIPANT_COOKIE_SECRET);
 }
 
 /** Read-only identity for the public snapshot RPC; no participant lookup. */

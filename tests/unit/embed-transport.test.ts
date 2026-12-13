@@ -18,7 +18,7 @@ describe("shared embed transport", () => {
     expect(POST).toBe(publicPost);
     const result = await post({ action: "ask", text: "<script>plain text</script>", requestId: id, participantId: "forged", workspaceId: "foreign" });
     expect(result.status).toBe(200);
-    expect(mocks.ask).toHaveBeenCalledWith("ABC123", "<script>plain text</script>", id);
+    expect(mocks.ask).toHaveBeenCalledWith("ABC123", "<script>plain text</script>", id, undefined);
     expect((await post({ action: "ask", text: "x".repeat(301), requestId: id })).status).toBe(400);
     expect((await post({ text: "x".repeat(4097) })).status).toBe(413);
     expect((await post({}, "../rooms")).status).toBe(404);
@@ -108,5 +108,14 @@ describe("shared embed transport", () => {
     expect(fetch).toHaveBeenCalledWith("/r/ABC123/participate", expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "prepare" }) }));
     fetch.mockResolvedValueOnce(Response.json({ error: "Origin refused." }, { status: 403 }));
     await expect(prepareParticipation("ABC123")).rejects.toThrow("Origin refused.");
+  });
+  it("ignores an older client's offer request and returns only the bootstrap receipt", async () => {
+    const action = { action: "prepare", includeOffer: true, offer: "plugins" };
+    const response = await publicPost(new Request("https://askone.org/r/ABC123/participate", {
+      method: "POST", body: JSON.stringify(action),
+    }), { params: Promise.resolve({ code: "ABC123" }) });
+    expect(await response.json()).toEqual({ ok: true });
+    expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith();
+    expect(mocks.ask).not.toHaveBeenCalled();
   });
 });

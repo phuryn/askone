@@ -78,7 +78,7 @@ export async function slidesPost(request: Request): Promise<Response> {
     if (action === "start") {
       if (!params.requestId || !params.localTime) return json({ error: "invalid_request" }, 400);
       const started = await startAnonymousRoom(caller.userHash, caller.uid, { requestId: params.requestId,
-        localTime: params.localTime, confirmRoomId: params.confirmRoomId });
+        localTime: params.localTime, confirmRoomId: params.confirmRoomId }, "google");
       if (started.kind === "limited") return json(renderSlidesCard(slidesHomeCard({ origin, room: state.rooms[0] ?? null,
         retainedCount: state.rooms.length, requestId: randomUUID(), localTime: localTime(event.commonEventObject.timeZone?.id), notice: copy.limited })), 429, started.retryAfter);
       if (started.kind === "confirmation") return json(renderSlidesCard(slidesConfirmCard(origin,

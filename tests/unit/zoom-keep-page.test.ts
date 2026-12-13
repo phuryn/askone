@@ -63,11 +63,13 @@ describe("Clerk's keep return path", () => {
     renderToStaticMarkup(await SignInPage({ searchParams: Promise.resolve({ redirect_url: "/keep" }) }));
     expect(state.signIn.mock.calls[0][0]).toEqual({ forceRedirectUrl: "/keep", signUpForceRedirectUrl: "/keep" });
     renderToStaticMarkup(await SignUpPage({ searchParams: Promise.resolve({ redirect_url: "/keep" }) }));
-    expect(state.signUp.mock.calls[0][0]).toEqual({ forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" });
+    expect(state.signUp.mock.calls[0][0]).toEqual({ appearance: { options: { showOptionalFields: true } },
+      forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" });
   });
   it("does not turn arbitrary redirect input into an application-supplied forced destination", async () => {
     const searchParams = Promise.resolve({ redirect_url: "https://attacker.test/keep?t=bearer" });
     renderToStaticMarkup(await SignInPage({ searchParams })); renderToStaticMarkup(await SignUpPage({ searchParams }));
-    expect(state.signIn.mock.calls[0][0]).toEqual({}); expect(state.signUp.mock.calls[0][0]).toEqual({});
+    expect(state.signIn.mock.calls[0][0]).toEqual({});
+    expect(state.signUp.mock.calls[0][0]).toEqual({ appearance: { options: { showOptionalFields: true } } });
   });
 });

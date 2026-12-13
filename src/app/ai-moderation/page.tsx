@@ -14,7 +14,7 @@ export const metadata: Metadata = { title, description, alternates: { canonical:
 export default function AiModerationPage() {
   return <ProductPage title={title} description={description}
     primary={{ href: "/sign-up", label: "Start free" }}
-    supporting={[{ href: "/docs/moderation", label: "Moderation guide" }]}
+    supporting={[{ href: "/docs/moderation", label: "Set up AI moderation" }]}
     hero={<ProductShot scene="create" />}>
     <ReadingText>
       <h2>Choose how questions reach the room</h2>

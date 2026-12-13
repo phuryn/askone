@@ -14,7 +14,7 @@ Use it hosted at `https://askone.org/api/mcp` (nothing to install; sign in with 
 
 ### Sign in: no token to handle
 
-Add `https://askone.org/api/mcp` to an MCP client that supports signing in (OAuth), such as a custom connector in Claude, then sign in with your AskOne account and choose the organization. You must be an administrator of it, and it must already have an AskOne dashboard (if you have just created it, open its dashboard once first). The connection can read and change that organization's rooms; a moderator who signs in is refused, and someone who stops being an administrator loses the connection at their next request.
+Add `https://askone.org/api/mcp` to an MCP client that supports signing in (OAuth), such as a custom connector in Claude. Sign in or sign up when prompted, then choose an organization you administer. AskOne creates its workspace on the first authorized request if needed. The connection can read and change that organization's rooms. A moderator is refused, and someone who stops being an administrator loses the connection at their next request.
 
 [![Add AskOne to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=askone&config=eyJ1cmwiOiJodHRwczovL2Fza29uZS5vcmcvYXBpL21jcCJ9) [![Install AskOne in VS Code](https://img.shields.io/badge/VS_Code-Install_AskOne-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=askone&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Faskone.org%2Fapi%2Fmcp%22%7D)
 

@@ -111,7 +111,8 @@ export async function startZoomRoom(input: ZoomStartInput): Promise<ZoomStartRes
   const host = await requireZoomHost();
   const address = zoomStartIp(await headers(), env());
   if (!address) throw new ZoomStartIpUnavailable("zoom_start_ip_unavailable");
-  const result = await startAnonymousRoom(host.userHash, address, parsed);
+  const vendor = (await hostSurface()) ?? "zoom";
+  const result = await startAnonymousRoom(host.userHash, address, parsed, vendor === "meet" ? "google" : "zoom");
   // The cookie was signed when Zoom loaded the panel, possibly hours ago.
   // Re-sign it at Start so a room started late in a long meeting does not
   // drop its host to the audience view mid-session (L1 round 1). Only an
@@ -119,7 +120,6 @@ export async function startZoomRoom(input: ZoomStartInput): Promise<ZoomStartRes
   // that held while rooms closed at 6 hours, and L4 moved the close to 48
   // (`docs/BACKLOG.md`, closed room with no way back, `2026-10-07`).
   if (result.kind === "started") {
-    const vendor = (await hostSurface()) ?? "zoom";
     const { name, options } = hostCookie(vendor);
     (await cookies()).set(name, signZoomHostCookie(host.userHash, env().PARTICIPANT_COOKIE_SECRET, Date.now(), vendor), options);
   }
@@ -131,16 +131,19 @@ export async function startZoomRoom(input: ZoomStartInput): Promise<ZoomStartRes
  * user id on a request from OpenAI's published ranges). `ipActor` is what
  * the per-IP limit counts: the connection address for Zoom, the user for
  * ChatGPT, whose requests all arrive from OpenAI's servers. */
-export async function startAnonymousRoom(userHash: string, ipActor: string, input: ZoomStartInput): Promise<ZoomStartResult> {
+export async function startAnonymousRoom(
+  userHash: string, ipActor: string, input: ZoomStartInput, origin: "zoom" | "google" | "chatgpt",
+): Promise<ZoomStartResult> {
   const parsed = startInputSchema.parse(input);
   let code = newRoomCode();
   for (let attempt = 0; attempt < 5; attempt++) {
     const day = new Date().toISOString().slice(0, 10);
     const pepper = env().API_TOKEN_PEPPER;
-    const { data, error } = await db().rpc("start_zoom_room", {
+    const { data, error } = await db().rpc("start_zoom_room_with_origin", {
       p_user_hash: userHash, p_user_day_hash: hashZoomStartActor(userHash, day, "user", pepper),
       p_ip_day_hash: hashZoomStartActor(ipActor, day, "ip", pepper), p_day: day,
       p_code: code, p_local_time: parsed.localTime, p_request_id: parsed.requestId, p_confirm_room_id: parsed.confirmRoomId,
+      p_creation_origin: origin,
     });
     if (!error) return rpcStartSchema.parse(data);
     if (error.message === "zoom_day_changed") continue;

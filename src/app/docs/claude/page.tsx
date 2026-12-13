@@ -45,7 +45,7 @@ export default function ClaudeDocsPage() {
       <DocsSection {...sections.add}>
         <ol>
           <li>Open <a href={MARKETPLACE_LISTINGS.claudePlugin.url}>AskOne in {MARKETPLACE_LISTINGS.claudePlugin.marketplace}</a> and add it in Claude Desktop.</li>
-          <li>If your AskOne organization is new, open its <Link href="/rooms">Rooms page</Link> once before connecting.</li>
+          <li>If you’re new to AskOne, sign up when Claude asks you to sign in. Your workspace is ready on your first request.</li>
           <li>Sign in with your AskOne account when Claude connects. Choose an organization you currently administer
             and allow access.</li>
         </ol>

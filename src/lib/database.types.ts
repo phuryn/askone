@@ -217,6 +217,12 @@ export type Database = {
           },
         ]
       }
+      mcp_oauth_admission: {
+        Row: { actor_hash: string; window_start: string; hits: number }
+        Insert: { actor_hash: string; window_start: string; hits: number }
+        Update: { actor_hash?: string; window_start?: string; hits?: number }
+        Relationships: []
+      }
       mcp_calls: {
         Row: { actor: string | null; auth: string; called_at: string; clerk_org_id: string | null; clerk_user_id: string | null; client: string | null; duration_ms: number; id: number; method: string; outcome: string; source: string; status: number; tool_name: string | null; workspace_id: string | null }
         Insert: { actor?: string | null; auth: string; called_at?: string; clerk_org_id?: string | null; clerk_user_id?: string | null; client?: string | null; duration_ms: number; id?: never; method: string; outcome: string; source: string; status: number; tool_name?: string | null; workspace_id?: string | null }
@@ -431,6 +437,12 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      room_offer_daily_totals: {
+        Row: { day: string; variant: string; placement: string; destination: string; count: number }
+        Insert: { day: string; variant: string; placement: string; destination: string; count: number }
+        Update: { day?: string; variant?: string; placement?: string; destination?: string; count?: number }
+        Relationships: []
       }
       rooms: {
         Row: {
@@ -840,6 +852,7 @@ export type Database = {
           clerk_org_id: string | null
           clerk_user_id: string | null
           created_at: string
+          creation_origin: string | null
           id: string
           kind: string
           zoom_user_hash: string | null
@@ -848,6 +861,7 @@ export type Database = {
           clerk_org_id?: string | null
           clerk_user_id?: string | null
           created_at?: string
+          creation_origin?: string | null
           id?: string
           kind: string
           zoom_user_hash?: string | null
@@ -856,6 +870,7 @@ export type Database = {
           clerk_org_id?: string | null
           clerk_user_id?: string | null
           created_at?: string
+          creation_origin?: string | null
           id?: string
           kind?: string
           zoom_user_hash?: string | null
@@ -954,6 +969,12 @@ export type Database = {
         Args: { p_user_hash: string; p_user_day_hash: string; p_ip_day_hash: string; p_day: string; p_code: string; p_local_time: string; p_request_id: string; p_confirm_room_id?: string }
         Returns: Json
       }
+      start_zoom_room_with_origin: {
+        Args: { p_user_hash: string; p_user_day_hash: string; p_ip_day_hash: string; p_day: string; p_code: string; p_local_time: string; p_request_id: string; p_creation_origin: string; p_confirm_room_id?: string }
+        Returns: Json
+      }
+      consume_mcp_oauth_admission: { Args: { p_actor_hash: string }; Returns: number }
+      prune_mcp_oauth_admission: { Args: { p_now: string; p_actor_hash?: string }; Returns: number }
       close_zoom_room: { Args: { p_user_hash: string; p_room_id: string }; Returns: Database["public"]["Tables"]["rooms"]["Row"] }
       zoom_host_panel: { Args: { p_user_hash: string; p_code?: string }; Returns: Json }
       moderate_zoom_question: { Args: { p_user_hash: string; p_room_id: string; p_question_id: string; p_approve: boolean }; Returns: Database["public"]["Tables"]["questions"]["Row"] }
@@ -1245,6 +1266,14 @@ export type Database = {
           p_survey_id: string
         }
         Returns: undefined
+      }
+      count_room_offer: {
+        Args: { p_variant: string; p_placement: string; p_destination: string }
+        Returns: undefined
+      }
+      join_room_with_offer: {
+        Args: { p_room_id: string; p_token_hash: string; p_variant: string }
+        Returns: Database["public"]["Tables"]["participants"]["Row"]
       }
       join_room: {
         Args: { p_room_id: string; p_token_hash: string }

@@ -249,7 +249,7 @@ const WORKSPACE_COLUMNS = "id, kind, clerk_org_id";
  *  resolved from its code, and membership is checked against the workspace that
  *  owns *it* — the active organization is where the caller is standing, not
  *  what they are looking at. */
-export async function callerWorkspace(caller: Caller): Promise<WorkspaceRef | null> {
+export async function callerWorkspace(caller: Caller, origin: "web" | "mcp_oauth" = "web"): Promise<WorkspaceRef | null> {
   if (!caller.orgId) return null;
   const orgId = caller.orgId;
 
@@ -259,11 +259,12 @@ export async function callerWorkspace(caller: Caller): Promise<WorkspaceRef | nu
     .eq("clerk_org_id", orgId)
     .maybeSingle();
 
+  if (existing.error) throw existing.error;
   if (existing.data) return existing.data;
 
   const created = await db()
     .from("workspaces")
-    .insert({ kind: "organization", clerk_org_id: orgId })
+    .insert({ kind: "organization", clerk_org_id: orgId, creation_origin: origin })
     .select(WORKSPACE_COLUMNS)
     .single();
 

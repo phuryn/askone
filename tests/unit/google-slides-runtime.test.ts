@@ -201,11 +201,11 @@ describe("Google Slides room actions and deck consent", () => {
     expect(parameters(buttons(confirm)[0])).toEqual({ action: "home" });
     const confirmedParams = parameters(findAction(confirm, "start"));
     expect(confirmedParams).toEqual({ ...startParams, code: room.code, confirmRoomId: room.id });
-    expect(mocks.start).toHaveBeenCalledWith(caller.userHash, caller.uid, { requestId, localTime: "14:05", confirmRoomId: undefined });
+    expect(mocks.start).toHaveBeenCalledWith(caller.userHash, caller.uid, { requestId, localTime: "14:05", confirmRoomId: undefined }, "google");
     expect(mocks.close).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
     vi.setSystemTime(new Date("2026-11-04T09:50:00Z"));
     await post(confirmedParams, true);
-    expect(mocks.start).toHaveBeenLastCalledWith(caller.userHash, caller.uid, { requestId, localTime: "14:05", confirmRoomId: room.id });
+    expect(mocks.start).toHaveBeenLastCalledWith(caller.userHash, caller.uid, { requestId, localTime: "14:05", confirmRoomId: room.id }, "google");
     expect(mocks.room).toHaveBeenCalledWith(caller.userHash, room.code);
   });
   it("returns the current room and Retry-After for a transactional daily start limit", async () => {

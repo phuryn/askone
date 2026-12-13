@@ -1,9 +1,7 @@
 import { demoRoomCode } from "@/lib/demo-config";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Landing } from "@/components/screens/Landing";
 import { requestOrigin } from "@/lib/request";
-import { currentCaller } from "@/lib/session";
 import { joinCode } from "@/lib/qr";
 import { HOME_TITLE, PITCH } from "@/lib/metadata";
 import { siteUrl } from "@/lib/site-url";
@@ -17,13 +15,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-/** The front door. A signed-out visitor gets the landing page; anyone with a
- *  session goes straight to their rooms, because they did not come here to
- *  read about the product they already use. */
+/** The public landing page renders per request for its origin, theme and CSP. */
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  if (await currentCaller()) redirect("/rooms");
   const origin = await requestOrigin();
   const demoCode = demoRoomCode();
   const demoQr = demoCode ? await joinCode(`${origin}/r/${demoCode}`, false) : undefined;

@@ -324,7 +324,7 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
         const args = createArgs.parse(call.data.arguments ?? {});
         const wanted = hostRoomName.optional().parse(args.title) ?? fallbackName;
         const input = { requestId: randomUUID(), localTime: localTime(timezone) };
-        let result = await startAnonymousRoom(userHash, uid, input);
+        let result = await startAnonymousRoom(userHash, uid, input, "chatgpt");
         // An open room nobody has asked in loses nothing by being handed out
         // again, and asking first would cost the user a confirmation and a
         // daily start for no reason (owner's first test, 2026-10-02).
@@ -366,7 +366,7 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
         const survey = surveyFrom(args);
         if ("error" in survey) return reply(text(survey.error, { status: "invalid" }, true));
         // The user's open room, or a new one: a survey never closes a room.
-        const started = await startAnonymousRoom(userHash, uid, { requestId: randomUUID(), localTime: localTime(timezone) });
+        const started = await startAnonymousRoom(userHash, uid, { requestId: randomUUID(), localTime: localTime(timezone) }, "chatgpt");
         if (started.kind === "limited") return reply(limitedText());
         const room = started.kind === "started" ? started.room : { id: started.room.id, code: started.room.code, name: started.room.name };
         if (started.kind === "started" && wanted) room.name = await rename(room.id, wanted);

@@ -2,6 +2,7 @@ import type { ActionResult } from "@/app/actions";
 import { questionFeedHref, type FeedOptions, type PublicFeedView } from "./feed";
 import type { AudienceRoomView, ParticipantWaitingState } from "./room-feed";
 import { UNREACHABLE } from "./action-call";
+import type { RoomOfferVariant } from "./room-offer";
 
 type FeedSelection = FeedOptions & { view: PublicFeedView };
 export type ParticipantResult = ActionResult & { state?: AudienceRoomView | null };
@@ -19,16 +20,16 @@ async function call(code: string, body: object, embed = false): Promise<Particip
   if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error("unconfirmed");
   return await response.json() as ParticipantResult;
 }
-export const askQuestion = (code: string, text: string, requestId: string, feed: FeedSelection, embed: boolean) =>
-  call(code, { action: "ask", text, requestId, feed }, embed);
-export const setVote = (code: string, questionId: string, voted: boolean, feed: FeedSelection, embed: boolean) =>
-  call(code, { action: "vote", questionId, voted, feed }, embed);
-export const setDisplayName = (code: string, name: string, feed: FeedSelection, embed: boolean) =>
-  call(code, { action: "name", name, feed }, embed);
-export const answerSurvey = (code: string, surveyId: string, optionIds: string[], feed: FeedSelection, embed: boolean) =>
-  call(code, { action: "answer", surveyId, optionIds, feed }, embed);
-export const answerWordCloud = (code: string, surveyId: string, text: string, feed: FeedSelection, embed: boolean) =>
-  call(code, { action: "word_cloud", surveyId, text, feed }, embed);
+export const askQuestion = (code: string, text: string, requestId: string, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "ask", text, requestId, feed, offer }, embed);
+export const setVote = (code: string, questionId: string, voted: boolean, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "vote", questionId, voted, feed, offer }, embed);
+export const setDisplayName = (code: string, name: string, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "name", name, feed, offer }, embed);
+export const answerSurvey = (code: string, surveyId: string, optionIds: string[], feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "answer", surveyId, optionIds, feed, offer }, embed);
+export const answerWordCloud = (code: string, surveyId: string, text: string, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "word_cloud", surveyId, text, feed, offer }, embed);
 export async function readParticipantRoom(code: string, feed: FeedSelection, embed: boolean, signal: AbortSignal): Promise<ParticipantResult> {
   const response = await fetch(questionFeedHref(pathFor(code, embed), feed, feed.view), { credentials: "same-origin", signal });
   if (!response.ok) throw new Error("unconfirmed");

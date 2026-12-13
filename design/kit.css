@@ -1318,7 +1318,8 @@
 .survey__foot { display: flex; flex-direction: column; gap: var(--s-3); padding-top: 0; }
 .survey__promo { color: var(--mute); font-size: var(--fs-caption); line-height: var(--lh-body); }
 a.survey__promo { min-height: var(--tap); display: block; align-content: center; }
-a.survey__promo .room-brand__address { text-decoration: underline; }
+a.survey__promo .room-brand__address, .survey__promo a.room-brand__address { text-decoration: underline; }
+.survey__promo a.room-brand__address { display: inline-flex; align-items: center; min-height: var(--tap); }
 a.survey__promo:hover { color: var(--text); }
 .survey__summary { margin: 0; color: var(--mute); font-family: var(--font-body); font-size: var(--fs-body-s); font-variant-numeric: tabular-nums; }
 /* A survey folded to one line: its kind, its question and how many answered,
@@ -2387,6 +2388,7 @@ main.reading {
    requires of one — nowrap, and out of any transform a container applies. */
 .room-brand--cta { border-top: 1px solid var(--line); padding-block: var(--s-4); }
 .room-brand__offer { display: inline-flex; flex-direction: column; gap: 2px; text-decoration: none; color: inherit; }
+.room-brand__offer > .cluster { justify-content: center; margin-top: var(--s-2); }
 .room-brand__verb { color: var(--text); font-weight: var(--fw-semibold); }
 .room-brand__go { color: var(--amber-text); text-transform: none; white-space: nowrap; }
 /* The open demo puts its invitation first, then its reset disclosure, then

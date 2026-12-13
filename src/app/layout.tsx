@@ -93,5 +93,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Neither the iframe nor the audience's own room loads Clerk's browser UI:
   // nobody signs in there (`isPublicRoomPath`). Every other page keeps it.
   return embed || surface === "room" ? document
-    : <ClerkProvider dynamic nonce={nonce} appearance={clerkAppearance}>{document}</ClerkProvider>;
+    : <ClerkProvider nonce={nonce} appearance={clerkAppearance}
+        signInFallbackRedirectUrl="/rooms" signUpFallbackRedirectUrl="/rooms" afterSignOutUrl="/">
+        {document}
+      </ClerkProvider>;
 }

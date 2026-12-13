@@ -257,7 +257,7 @@ describe("anonymous survey answer", () => {
     mocks.rpc.mockResolvedValue({ data: { respondents: 123, options: [{ count: 123 }] }, error: null });
     mocks.view.mockResolvedValue({ surveys: [choiceSurvey] });
     expect(await answerSurvey("ABC123", surveyId, [optionId])).toEqual({ ok: true, survey: choiceSurvey });
-    expect(mocks.visitor).toHaveBeenCalledWith(roomId);
+    expect(mocks.visitor).toHaveBeenCalledWith(roomId, "ABC123", undefined);
     expect(mocks.current).not.toHaveBeenCalled();
     expect(mocks.limit).toHaveBeenCalledWith(workspace.id, "returned-token", "answer", 30);
     expect(mocks.rpc).toHaveBeenCalledWith("answer_survey", { p_survey_id: surveyId, p_participant_id: "participant-a", p_option_ids: [optionId] });

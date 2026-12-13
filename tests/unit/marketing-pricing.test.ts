@@ -76,7 +76,12 @@ describe("public pricing offer", () => {
     expect(summary(html)).toMatch(/participant limits apply separately to each room/i);
     expect(summary(html)).toMatch(/no monthly participant pool or monthly reset/i);
     expect(summary(html)).toMatch(/open-room limits .* still apply/i);
-    expect(html).toContain(caller ? 'href="/rooms"' : 'href="/sign-up"');
+    // The front door (2026-12-13): public pages read no session, so the server
+    // sends the signed-out action to everyone and the browser swaps in "Go to
+    // your rooms" from Clerk's cookie (`usePublicSignedIn`, `site-nav.test.ts`).
+    expect(html).toContain('href="/sign-up"');
+    expect(html).not.toContain('href="/rooms"');
+    expect(mocks.caller).not.toHaveBeenCalled();
   });
 
   it("puts the same server offer above the landing page's organization table", async () => {

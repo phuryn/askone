@@ -19,6 +19,7 @@ import { ROOM_OFFER, ROOM_OFFER_APPS, RoomBrand } from "@/components/kit/RoomBra
 import { RoomPage } from "@/components/screens/RoomPage";
 import type { PublicRoom } from "@/lib/rooms";
 import type { PublicSurvey } from "@/lib/surveys";
+import type { RoomOfferVariant } from "@/lib/room-offer";
 
 // The acquisition slot ships on the one surface with no account behind it, so
 // its only coverage that runs the real markup lives here: the visual set is
@@ -29,12 +30,14 @@ import type { PublicSurvey } from "@/lib/surveys";
 const room: PublicRoom = { code: "ABC123", name: "Workshop", status: "open", here: 2, cap: 100,
   questionCount: 0, moderated: false, openFor: "4 min", closedOn: null, startsAt: null, startsTz: null, branded: false, brand: null };
 
-const page = (over: Partial<{ demo: boolean; embed: boolean; banned: boolean; room: PublicRoom; surveys: PublicSurvey[] }> = {}) =>
+const page = (over: Partial<{ demo: boolean; embed: boolean; banned: boolean; room: PublicRoom; surveys: PublicSurvey[];
+  offer: RoomOfferVariant }> = {}) =>
   renderToStaticMarkup(createElement(RoomPage, {
     code: room.code, room: over.room ?? room, questions: [], view: "audience", answeredCount: 0,
     surveys: over.surveys ?? [], visitorName: null, hasVisitorCookie: false, banned: over.banned ?? false, banExpiresAt: null, waitingOnModeration: 0,
     options: { sort: "top", cursor: null }, nextCursor: null,
     demo: over.demo ?? false, embed: over.embed ?? false,
+    offer: over.offer,
   }));
 
 describe("the open demo room's footer", () => {
@@ -94,7 +97,7 @@ describe("the open demo room's footer", () => {
     const source = readFileSync(new URL("../../src/components/screens/RoomPage.tsx", import.meta.url), "utf8");
     const cookieBranch = source.match(/if \(open && !cookiesOn\) \{([\s\S]*?)\r?\n  \}/)?.[1];
     expect(cookieBranch, "the cookies-off branch remains explicit").toBeDefined();
-    expect(cookieBranch).toContain("<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>");
+    expect(cookieBranch).toContain("<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} offer={offer}>");
     expect(cookieBranch).not.toContain("demoDisclosure");
   });
 
@@ -102,6 +105,40 @@ describe("the open demo room's footer", () => {
     const demoPage = page({ demo: true, room: { ...room, logoKey: "logo.png" } });
     expect(demoPage).toContain("This demo resets every few hours.");
     expect(demoPage).not.toContain('alt="Organization logo"');
+  });
+});
+
+describe("the browser offer experiment", () => {
+  const answered: PublicSurvey = {
+    id: "poll", kind: "choice", question: "Which topic?", mode: "single", status: "live",
+    options: [{ id: "a", label: "Topic A", position: 0 }], mine: ["a"], disclosure: { state: "private" },
+  };
+  it.each(["today", "plugins"] as const)("uses %s across the footer, the closed card and the answered survey", variant => {
+    const options = { offer: variant };
+    const open = page({ ...options, surveys: [answered] });
+    const closed = page({ ...options, room: { ...room, status: "closed" } });
+    for (const [html, slots] of [[open, ["footer", "survey"]], [closed, ["footer", "closed"]]] as const) {
+      expect(html).toContain(`data-room-offer="${variant}"`);
+      for (const slot of slots) {
+        const redirects = [...html.matchAll(new RegExp(`<a [^>]*href="/go/${slot}-([^"]+)"[^>]*target="_blank"[^>]*>`, "g"))];
+        expect(redirects.map(match => match[1])).toEqual(variant === "today" ? ["askone"] : ["claude", "chatgpt"]);
+      }
+      expect(html.includes(ROOM_OFFER)).toBe(variant === "today");
+    }
+    expect(page({ ...options, surveys: [{ ...answered, mine: [] }] })).not.toContain("/go/survey-");
+  });
+
+  it("leaves branded rooms, the demo, meeting panels and wall outside the test", () => {
+    const offer = "plugins" as const;
+    const branded = page({ offer, room: { ...room, branded: true } });
+    expect(branded).not.toContain("room-brand--cta");
+    expect(branded).not.toContain("data-room-offer");
+    for (const untracked of [page({ demo: true, offer }), page({ embed: true, offer }),
+      renderToStaticMarkup(createElement(RoomBrand, { wall: true, variant: "plugins" }))]) {
+      expect(untracked).toContain(ROOM_OFFER);
+      expect(untracked).not.toContain("/go/");
+      expect(untracked).not.toContain("data-room-offer");
+    }
   });
 });
 
@@ -241,7 +278,7 @@ describe("one wording for the three surfaces that carry it", () => {
     // pins. It is pinned now — the summary quotes the constant, so a reworded
     // offer moves this sentence with it instead of leaving a paying customer
     // looking for a line that no longer reads that way.
-    expect(renderToStaticMarkup(createElement(PlanSummary))).toContain(ROOM_OFFER);
+    expect(renderToStaticMarkup(createElement(PlanSummary))).toContain("with an AskOne invitation");
   });
 
   it("keeps the demo and ordinary copy in the same top-edged footer slot", () => {

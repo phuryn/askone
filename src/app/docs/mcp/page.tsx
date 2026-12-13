@@ -243,9 +243,7 @@ export default function McpPage() {
         <ol>
           <li>Sign in with your AskOne account.</li>
           <li>
-            Choose the organization the agent will work in. You must be an administrator of it, and it
-            must already have an AskOne dashboard: if you have just created it, open its dashboard once
-            first.
+            Choose an organization you administer. AskOne sets up its workspace on your first authorized request.
           </li>
           <li>Allow the access the client asks for.</li>
         </ol>

@@ -124,10 +124,17 @@ async function handleMcpPost(request: Request, log: McpCall) {
     try {
       let result: unknown;
       let text: string;
+      let nextStep: string | undefined;
       switch (call.data.name) {
-        case "list_rooms":
-          result = await apiRooms(principal, apiPageInput.parse(call.data.arguments ?? {}));
+        case "list_rooms": {
+          const options = apiPageInput.parse(call.data.arguments ?? {});
+          const page = await apiRooms(principal, options);
+          if (!options.cursor && page.rooms.length === 0) {
+            nextStep = "No rooms yet. Ask me to create one for your next session.";
+          }
+          result = page;
           text = JSON.stringify(result); break;
+        }
         case "get_room_qa": {
           const { code, ...options } = roomArgs.parse(call.data.arguments);
           const page = await apiRoomQa(principal, code, options, true);
@@ -168,7 +175,9 @@ async function handleMcpPost(request: Request, log: McpCall) {
           text = JSON.stringify(result); break;
         default: return rpcError(id, -32602, "Unknown tool");
       }
-      return reply({ content: [{ type: "text", text }], structuredContent: result, isError: false });
+      const content = [{ type: "text", text }];
+      if (nextStep) content.push({ type: "text", text: nextStep });
+      return reply({ content, structuredContent: result, isError: false });
     } catch (error) {
       if (error instanceof z.ZodError && !hostTextError(error)) return rpcError(id, -32602, "Invalid tool arguments");
       const body = await apiFailure(error).json();

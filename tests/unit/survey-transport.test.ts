@@ -38,11 +38,11 @@ it("admits raw name and question input when its cleaned text fits, and keeps exp
   const text = "x".repeat(300) + "\u200b";
   const name = "x".repeat(24) + "\u202e";
   expect((await post({ action: "ask", text, requestId: surveyId })).status).toBe(200);
-  expect(mocks.ask).toHaveBeenCalledExactlyOnceWith("ABC123", text, surveyId);
+  expect(mocks.ask).toHaveBeenCalledExactlyOnceWith("ABC123", text, surveyId, undefined);
   expect((await post({ action: "name", name })).status).toBe(200);
   expect((await post({ action: "name", name: "" })).status).toBe(200);
   expect((await post({ action: "name", name: "\ufeff" })).status).toBe(400);
-  expect(mocks.name.mock.calls).toEqual([["ABC123", name], ["ABC123", ""]]);
+  expect(mocks.name.mock.calls).toEqual([["ABC123", name, undefined], ["ABC123", "", undefined]]);
 });
 
 describe("anonymous answer transport", () => {
@@ -50,7 +50,7 @@ describe("anonymous answer transport", () => {
     mocks.answer.mockResolvedValue({ ok: true, survey: cloudSurvey, words: ["secret"], participantId: "secret" });
     const response = await post({ action: "word_cloud", surveyId, text: " Clear\n thinking ", participantId: "forged" });
     expect(response.status).toBe(200); expect(await response.json()).toEqual({ ok: true, survey: cloudSurvey });
-    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, "Clear thinking", true);
+    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, "Clear thinking", true, undefined);
   });
   it.each(["", "x".repeat(41), "\n\t"])("bounds cloud text before dispatch: %j", async text => {
     expect((await post({ action: "word_cloud", surveyId, text })).status).toBe(400);
@@ -65,17 +65,23 @@ describe("anonymous answer transport", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, survey: choiceSurvey });
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, [optionId], true);
+    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, [optionId], true, undefined);
   });
 
   it("uses a single fresh private read for a current client's answer receipt", async () => {
     const state = { surveys: [choiceSurvey] };
     mocks.answer.mockResolvedValue({ ok: true, survey: null, participantId: "private-column" });
     mocks.state.mockResolvedValue(state);
-    const response = await post({ ...payload, feed: { sort: "recent", view: "answered", cursor: null } });
-    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith("ABC123", surveyId, [optionId], false);
+    const response = await post({ ...payload, offer: "plugins", feed: { sort: "recent", view: "answered", cursor: null } });
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith("ABC123", surveyId, [optionId], false, "plugins");
     expect(mocks.state).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor: null }, "answered");
     expect(await response.json()).toEqual({ ok: true, state });
+  });
+
+  it("allows an action with an unfamiliar offer field to reach admission", async () => {
+    const offer = { variant: "today" };
+    expect((await post({ ...payload, offer })).status).toBe(200);
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith("ABC123", surveyId, [optionId], true, offer);
   });
 
   it.each([{ surveyId: "invalid" }, { optionIds: [] }, { optionIds: [optionId, optionId] }, { optionIds: [null] }, { optionIds: Array(9).fill(optionId) }])("refuses malformed answers %j before dispatch", async patch => {

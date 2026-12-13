@@ -15,7 +15,7 @@ For the method behind a good session (what to ask, when to open questions, how t
 
 - **Claude Code:** `claude mcp add --transport http askone https://askone.org/api/mcp`, then `/mcp`, choose askone and sign in.
 - **Claude, Cursor, VS Code and other clients that sign in (OAuth):** add the same address as a custom connector or remote server.
-- **Who can connect:** an administrator of the AskOne organization, which must already have its dashboard (if it was just created, open the dashboard once). A moderator who signs in is refused.
+- **Who can connect:** an administrator of the AskOne organization chosen at sign-in. The workspace is ready on the first request, even for an organization that has never opened AskOne. A moderator who signs in is refused.
 
 **An API token is a password.** An organization admin creates one in AskOne: the organization switcher → **Manage** → **API tokens**. It reads every room in the organization, pending questions and private results included. Never put it in a chat, a commit or a command line, and never let the shell expand it into one: an expanded `$ASKONE_API_TOKEN` lands in the process's arguments. Keep it in the environment (`read -rsp 'AskOne API token: ' ASKONE_API_TOKEN; echo; export ASKONE_API_TOKEN`) and give the client only the variable's name, in single quotes: `claude mcp add --scope project --transport http askone https://askone.org/api/mcp --header 'Authorization: Bearer ${ASKONE_API_TOKEN}'`. That writes `.mcp.json` with the name alone, and Claude Code fills in the value when it starts. Tokens created before October 2026 can only read: create a new one for the host actions and revoke the old one.
 
@@ -87,7 +87,7 @@ For the method behind a good session (what to ask, when to open questions, how t
 | `question_not_moderatable`, `question_not_commentable` | only waiting questions can be hidden; only approved or already-answered questions can be answered | for a waiting question, approve it first with the host's go, or leave it |
 | `not_found` | no such room or question in this organization | check the code with `list_rooms` |
 | `insufficient_scope` | a read-only token | create a new token, revoke the old one |
-| `admin_required`, `organization_required`, `organization_not_found` | signed in as a non-admin, no organization chosen, or no dashboard yet | sign in as an admin and open the organization's dashboard once |
+| `admin_required`, `organization_required`, `organization_not_found` | signed in as a non-admin, no organization chosen, or AskOne couldn't set up that organization | sign in again and choose an organization you administer |
 | `authorization_unavailable` | AskOne couldn't check the sign-in | retry later; signing in again won't help |
 
 ## Where else it runs

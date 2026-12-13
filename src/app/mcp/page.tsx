@@ -28,9 +28,8 @@ export default function McpPage() {
         { href: PUBLIC_REPOSITORY, label: "askone-mcp and issues on GitHub" },
       ]}
       start={<>
-        For a direct MCP connection, you need an AskOne organization. <Link href="/sign-up">Sign up</Link> if you’re new, then
-        open your organization’s <Link href="/rooms">Rooms page</Link> once to set up its workspace before connecting
-        with OAuth. Add the server to your MCP client, then sign in and select an organization you administer. You can
+        Add the server to your MCP client, then sign in and select an organization you administer. If you’re new,
+        sign up when your client asks you to sign in. AskOne sets up the workspace on your first authorized request. You can
         also use an organization API token, including with the open-source <strong>askone-mcp</strong> server. For plugin setup, see{" "}
         <Link href={INTEGRATION_PAGES.claude.href}>AskOne for Claude</Link> or{" "}
         <Link href={INTEGRATION_PAGES.chatgpt.href}>AskOne for ChatGPT</Link>.

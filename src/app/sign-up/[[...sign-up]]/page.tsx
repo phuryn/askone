@@ -20,7 +20,8 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
           {keeping ? "After signing up, choose your organization and confirm to keep your rooms."
             : <>An account is for hosts. Your audience joins with a six-character code and no account at all.</>}
         </EmptyBody>
-        <SignUp {...(keeping ? { forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" } : {})} />
+        <SignUp appearance={{ options: { showOptionalFields: true } }}
+          {...(keeping ? { forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" } : {})} />
         <EmptyFine>
           {FREE.planName} plan &middot;{" "}
           {FREE.openRoomLimit === 1 ? "one room at a time" : `up to ${FREE.openRoomLimit} rooms at once`}{" "}
