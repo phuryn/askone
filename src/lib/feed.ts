@@ -11,6 +11,7 @@ const cursorSchema = z.object({
   ranked: z.number().int().min(0).max(1_000_000).optional(),
 });
 export type FeedOptions = { sort: "top" | "recent"; cursor: string | null };
+export type FeedCursor = z.infer<typeof cursorSchema>;
 export type MemberFeedView = "moderate" | "audience" | "answered";
 export type PublicFeedView = Extract<MemberFeedView, "audience" | "answered">;
 

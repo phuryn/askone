@@ -33,7 +33,7 @@ const memberProxy = clerkMiddleware((_auth, request) => {
     strict: true,
     directives: {
       "frame-ancestors": ["'none'"], "object-src": ["'none'"], "base-uri": ["'self'"],
-      "connect-src": ["https://*.clarity.ms"],
+      "connect-src": ["'self'", "https://*.clarity.ms"],
       "img-src": ["data:", "https://*.clarity.ms", "https://c.bing.com"],
     },
   },

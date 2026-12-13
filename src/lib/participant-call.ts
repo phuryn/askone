@@ -1,17 +1,45 @@
-import type { ActionResult, AnswerResult } from "@/app/actions";
-// The transport is one shape; what comes back is the calling action's own type,
-// because answering returns the survey it changed and nothing else does.
-async function call<T = ActionResult>(code: string, body: object, embed = false): Promise<T> {
-  const response = await fetch(`${embed ? "/embed" : ""}/r/${code}/participate`, { method: "POST", credentials: "same-origin",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("unconfirmed");
-  return await response.json() as T;
+import type { ActionResult } from "@/app/actions";
+import { questionFeedHref, type FeedOptions, type PublicFeedView } from "./feed";
+import type { AudienceRoomView, ParticipantWaitingState } from "./room-feed";
+import { UNREACHABLE } from "./action-call";
+
+type FeedSelection = FeedOptions & { view: PublicFeedView };
+export type ParticipantResult = ActionResult & { state?: AudienceRoomView | null };
+function pathFor(code: string, embed: boolean) {
+  return `${embed ? "/embed" : ""}/r/${code}/participate`;
 }
-export const askQuestion = (code: string, text: string, requestId: string, embed = false) => call(code, { action: "ask", text, requestId }, embed);
-export const setVote = (code: string, questionId: string, voted: boolean, embed = false) => call(code, { action: "vote", questionId, voted }, embed);
-export const setDisplayName = (code: string, name: string, embed = false) => call(code, { action: "name", name }, embed);
-export const answerSurvey = (code: string, surveyId: string, optionIds: string[], embed = false) => call<AnswerResult>(code, { action: "answer", surveyId, optionIds }, embed);
-export const answerWordCloud = (code: string, surveyId: string, text: string, embed = false) => call<AnswerResult>(code, { action: "word_cloud", surveyId, text }, embed);
+async function call(code: string, body: object, embed = false): Promise<ParticipantResult> {
+  const response = await fetch(pathFor(code, embed), { method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+  if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+    // A known refusal (including a text response from the edge) did not
+    // commit a write. A damaged refusal body need not trigger recovery.
+    return await response.json().catch(() => ({ error: UNREACHABLE })) as ParticipantResult;
+  }
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error("unconfirmed");
+  return await response.json() as ParticipantResult;
+}
+export const askQuestion = (code: string, text: string, requestId: string, feed: FeedSelection, embed: boolean) =>
+  call(code, { action: "ask", text, requestId, feed }, embed);
+export const setVote = (code: string, questionId: string, voted: boolean, feed: FeedSelection, embed: boolean) =>
+  call(code, { action: "vote", questionId, voted, feed }, embed);
+export const setDisplayName = (code: string, name: string, feed: FeedSelection, embed: boolean) =>
+  call(code, { action: "name", name, feed }, embed);
+export const answerSurvey = (code: string, surveyId: string, optionIds: string[], feed: FeedSelection, embed: boolean) =>
+  call(code, { action: "answer", surveyId, optionIds, feed }, embed);
+export const answerWordCloud = (code: string, surveyId: string, text: string, feed: FeedSelection, embed: boolean) =>
+  call(code, { action: "word_cloud", surveyId, text, feed }, embed);
+export async function readParticipantRoom(code: string, feed: FeedSelection, embed: boolean, signal: AbortSignal): Promise<ParticipantResult> {
+  const response = await fetch(questionFeedHref(pathFor(code, embed), feed, feed.view), { credentials: "same-origin", signal });
+  if (!response.ok) throw new Error("unconfirmed");
+  return await response.json() as ParticipantResult;
+}
+export async function readParticipantWaiting(code: string, embed: boolean, signal: AbortSignal): Promise<ParticipantWaitingState | null> {
+  const response = await fetch(`${pathFor(code, embed)}?waiting=1`, { credentials: "same-origin", signal });
+  if (!response.ok) return null;
+  const result: { state: ParticipantWaitingState } = await response.json();
+  return result.state;
+}
 
 /** The web room's cookie bootstrap, on the same route as every other
  *  participant action. It was a Server Action, and a Server Action that sets a

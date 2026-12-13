@@ -1,10 +1,10 @@
 import { feedOptions } from "@/lib/feed";
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { RoomPage } from "@/components/screens/RoomPage";
-import { roomView } from "@/lib/rooms";
+import { audienceRoomView } from "@/lib/rooms";
 import { demoRoomCode } from "@/lib/demo-config";
-import { RoomBrandStyle } from "@/components/RoomBrandStyle";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
 
 /** A live room is never a cached page: every render asks the database.
@@ -35,7 +35,7 @@ export const dynamic = "force-dynamic";
 type RoomProps = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const readRoom = cache(async (code: string, sort: string | undefined, cursor: string | undefined, feedView: "answered" | "audience") => {
   const options = feedOptions({ sort, cursor }, feedView);
-  const view = /^[A-Za-z0-9]{6}$/.test(code) ? await roomView(code, options, feedView) : null;
+  const view = /^[A-Za-z0-9]{6}$/.test(code) ? await audienceRoomView(code, options, feedView, true) : null;
   return { view, options, feedView };
 });
 
@@ -62,7 +62,7 @@ export default async function Room(props: RoomProps) {
      must carry the same banner. */
   const demo = view.room.code === demoRoomCode();
 
-  const page = (
+  return (
     <RoomPage
       code={view.room.code}
       room={view.room}
@@ -78,11 +78,9 @@ export default async function Room(props: RoomProps) {
       banExpiresAt={view.banExpiresAt}
       nameBlockedUntil={view.nameBlockedUntil}
       waitingOnModeration={view.waitingOnModeration}
+      initialFeed={view}
+      brandNonce={(await headers()).get("x-nonce") ?? undefined}
       demo={demo}
     />
   );
-  // One root in both cases: a branded and an unbranded return of different
-  // shapes made a host's palette change remount the room on the next poll,
-  // wiping a question someone was typing (review round 014-p2-1).
-  return <>{view.room.brand && <RoomBrandStyle brand={view.room.brand} />}{page}</>;
 }

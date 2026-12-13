@@ -13,13 +13,14 @@ import {
 import { db } from "./db";
 import type { Tables } from "./database.types";
 import { env } from "./env";
-import { parseCursor, parseHistoryCursor, rankBefore, takesRank, type FeedOptions, type MemberFeedView, type PublicFeedView } from "./feed";
+import { parseCursor, parseHistoryCursor, rankBefore, takesRank, type FeedCursor, type FeedOptions, type MemberFeedView, type PublicFeedView } from "./feed";
 import { dayLabel, elapsedLabel, purgeLabel } from "./format";
 import { MAX_PREPARED_ROOMS } from "./limits";
 import { listSurveys } from "./member-surveys";
 import { roomReportForRoom } from "./member-room-report";
 import type { RoomReport } from "./room-report";
-import { toPublicSurvey, type PublicSurvey, type Survey } from "./surveys";
+import { toPublicSurvey, toSharedSurvey, type PublicSurvey, type Survey } from "./surveys";
+import { ROOM_PAGE_SIZE, type AudienceRoomView, type FeedKey, type FeedRead, type ParticipantWaitingState, type SharedFeedRow } from "./room-feed";
 import type { Entitlements } from "./plan";
 import { currentCaller, currentEntitlements } from "./session";
 import { visitorTokenHash } from "./visitor";
@@ -553,7 +554,7 @@ type FeedRow = {
   moderation_source: "person" | "ai";
   answer_body: string | null; answered_at: string | null;
   created_at: string; display_name: string | null; mine: boolean | null; voted: boolean;
-  participant_id: string | null; cursor: Record<string, unknown>;
+  participant_id: string | null; cursor: FeedCursor;
 };
 
 async function questionsIn(roomId: string, participantId: string | null, moderator: boolean,
@@ -604,8 +605,8 @@ async function aiRejectedIn(roomId: string): Promise<{ questions: Question[]; co
   return { questions: pageFrom((feed.data ?? []) as unknown as FeedRow[], 50, true).questions, count };
 }
 
-type PublicSnapshot = {
-  room: Omit<PublicRoom, "status" | "openFor" | "closedOn" | "startsAt" | "startsTz" | "branded" | "brand"> & {
+type SnapshotRoom =
+  Omit<PublicRoom, "status" | "openFor" | "closedOn" | "startsAt" | "startsTz" | "branded" | "brand"> & {
     branded?: unknown;
     brand?: { scheme?: unknown; color?: unknown } | null;
     status: string;
@@ -614,6 +615,8 @@ type PublicSnapshot = {
     starts_at: string | null;
     starts_tz: string | null;
   };
+type PublicSnapshot = {
+  room: SnapshotRoom;
   questions: FeedRow[]; visitorName: string | null; banned: boolean; bannedUntil: string | null; nameBlockedUntil: string | null;
   waitingOnModeration: number;
   answeredCount?: number;
@@ -621,7 +624,6 @@ type PublicSnapshot = {
   surveys?: unknown;
 };
 async function publicSnapshot(code: string, hash: string | null, options: FeedOptions, limit: number, view?: PublicFeedView, resetDemo = true): Promise<RoomView | null> {
-  const demo = demoRoomCode();
   /* The demo room's lazy reset runs beside the read, not before it. It is a
      no-op on all but one render in six hours, and awaiting it first put a whole
      database round trip in front of every render and every five-second poll of
@@ -631,9 +633,7 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
      cannot see half a reset — and on the one render that races a due reset it
      shows the room as it was; the next poll shows it reset. The RPC checks
      freshness without a room row lock and leaves a busy room to the next poll. */
-  const reset = resetDemo && demo && code.toUpperCase() === demo
-    ? db().rpc("reset_demo_room", { p_code: code, p_demo_code: demo })
-    : null;
+  const reset = resetDemo ? resetDemoForPage(code) : null;
   const [{ data, error }, resetResult] = await Promise.all([db().rpc("public_room_snapshot", {
     p_code: code, p_token_hash: hash ?? undefined, p_sort: options.sort,
     p_after: parseCursor(options.cursor) ?? undefined, p_limit: limit,
@@ -642,23 +642,38 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
   if (resetResult?.error) throw resetResult.error;
   if (error) throw error;
   if (!data) return null;
-  const value = data as unknown as PublicSnapshot;
-  const r = value.room;
-  const branded = r.branded === true && r.code !== demo;
+  return mapVisitorSnapshot(data as unknown as PublicSnapshot, hash, options, limit, view);
+}
+
+function resetDemoForPage(code: string) {
+  const demo = demoRoomCode();
+  return demo && code.toUpperCase() === demo
+    ? db().rpc("reset_demo_room", { p_code: code, p_demo_code: demo })
+    : null;
+}
+
+function mapSnapshotRoom(r: SnapshotRoom, now: Date): PublicRoom {
+  const branded = r.branded === true && r.code !== demoRoomCode();
   const status = roomStatus(r.status);
   const prepared = status === "prepared";
+  return { code: r.code, name: r.name, status, here: prepared ? 0 : r.here, cap: prepared ? null : r.cap,
+    questionCount: prepared ? 0 : r.questionCount, moderated: r.moderated,
+    openFor: prepared ? null : status === "closed" ? "-" : r.opened_at === null ? null : elapsedLabel(r.opened_at, now),
+    closedOn: !prepared && r.closed_at ? dayLabel(r.closed_at) : null,
+    branded, brand: branded ? storedBrandScale(r.brand?.scheme, r.brand?.color) : null,
+    startsAt: r.starts_at, startsTz: r.starts_tz, logoKey: typeof r.logoKey === "string" && /^[0-9a-f-]{36}$/.test(r.logoKey) ? r.logoKey : null };
+}
+
+function mapVisitorSnapshot(value: PublicSnapshot, hash: string | null, options: FeedOptions, limit: number, view?: PublicFeedView, now = new Date()): RoomView {
+  const room = mapSnapshotRoom(value.room, now);
+  const prepared = room.status === "prepared";
   const blocked = prepared || value.banned;
   const survey = blocked ? null : toPublicSurvey(value.survey);
   const surveys = blocked || !Array.isArray(value.surveys)
     ? []
     : value.surveys.map(toPublicSurvey).filter((item): item is PublicSurvey => item !== null);
   return {
-    room: { code: r.code, name: r.name, status, here: prepared ? 0 : r.here, cap: prepared ? null : r.cap,
-      questionCount: prepared ? 0 : r.questionCount, moderated: r.moderated,
-      openFor: prepared ? null : status === "closed" ? "-" : r.opened_at === null ? null : elapsedLabel(r.opened_at, new Date()),
-      closedOn: !prepared && r.closed_at ? dayLabel(r.closed_at) : null,
-      branded, brand: branded ? storedBrandScale(r.brand?.scheme, r.brand?.color) : null,
-      startsAt: r.starts_at, startsTz: r.starts_tz, logoKey: typeof r.logoKey === "string" && /^[0-9a-f-]{36}$/.test(r.logoKey) ? r.logoKey : null },
+    room,
     // Prepared rooms have never admitted anyone. Keep that public contract here
     // as well as in SQL; opened rooms intentionally retain their visitor state.
     ...pageFrom(prepared ? [] : value.questions, limit, false, view ?? "audience", rankBefore(options.cursor)),
@@ -672,6 +687,63 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
     survey,
     surveys,
   };
+}
+
+export async function audienceRoomView(
+  code: string, options: FeedOptions, view: PublicFeedView, resetDemo = false,
+): Promise<AudienceRoomView | null> {
+  const hash = await visitorTokenHash();
+  const [{ data, error }, reset] = await Promise.all([db().rpc("participant_room_feed", {
+    p_code: code, p_token_hash: hash ?? undefined, p_sort: options.sort,
+    p_after: parseCursor(options.cursor) ?? undefined, p_view: view === "audience" ? "active" : view,
+  }), resetDemo ? resetDemoForPage(code) : null]);
+  if (reset?.error) throw reset.error;
+  if (error) throw error;
+  if (!data) return null;
+  const value = data as unknown as PublicSnapshot & Pick<AudienceRoomView, "readAt" | "mine" | "voted" | "choices" | "clouds">;
+  const { readAt, mine, voted, choices, clouds } = value;
+  const snapshot = mapVisitorSnapshot(value, hash, options, ROOM_PAGE_SIZE, view, new Date(readAt));
+  const ownWaiting = snapshot.banned || snapshot.room.status === "prepared" ? [] : value.questions
+    .filter(row => row.mine && (row.status === "pending" || (row.status === "hidden" && row.moderation_source === "ai")))
+    .map(row => ({ question: pageFrom([row], 1, false).questions[0], cursor: row.cursor }));
+  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting };
+}
+
+export async function participantWaitingState(code: string): Promise<ParticipantWaitingState | null> {
+  const hash = await visitorTokenHash();
+  if (!hash) return null;
+  const { data, error } = await db().rpc("participant_waiting_state", { p_code: code, p_token_hash: hash });
+  if (error) throw error;
+  return data as unknown as ParticipantWaitingState | null;
+}
+
+const sharedKeys = ["active:top", "active:recent", "answered:top", "answered:recent"] as const;
+export function mapSharedRoomFeed(value: unknown): FeedRead {
+  const source = value as { readAt: number; room: SnapshotRoom; answeredCount: number; feeds: Partial<Record<FeedKey, FeedRow[]>>; surveys: unknown[] };
+  const room = mapSnapshotRoom(source.room, new Date(source.readAt));
+  const feeds: FeedRead["feed"]["feeds"] = {};
+  if (room.status !== "prepared") for (const key of sharedKeys) {
+    feeds[key] = (source.feeds[key] ?? []).flatMap((row): SharedFeedRow[] => {
+      if (row.status !== (key.startsWith("active:") ? "approved" : "answered")) return [];
+      const { id, bucket, pin, score, time } = row.cursor;
+      return [{ question: {
+        id: row.id, text: row.body, status: row.status, votes: row.vote_count,
+        answer: row.answer_body, answeredAt: row.answered_at, pinned: row.pinned,
+        byName: row.display_name, createdAt: row.created_at,
+      }, cursor: { id, bucket, pin, score, time } }];
+    });
+  }
+  const surveys = room.status === "prepared" ? [] : source.surveys.map(toSharedSurvey).filter(survey => survey !== null);
+  return { readAt: source.readAt, feed: { room, feeds, surveys, answeredCount: room.status === "prepared" ? 0 : source.answeredCount } };
+}
+
+export async function sharedRoomFeed(code: string, resetDemo = false): Promise<FeedRead | null> {
+  const [{ data, error }, reset] = await Promise.all([
+    db().rpc("shared_room_feed", { p_code: code }), resetDemo ? resetDemoForPage(code) : null,
+  ]);
+  if (reset?.error) throw reset.error;
+  if (error) throw error;
+  return data ? mapSharedRoomFeed(data) : null;
 }
 
 /** Explicit allowlist: host notes and internal IDs never enter public props. */

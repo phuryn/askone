@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CookieIcon, Hourglass, Pin, ShieldCheck, X } from "lucide-react";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
@@ -32,13 +32,18 @@ import {
   Vote,
 } from "@/components/kit";
 import { ClosedRoomOffer, SurveyOffer } from "@/components/kit/RoomPromotions";
-import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, prepareEmbedParticipation, prepareParticipation } from "@/lib/participant-call";
-import { AutoRefresh } from "./AutoRefresh";
+import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, prepareEmbedParticipation,
+  prepareParticipation, readParticipantRoom, readParticipantWaiting, type ParticipantResult } from "@/lib/participant-call";
+import { mergeRoomFeed, mergeWaitingState, type AudienceRoomView } from "@/lib/room-feed";
+import { fetchRoomFeed, useRefreshMissingRoom, useRoomPoll } from "./use-room-poll";
+import { EmbedControls } from "./EmbedSession";
+import type { EmbedVendor } from "@/lib/embed";
+import { LiveRoomBrand } from "./LiveRoomBrand";
 import { FeedPages } from "./FeedPages";
 import { questionFeedHref, rankBefore, takesRank, type FeedOptions, type PublicFeedView } from "@/lib/feed";
 import { banTimeLeft } from "@/lib/ban";
 import { rankQuestions } from "@/lib/question-order";
-import { attempt } from "@/lib/action-call";
+import { actionsInFlight, attempt } from "@/lib/action-call";
 import { MAX_DISPLAY_NAME, MAX_QUESTION } from "@/lib/limits";
 import type { Question, PublicRoom } from "@/lib/rooms";
 import { formatRoomStarts } from "@/lib/room-schedule";
@@ -56,21 +61,7 @@ import { nameModerationBlockedMessage } from "@/lib/moderation-copy";
  *  later ask, vote, name or survey answer must return it before admission. The
  *  participant row is the only identity the database knows. Questions, votes
  *  and choices appear immediately, then settle to the server's result. */
-export function RoomPage({
-  code,
-  room,
-  questions,
-  view,
-  answeredCount,
-  surveys,
-  visitorName,
-  hasVisitorCookie,
-  banned,
-  banExpiresAt,
-  nameBlockedUntil,
-  waitingOnModeration,
-  options, nextCursor, embed = false, basePath, demo = false,
-}: {
+export function RoomPage(props: {
   code: string;
   embed?: boolean;
   /** This is the configured demo room. Its open, non-embedded view gets the
@@ -94,8 +85,15 @@ export function RoomPage({
   nameBlockedUntil?: string | null;
   /** How many of their own questions a moderator has not reached yet. */
   waitingOnModeration: number;
-  /** The room's own link, as a square to show the person beside you. */
+  initialFeed?: AudienceRoomView;
+  brandNonce?: string;
+  meetingToolbar?: { vendor: EmbedVendor; origin: string };
 }) {
+  const { code, view, options, initialFeed, brandNonce, meetingToolbar, embed = false, basePath, demo = false } = props;
+  const [local, setLocal] = useState<{ initial: AudienceRoomView; snapshot: AudienceRoomView }>();
+  const current = local?.initial === initialFeed ? local?.snapshot ?? initialFeed : initialFeed;
+  const { room, questions, surveys, answeredCount, visitorName, hasVisitorCookie, banned, banExpiresAt,
+    nameBlockedUntil, waitingOnModeration, nextCursor } = current ?? props;
   // A closed room is still a room: everything is here to read, and nothing is
   // here to do (`AGENTS.md § 2.8`, revised `2026-08-27`).
   const open = room.status === "open";
@@ -103,10 +101,97 @@ export function RoomPage({
   const showPromotions = !room.branded && !demo;
   const base = basePath ?? `/r/${code}`;
   const router = useRouter();
+  const refreshMissingRoom = useRefreshMissingRoom(code);
   const [asking, startAsking] = useTransition();
   const [voting, startVoting] = useTransition();
   const [namingPending, startNaming] = useTransition();
   const [answering, startAnswering] = useTransition();
+  const [opening, startOpening] = useTransition();
+  const reload = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recovery = useRef<{ code: string; ask: boolean } | null>(null);
+  const selection = { ...options, view };
+  const pollKey = questionFeedHref(base, options, view);
+  const paused = asking || voting || namingPending || answering || opening;
+  useEffect(() => () => {
+    if (reload.current) clearTimeout(reload.current);
+    reload.current = null;
+  }, [initialFeed]);
+
+  function applyReceipt(result: { state?: AudienceRoomView | null }) {
+    const snapshot = result.state;
+    if (!initialFeed || !snapshot) return;
+    startTransition(() => setLocal(previous => {
+      const last = previous?.initial === initialFeed ? previous.snapshot : initialFeed;
+      return snapshot.readAt >= Math.max(last.readAt, last.waitingReadAt ?? 0) ? { initial: initialFeed, snapshot } : previous;
+    }));
+  }
+
+  function submitWrite(write: () => Promise<ParticipantResult>, ask = false) {
+    return attempt(async () => {
+      try {
+        const result = await write();
+        applyReceipt(result);
+        return result;
+      } catch (error) {
+        recovery.current = { code, ask: ask || (recovery.current?.code === code && recovery.current.ask) };
+        throw error;
+      }
+    });
+  }
+
+  function showRecent() {
+    router.replace(questionFeedHref(base, { sort: "recent", cursor: null }, "audience"), { scroll: false });
+  }
+
+  useRoomPoll(pollKey, !!current, paused, async signal => {
+      if (!current || !initialFeed || reload.current) return;
+      if (recovery.current?.code === code) {
+        const { ask } = recovery.current;
+        recovery.current = null;
+        // A newly saved question may be outside the current ranked page. Use
+        // the normal Recent render for the one recovery read in that case.
+        if (ask && (options.cursor || options.sort !== "recent" || view !== "audience")) {
+          startOpening(showRecent);
+          return;
+        }
+        const result = await readParticipantRoom(code, selection, embed, signal);
+        if (!signal.aborted && !actionsInFlight()) applyReceipt(result);
+        return;
+      }
+      const next = await fetchRoomFeed(code, signal);
+      if (!next || signal.aborted || actionsInFlight()) return;
+      refreshMissingRoom(next);
+      if (next === "missing" || next.readAt <= current.readAt) return;
+      if ((!open && next.feed.room.status === "open") || (banned && banExpiresAt && Date.parse(banExpiresAt) <= Date.now())) {
+        // A newly opened page needs its normal cookie-aware render. Spread
+        // these one-time renders even when a whole room sees open together.
+        reload.current = setTimeout(() => {
+          reload.current = null;
+          if (document.visibilityState === "visible" && !actionsInFlight()) startOpening(() => router.refresh());
+        }, Math.random() * 2000);
+        return;
+      }
+      setLocal(previous => {
+        const last = previous?.initial === initialFeed ? previous.snapshot : initialFeed;
+        return { initial: initialFeed, snapshot: mergeRoomFeed(last, next, options, view) };
+      });
+  });
+  useRoomPoll(pollKey, !!current && !!options.cursor && !banned, paused, async () => {
+    if (!reload.current && recovery.current?.code !== code) startOpening(() => router.refresh());
+  }, 30_000);
+  useRoomPoll(pollKey, !!current && open && !banned && waitingOnModeration > 0, paused, async signal => {
+    if (!initialFeed || reload.current || recovery.current?.code === code) return;
+    const state = await readParticipantWaiting(code, embed, signal);
+    if (!state || signal.aborted || actionsInFlight()) return;
+    setLocal(previous => {
+      const last = previous?.initial === initialFeed ? previous.snapshot : initialFeed;
+      return { initial: initialFeed, snapshot: mergeWaitingState(last, state, options.sort) };
+    });
+  }, 15_000);
+  const roomChrome = <>
+    {initialFeed && <LiveRoomBrand brand={room.brand} nonce={brandNonce} />}
+    {meetingToolbar && <EmbedControls {...meetingToolbar} code={code} closed={room.status === "closed"} />}
+  </>;
   const [optimisticSurveys, setOptimisticSurvey] = useOptimistic(surveys, updateSurveys);
   const answeringSurveys = useRef(new Set<string>());
   const [answeringIds, setAnsweringIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -133,7 +218,8 @@ export function RoomPage({
   const [naming, setNaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [activeNameBlock, setActiveNameBlock] = useState(nameBlockedUntil ?? null);
+  const [nameBlock, setActiveNameBlock] = useState(nameBlockedUntil ?? null);
+  const activeNameBlock = nameBlock && Date.parse(nameBlock) > (current?.readAt ?? 0) ? nameBlock : null;
   const [nameNotice, setNameNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -167,16 +253,14 @@ export function RoomPage({
     if (voting || q.id.startsWith("optimistic:")) return;
 
     startVoting(async () => {
-      updateOptimistic({ type: "toggle-vote", id: q.id });
+      updateOptimistic({ type: "vote", id: q.id, voted: !q.voted });
       if (!await prepare()) return;
-      const result = await attempt(() => setVote(code, q.id, !q.voted, embed));
+      const result = await submitWrite(() => setVote(code, q.id, !q.voted, selection, embed));
       if ("error" in result) {
         setError(result.error);
         return;
       }
       setError(null);
-      router.refresh();
-
     });
   }
 
@@ -195,7 +279,7 @@ export function RoomPage({
           text,
           votes: 1,
           // This is only a provisional state on the asker's phone. SQL reads
-          // the current setting under its room lock; the refresh below adopts
+          // the current setting under its room lock; the action receipt adopts
           // that result if the host changed moderation while this ask was sent.
           status: room.moderated ? "pending" : "approved",
           pinned: false,
@@ -213,7 +297,7 @@ export function RoomPage({
         resolve(false);
         return;
       }
-      const result = await attempt(() => askQuestion(code, text, requestId, embed));
+      const result = await submitWrite(() => askQuestion(code, text, requestId, selection, embed), true);
       if ("error" in result) {
         setError(result.error);
         resolve(false);
@@ -225,9 +309,8 @@ export function RoomPage({
       // A saved question can be outside the first ranked page. Recent makes
       // the confirmed row visible even in a busy, unmoderated room.
       if (answeredView || options.cursor || tab !== "recent") {
-        router.replace(questionFeedHref(base, { sort: "recent", cursor: null }, "audience"), { scroll: false });
+        showRecent();
       }
-      else router.refresh();
     }));
   }
 
@@ -242,21 +325,19 @@ export function RoomPage({
     const next = parsed.data ?? "";
     startNaming(async () => {
       if (!await prepare()) return;
-      const result = await attempt(() => setDisplayName(code, next, embed));
+      const result = await submitWrite(() => setDisplayName(code, next, selection, embed));
       if ("error" in result) {
         if ("nameBlockedUntil" in result && result.nameBlockedUntil) {
           setActiveNameBlock(result.nameBlockedUntil);
           setNameNotice(result.error);
           setNaming(false);
           setError(null);
-          router.refresh();
           return;
         }
         setError(result.error);
         return;
       }
       setError(null);
-      router.refresh();
       setNaming(false);
 
     });
@@ -292,18 +373,12 @@ export function RoomPage({
       setOptimisticSurvey({ id: current.id, survey: { ...current, mine: optionIds } });
       try {
         if (!await prepare()) return;
-        const result = await attempt(() => answerSurvey(code, current.id, optionIds, embed));
+        const result = await submitWrite(() => answerSurvey(code, current.id, optionIds, selection, embed));
         if ("error" in result) setSurveyError(current.id, result.error);
-        // The write hands back the survey it changed, as this visitor may now
-        // see it, so the counts arrive on the round trip the tap was already
-        // waiting for. Without it the optimistic receipt above put the card in
-        // its answered state holding no totals — a live revealed survey withholds
-        // them until you answer — so it drew bare text options and grew bars two
-        // or three seconds later. One transition instead of two.
-        else if (result.survey) setOptimisticSurvey({ id: current.id, survey: result.survey });
-        // Reconcile refusals too: another tab may have answered, or the host may
-        // have closed it. The transition includes the refresh before polling resumes.
-        router.refresh();
+        else if ("state" in result) {
+          const saved = result.state?.surveys.find(item => item.id === current.id);
+          if (saved) setOptimisticSurvey({ id: current.id, survey: saved });
+        }
       } finally {
         setSurveyPending(current.id, false);
       }
@@ -320,12 +395,8 @@ export function RoomPage({
     startAnswering(async () => {
       try {
         if (!await prepare()) return;
-        const result = await attempt(() => answerWordCloud(code, current.id, parsed.data.text, embed));
+        const result = await submitWrite(() => answerWordCloud(code, current.id, parsed.data.text, selection, embed));
         if ("error" in result) setSurveyError(current.id, result.error);
-        // Keep the draft and wait for confirmation before showing a saved
-        // receipt. The returned snapshot already carries the visible aggregate.
-        else setOptimisticSurvey({ id: current.id, survey: result.survey ?? { ...current, answered: true } });
-        router.refresh();
       } finally {
         setSurveyPending(current.id, false);
       }
@@ -337,14 +408,13 @@ export function RoomPage({
   if (room.status === "prepared") {
     const starts = formatRoomStarts(room.startsAt, room.startsTz);
     return (
-      <Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
-        <AutoRefresh />
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <EmptyTitle small>This room hasn&apos;t opened yet</EmptyTitle>
           {starts && <EmptyBody small>{starts}</EmptyBody>}
         </Empty>
-      </Screen>
+      </Screen></>
     );
   }
 
@@ -353,8 +423,7 @@ export function RoomPage({
   // different things.
   if (banned) {
     return (
-      <Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
-      <AutoRefresh paused={asking || voting || namingPending || answering} />
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <EmptyTitle small>You can&rsquo;t take part in this room right now.</EmptyTitle>
@@ -364,14 +433,13 @@ export function RoomPage({
           </EmptyBody>
           <EmptyFine>Your existing questions stay hidden. If this looks wrong, speak to whoever is running the session.</EmptyFine>
         </Empty>
-      </Screen>
+      </Screen></>
     );
   }
 
   if (open && !cookiesOn) {
     return (
-      <Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
-      <AutoRefresh paused={asking || voting || namingPending || answering} />
+      <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo}>
         <RoomHead name={room.name} live stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <Icon glyph={CookieIcon} size={22} />
@@ -385,7 +453,7 @@ export function RoomPage({
             Allow cookies for this site and reload. Reading a closed room needs none.
           </EmptyFine>
         </Empty>
-      </Screen>
+      </Screen></>
     );
   }
 
@@ -397,8 +465,7 @@ export function RoomPage({
   const offeredSurveyId = surveys
     .find(survey => survey.kind === "word_cloud" ? survey.answered : survey.mine.length > 0)?.id ?? null;
   return (
-    <Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} demoDisclosure={demo && open && !embed}>
-      <AutoRefresh paused={asking || voting || namingPending || answering} />
+    <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} demoDisclosure={demo && open && !embed}>
       {/* The demo demonstrates an ordinary room, so nothing special precedes
           its name. Its footer alone carries the pitch and reset disclosure.
           Closed demos do not reset: they need only the ordinary, unconditional
@@ -645,7 +712,7 @@ export function RoomPage({
         />
       )}
       {room.status === "closed" && showPromotions && <ClosedRoomOffer meeting={embed} />}
-    </Screen>
+    </Screen></>
   );
 }
 
@@ -708,14 +775,15 @@ const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
 
 type OptimisticUpdate =
   | { type: "add-question"; question: Question }
-  | { type: "toggle-vote"; id: string };
+  | { type: "vote"; id: string; voted: boolean };
 
 function updateQuestions(state: Question[], update: OptimisticUpdate): Question[] {
   if (update.type === "add-question") return [...state, update.question];
 
   return state.map((question) => {
     if (question.id !== update.id) return question;
-    const voted = !question.voted;
+    const { voted } = update;
+    if (question.voted === voted) return question;
     return {
       ...question,
       voted,

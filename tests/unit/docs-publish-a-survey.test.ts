@@ -96,6 +96,7 @@ describe("the Publish a survey guide states the enforced facts", () => {
   it("tells the live-results rule the panel tells the host", () => {
     expect(SURVEYS_PANEL).toContain("Only participants who have answered see them. The projector shows the totals when you close the survey.");
     expect(guide).toContain("only people who have answered it see them, and the projector shows them when you close it, unless another survey is still live");
+    expect(SURVEY_EDITOR).toContain("a phone shows revealed results once its participant has answered, and the projector shows them when the survey closes.");
   });
 
   it("puts a closed survey on the screens only while no other survey is live, as the public snapshot selects", () => {

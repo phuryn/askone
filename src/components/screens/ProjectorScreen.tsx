@@ -23,7 +23,6 @@ import {
 } from "@/components/kit";
 import type { JoinCode } from "@/lib/qr";
 import type { Question, PublicRoom } from "@/lib/rooms";
-import { AutoRefresh } from "./AutoRefresh";
 import { publicSurveyDisplay, type PublicSurvey } from "@/lib/surveys";
 
 /** Screen 3 · the projector. The room as the back row reads it: the top
@@ -92,7 +91,7 @@ export function ProjectorScreen({
       {presenter ? <div className="presenting-strip">
         <div className="presenting-strip__ground" data-theme="dark" aria-hidden="true" />
         {presenter.bar}
-      </div> : <AutoRefresh />}
+      </div> : null}
       <Projector ended={ended} present={Boolean(presenter)}>
         <ProjectorMain>
           {/* Letterhead, above the name, in every state (owner decision,
@@ -114,9 +113,7 @@ export function ProjectorScreen({
             : "The queue is empty."}</ProjectorEnded>}
           {surveys.map(survey => <Survey key={survey.id} id={survey.id} question={survey.question} status={survey.status}
             {...publicSurveyDisplay(survey)} large>
-            {/* A live choice/rating on the wall never carries totals, whatever the host
-                revealed: this surface has no visitor, so it can never be one who
-                has answered (`AGENTS.md § 2.8`, design stage D). Without a line
+            {/* A live choice/rating on the wall never displays totals. Without a line
                 saying so, a revealed live survey is a question with bare choices
                 and no explanation, and the host reads the projector as broken.
                 Word clouds show approved aggregates live only while results are
@@ -134,9 +131,8 @@ export function ProjectorScreen({
                behind a speaker.
 
                Both states lead with the sentence the audience page leads with,
-               and for the same reason: this wall is fed by `projectorView`,
-               which passes no participant to `public_room_snapshot`, so a
-               moderated room's waiting questions are withheld from it exactly
+               and for the same reason: this wall is fed by an identity-free
+               snapshot, so a moderated room's waiting questions are withheld from it exactly
                as they are from a stranger's phone. The open state used to read
                "No questions yet — scan the code and ask the first one",
                which is two claims the wall cannot make: that nothing has been

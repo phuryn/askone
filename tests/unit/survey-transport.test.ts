@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Real HTTP body/schema/status handling; only the action and Origin adapter
-// are mocked. Lifecycle and cookie identity are exercised by action tests.
-const mocks = vi.hoisted(() => ({ answer: vi.fn(), ask: vi.fn(), name: vi.fn(), origin: vi.fn() }));
+// Real HTTP body/schema/status handling with mocked actions, snapshot and Origin.
+const mocks = vi.hoisted(() => ({ answer: vi.fn(), ask: vi.fn(), name: vi.fn(), origin: vi.fn(), state: vi.fn() }));
 vi.mock("@/app/actions", () => ({
   answerSurvey: mocks.answer, answerWordCloud: mocks.answer, askQuestion: mocks.ask, setVote: vi.fn(), setDisplayName: mocks.name,
 }));
 vi.mock("@/lib/request", () => ({ assertSameOrigin: mocks.origin }));
 vi.mock("@/lib/visitor", () => ({ prepareVisitor: vi.fn() }));
+vi.mock("@/lib/rooms", () => ({ audienceRoomView: mocks.state }));
 import { POST } from "@/app/r/[code]/participate/route";
 const surveyId = "00000000-0000-4000-8000-000000000001";
 const optionId = "00000000-0000-4000-8000-000000000002";
@@ -50,7 +50,7 @@ describe("anonymous answer transport", () => {
     mocks.answer.mockResolvedValue({ ok: true, survey: cloudSurvey, words: ["secret"], participantId: "secret" });
     const response = await post({ action: "word_cloud", surveyId, text: " Clear\n thinking ", participantId: "forged" });
     expect(response.status).toBe(200); expect(await response.json()).toEqual({ ok: true, survey: cloudSurvey });
-    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, "Clear thinking");
+    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, "Clear thinking", true);
   });
   it.each(["", "x".repeat(41), "\n\t"])("bounds cloud text before dispatch: %j", async text => {
     expect((await post({ action: "word_cloud", surveyId, text })).status).toBe(400);
@@ -64,8 +64,18 @@ describe("anonymous answer transport", () => {
     const response = await post({ ...payload, participantId: "forged", roomId: "foreign", respondents: 99 });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, survey: choiceSurvey });
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, [optionId]);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(mocks.answer).toHaveBeenCalledWith("ABC123", surveyId, [optionId], true);
+  });
+
+  it("uses a single fresh private read for a current client's answer receipt", async () => {
+    const state = { surveys: [choiceSurvey] };
+    mocks.answer.mockResolvedValue({ ok: true, survey: null, participantId: "private-column" });
+    mocks.state.mockResolvedValue(state);
+    const response = await post({ ...payload, feed: { sort: "recent", view: "answered", cursor: null } });
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith("ABC123", surveyId, [optionId], false);
+    expect(mocks.state).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor: null }, "answered");
+    expect(await response.json()).toEqual({ ok: true, state });
   });
 
   it.each([{ surveyId: "invalid" }, { optionIds: [] }, { optionIds: [optionId, optionId] }, { optionIds: [null] }, { optionIds: Array(9).fill(optionId) }])("refuses malformed answers %j before dispatch", async patch => {

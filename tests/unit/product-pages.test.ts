@@ -48,7 +48,7 @@ describe("product-page claims", () => {
     expect(page).toContain("Run several surveys live in one room, alongside Q&A.");
     expect(page).toMatch(/answered a live poll, quiz or rating.*totals on their phones.*word clouds grow live on both phones and the wall/);
     expect(page).toMatch(/When no survey is live, the most recently closed set.*on phones and on the wall/);
-    expect(source("src/lib/surveys.ts")).toContain('survey.status === "live" && survey.mine.length === 0 ? "withheld"');
+    expect(source("src/lib/surveys.ts")).toContain('survey.status === "live" && !includeLiveTotals && survey.mine.length === 0 ? "withheld"');
     expect(source("src/app/rooms/[code]/export/surveys/route.ts")).toContain('hasPermission(resolved.workspace, caller, "room:manage")');
     expect(PERMISSIONS_BY_ROLE.admin).toContain("room:manage");
     expect(PERMISSIONS_BY_ROLE.moderator).not.toContain("room:manage");

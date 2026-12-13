@@ -1411,6 +1411,14 @@ export type Database = {
         Args: { p_token_hash: string; p_workspace_id: string }
         Returns: string | null
       }
+      participant_room_feed: {
+        Args: { p_after?: Json; p_code: string; p_sort?: string; p_token_hash?: string; p_view?: string }
+        Returns: Json
+      }
+      participant_waiting_state: {
+        Args: { p_code: string; p_token_hash: string }
+        Returns: Json
+      }
       prune_action_limits: { Args: { p_now: string; p_workspace_id?: string }; Returns: number }
       public_room_snapshot: {
         Args: {
@@ -1423,6 +1431,7 @@ export type Database = {
         }
         Returns: Json
       }
+      shared_room_feed: { Args: { p_code: string }; Returns: Json }
       question_feed: {
         Args: {
           p_after?: Json

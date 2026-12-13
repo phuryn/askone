@@ -52,6 +52,27 @@ const sourceCloud = sourceBase.omit({ mine: true }).extend({ kind: z.literal("wo
 /** Validate public SQL independently of SQL's withholding. Unknown kinds, malformed
  * eligibility and incomplete aggregates fail closed. Never spread the raw payload. */
 export function toPublicSurvey(value: unknown): PublicSurvey | null {
+  return parsePublicSurvey(value, false);
+}
+
+type WithoutReceipt<T> = T extends PublicSurvey ? Omit<T, "mine" | "answered"> : never;
+export type SharedSurvey = WithoutReceipt<PublicSurvey>;
+
+/** The shared transport includes revealed aggregates. Receipt fields from
+ * the SQL input, if present, have no bearing on the result. */
+export function toSharedSurvey(value: unknown): SharedSurvey | null {
+  if (!value || typeof value !== "object") return null;
+  const survey = parsePublicSurvey({ ...value, mine: [], answered: false }, true);
+  if (!survey) return null;
+  if (survey.kind === "word_cloud") {
+    const { answered: _, ...shared } = survey;
+    return shared;
+  }
+  const { mine: _, ...shared } = survey;
+  return shared;
+}
+
+function parsePublicSurvey(value: unknown, includeLiveTotals: boolean): PublicSurvey | null {
   const cloud = sourceCloud.safeParse(value);
   if (cloud.success) {
     if (cloud.data.status === "closed" && !cloud.data.resultsPublic) return null;
@@ -72,7 +93,7 @@ export function toPublicSurvey(value: unknown): PublicSurvey | null {
     || survey.mine.some(id => !ids.has(id)) || new Set(survey.mine).size !== survey.mine.length
     || (survey.mode === "single" && survey.mine.length > 1)) return null;
   const common = { id: survey.id, question: survey.question, mine: survey.mine };
-  const state = !survey.resultsPublic ? "private" : survey.status === "live" && survey.mine.length === 0 ? "withheld" : "visible";
+  const state = !survey.resultsPublic ? "private" : survey.status === "live" && !includeLiveTotals && survey.mine.length === 0 ? "withheld" : "visible";
   if (survey.kind === "rating") {
     const aggregate = state === "visible" ? ratingAggregate.safeParse(value) : null;
     if (aggregate && !aggregate.success) return null;

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { RoomBrandStyle } from "@/components/RoomBrandStyle";
+import { headers } from "next/headers";
 import { EmbedControls } from "@/components/screens/EmbedSession";
 import { MeetStartPanel } from "@/components/screens/MeetStartPanel";
 import { ZoomHostPanel, ZoomStartPanel } from "@/components/screens/ZoomHostPanel";
@@ -9,7 +9,7 @@ import { embedBase, embedPickerPath, embedRoomCode, embedVendor } from "@/lib/em
 import { feedOptions } from "@/lib/feed";
 import { meetSignInClientId } from "@/lib/google-sign-in";
 import { requestOrigin } from "@/lib/request";
-import { roomView } from "@/lib/rooms";
+import { audienceRoomView } from "@/lib/rooms";
 import { demoRoomCode } from "@/lib/demo-config";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
 import { currentZoomHost, zoomHostPanel, zoomHostSurveys, zoomOpenRoom, zoomRetainedRoomCount, ZoomHostRequired, ZoomResourceNotFound } from "@/lib/zoom-host";
@@ -32,7 +32,7 @@ const privatePanel = cache(async (code: string) => {
 
 const audiencePanel = cache(async (code: string, sort: string | undefined, cursor: string | undefined, feedView: "audience" | "answered") => {
   const options = feedOptions({ sort, cursor }, feedView);
-  return { view: await roomView(code, options, feedView), options, feedView };
+  return { view: await audienceRoomView(code, options, feedView, true), options, feedView };
 });
 
 function readAudience(code: string, query: Awaited<EmbedProps["searchParams"]>) {
@@ -81,14 +81,7 @@ export default async function EmbedRoom({ params, searchParams }: EmbedProps) {
   }
   const { view, options, feedView } = await readAudience(code.data, query);
   if (!view) notFound();
-  return <>
-    {view.room.brand && <RoomBrandStyle brand={view.room.brand} />}
-    {/* Reached by an attendee, and by anyone this browser cannot show as the
-        room's host: a lapsed or other host credential, a member who opened an
-        organization room by code. A closed room makes Back to start the
-        toolbar's one primary (`EmbedControls`). */}
-    <EmbedControls vendor={vendor.data} code={view.room.code} closed={view.room.status === "closed"} origin={origin} />
-    <RoomPage {...view} code={view.room.code} options={options} view={feedView} embed demo={view.room.code === demoRoomCode()}
-      basePath={embedBase(vendor.data, view.room.code, query)} />
-  </>;
+  return <RoomPage {...view} initialFeed={view} brandNonce={(await headers()).get("x-nonce") ?? undefined}
+    meetingToolbar={{ vendor: vendor.data, origin }} code={view.room.code} options={options} view={feedView}
+    embed demo={view.room.code === demoRoomCode()} basePath={embedBase(vendor.data, view.room.code, query)} />;
 }

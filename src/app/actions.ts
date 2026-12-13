@@ -699,7 +699,7 @@ export async function banParticipant(code: string, participantId: string): Promi
 
 /* ── the anonymous public ───────────────────────────────────────────────── */
 
-export async function answerWordCloud(code: string, surveyId: string, text: string): Promise<AnswerResult> {
+export async function answerWordCloud(code: string, surveyId: string, text: string, readReceipt = true): Promise<AnswerResult> {
   await assertSameOrigin();
   const codeParsed = roomCode.safeParse(code);
   if (!codeParsed.success) notFound();
@@ -726,7 +726,7 @@ export async function answerWordCloud(code: string, surveyId: string, text: stri
   if (survey.data.status !== "live") return { error: "This survey has closed." };
   const saved = survey.data.survey_text_answers[0];
   if (saved) return saved.body === response
-    ? { ok: true, survey: await answeredSurvey(resolved.room.code, id) }
+    ? { ok: true, survey: readReceipt ? await answeredSurvey(resolved.room.code, id) : null }
     : { error: "You already answered this one." };
 
   if (hasBlocklistedWord(response)) return { error: WORD_CLOUD_MODERATION_REFUSAL };
@@ -760,10 +760,10 @@ export async function answerWordCloud(code: string, surveyId: string, text: stri
     throw error;
   }
   revalidateRoom(resolved.room.code);
-  return { ok: true, survey: await answeredSurvey(resolved.room.code, id) };
+  return { ok: true, survey: readReceipt ? await answeredSurvey(resolved.room.code, id) : null };
 }
 
-export async function answerSurvey(code: string, surveyId: string, optionIds: string[]): Promise<AnswerResult> {
+export async function answerSurvey(code: string, surveyId: string, optionIds: string[], readReceipt = true): Promise<AnswerResult> {
   await assertSameOrigin();
   const codeParsed = roomCode.safeParse(code);
   if (!codeParsed.success) notFound();
@@ -796,7 +796,7 @@ export async function answerSurvey(code: string, surveyId: string, optionIds: st
   // their own reads. `answeredSurvey` *is* one of those reads — the public
   // snapshot under this visitor's token hash — not a handful of columns lifted
   // out of the write above.
-  return { ok: true, survey: await answeredSurvey(resolved.room.code, parsed.data.surveyId) };
+  return { ok: true, survey: readReceipt ? await answeredSurvey(resolved.room.code, parsed.data.surveyId) : null };
 }
 
 export async function askQuestion(code: string, text: string, requestId: string): Promise<ActionResult> {

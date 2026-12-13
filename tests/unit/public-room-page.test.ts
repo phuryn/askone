@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ view: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/rooms", () => ({ roomView: mocks.view }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/rooms", () => ({ audienceRoomView: mocks.view }));
 vi.mock("@/components/screens/RoomPage", () => ({ RoomPage: () => null }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("not-found"); },
@@ -36,10 +37,6 @@ beforeEach(() => {
 });
 
 describe("public room question view query", () => {
-  // The page returns one fragment, branded or not (round 014-p2-1): the room
-  // is its last child, after the optional palette style.
-  const roomPage = (page: Awaited<ReturnType<typeof PublicRoomPage>>) =>
-    (page.props as { children: unknown[] }).children.at(-1) as { props: Record<string, any> };
   const cases: { query: string | string[] | undefined; expected: "audience" | "answered" }[] = [
     { query: undefined, expected: "audience" },
     { query: "audience", expected: "audience" },
@@ -53,8 +50,8 @@ describe("public room question view query", () => {
       params: Promise.resolve({ code: "ABC123" }),
       searchParams: Promise.resolve({ view: query, sort: "recent", cursor }),
     });
-    expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor }, expected);
-    expect(roomPage(page).props).toMatchObject({ view: expected, answeredCount: 3, surveys: [], hasVisitorCookie: true, options: { sort: "recent", cursor } });
+    expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor }, expected, true);
+    expect(page.props).toMatchObject({ view: expected, initialFeed: { answeredCount: 3, surveys: [], hasVisitorCookie: true }, options: { sort: "recent", cursor } });
   });
 
   it.each(["audience", "answered"] as const)("discards the other public view's cursor before reading %s", async view => {
@@ -63,7 +60,7 @@ describe("public room question view query", () => {
       params: Promise.resolve({ code: "ABC123" }),
       searchParams: Promise.resolve({ view, sort: "top", cursor: tagged }),
     });
-    expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "top", cursor: null }, view);
-    expect(roomPage(page).props.options.cursor).toBeNull();
+    expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "top", cursor: null }, view, true);
+    expect(page.props.options.cursor).toBeNull();
   });
 });

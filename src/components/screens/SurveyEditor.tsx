@@ -117,7 +117,7 @@ export function SurveyEditor({ code, surveyId, initial, done }: {
       <span>{input.question.length}/{MAX_SURVEY_QUESTION} characters{input.kind === "choice" ? ` · ${MIN_SURVEY_OPTIONS}–${MAX_SURVEY_OPTIONS} options · up to ${MAX_SURVEY_OPTION} characters each` : input.kind === "rating" ? " · One rating per participant" : " · One response of 1–40 characters per participant"}</span>
       {input.kind === "word_cloud"
         ? <span>The question freezes when launched. Each new response is screened before it is saved, and accepted ones appear at once; if screening is unavailable, participants are asked to try again. You can hide any response. When results are shared, everyone sees the live cloud. Hiding results takes the words off the room&rsquo;s phones and the projector while the survey is live &mdash; people can still respond &mdash; and removes the public card once it is closed.</span>
-        : <span>Choices freeze when launched. You can reveal or hide results at any time; while a survey is live, revealed results reach only the participants who have answered it.</span>}
+        : <span>{"Choices freeze when launched. You can reveal or hide results at any time; while a survey is live, a phone shows revealed results once its participant has answered, and the projector shows them when the survey closes."}</span>}
       {quiz && <span>The correct answer is shown after the quiz closes, only while results are shared.</span>}
       {pending && <span role="status">Saving survey…</span>}
       {error && <span role="alert"><FieldError>{error}</FieldError></span>}

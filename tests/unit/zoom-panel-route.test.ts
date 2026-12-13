@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const state = vi.hoisted(() => ({ host: vi.fn(), panel: vi.fn(), open: vi.fn(), retained: vi.fn(), publicView: vi.fn(), meetClient: vi.fn(),
-  panelProps: vi.fn(), controlsProps: vi.fn() }));
+  panelProps: vi.fn(), audienceProps: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-nonce": "panel-nonce" }) }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("not-found"); }, redirect: (path: string) => { throw new Error(`redirect:${path}`); },
 }));
@@ -11,15 +12,15 @@ vi.mock("@/lib/zoom-host", () => ({
   currentZoomHost: state.host, zoomHostPanel: state.panel, zoomHostSurveys: async () => [], zoomOpenRoom: state.open, zoomRetainedRoomCount: state.retained,
   ZoomHostRequired: class extends Error {}, ZoomResourceNotFound: class extends Error {},
 }));
-vi.mock("@/lib/rooms", () => ({ roomView: state.publicView }));
+vi.mock("@/lib/rooms", () => ({ audienceRoomView: state.publicView }));
 vi.mock("@/lib/request", () => ({ requestOrigin: async () => "https://askone.test" }));
 vi.mock("@/lib/google-sign-in", () => ({ meetSignInClientId: state.meetClient }));
 vi.mock("@/components/screens/MeetStartPanel", () => ({ MeetStartPanel: ({ clientId }: { clientId: string }) => `meet-sign-in:${clientId}` }));
-vi.mock("@/components/screens/EmbedSession", () => ({ EmbedControls: (props: { vendor: string }) => { state.controlsProps(props); return `picker-${props.vendor}`; } }));
+vi.mock("@/components/screens/EmbedSession", () => ({ EmbedControls: (props: { vendor: string }) => `picker-${props.vendor}` }));
 vi.mock("@/components/screens/ZoomHostPanel", () => ({
   ZoomStartPanel: () => "anonymous-start", ZoomHostPanel: (props: unknown) => { state.panelProps(props); return "private-waiting-panel"; },
 }));
-vi.mock("@/components/screens/RoomPage", () => ({ RoomPage: () => "public-audience" }));
+vi.mock("@/components/screens/RoomPage", () => ({ RoomPage: (props: unknown) => { state.audienceProps(props); return "public-audience"; } }));
 
 import EmbedRoom from "@/app/embed/[vendor]/page";
 import { embedStartPath } from "@/lib/embed";
@@ -109,13 +110,16 @@ describe("a room the panel shows without host controls, and the way back to star
     ["an attendee the call carried in", () => state.panel.mockResolvedValue({}), { via: "invite" }],
   ];
   it.each(["zoom", "meet"].flatMap(vendor => routes.map(([name, arrange, query]) => [vendor, name, arrange, query] as const)))(
-    "%s, %s: tells the toolbar whether the room is closed", async (vendor, _name, arrange, query) => {
+    "%s, %s: gives the audience panel the room status, nonce and toolbar", async (vendor, _name, arrange, query) => {
       arrange();
       for (const status of ["open", "closed"] as const) {
-        state.controlsProps.mockClear();
+        state.audienceProps.mockClear();
         state.publicView.mockResolvedValue({ room: { code: "ABC234", status } });
         expect(await render(vendor, { code: "ABC234", ...query })).toContain("public-audience");
-        expect(state.controlsProps).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ vendor, code: "ABC234", closed: status === "closed" }));
+        expect(state.audienceProps).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+          meetingToolbar: { vendor, origin: "https://askone.test" }, brandNonce: "panel-nonce",
+          code: "ABC234", initialFeed: { room: { code: "ABC234", status } },
+        }));
       }
     });
 
