@@ -61,7 +61,7 @@ describe("a later page of questions", () => {
         moderated: true, openFor: "4 min", closedOn: null, startsAt: null, startsTz: null },
       questions: [question("First", { createdAt: at(9) }), question("Mine, waiting", { status: "pending", mine: true, createdAt: at(8) }),
         question("Second", { createdAt: at(7) })],
-      view: "audience", answeredCount: 0, surveys: [], visitorName: null, banned: false, banExpiresAt: null, waitingOnModeration: 1,
+      view: "audience", answeredCount: 0, surveys: [], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null, waitingOnModeration: 1,
       options: { sort: "recent", cursor: afterFifty("audience") }, nextCursor: null, demo: false, embed: false,
     }));
     expect(ranks(markup).filter(Boolean)).toEqual(["51", "52"]);

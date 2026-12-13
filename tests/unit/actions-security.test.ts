@@ -9,7 +9,7 @@ vi.mock("@/lib/rooms", () => ({ resolveRoom: mocks.resolve, resolveRoomById: moc
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
 vi.mock("@/lib/organization-service", () => ({ verifiedEmail: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.example", PARTICIPANT_COOKIE_SECRET: "x".repeat(32) }) }));
-import { banParticipant, setPinned, markAnswered, saveQuestionAnswer, openRoom, closeRoom, reopenRoom, updateRoomDescription } from "@/app/actions";
+import { banParticipant, setPinned, markAnswered, saveQuestionAnswer, openRoom, closeRoom, reopenRoom, updatePreparedRoom, updateRoomDescription, updateRoomName } from "@/app/actions";
 import { ORGANIZATION_FIELD } from "@/lib/organization-binding";
 const roomId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -21,6 +21,18 @@ beforeEach(() => {
   mocks.limit.mockResolvedValue(null);
 });
 describe("actions use the authorized room and permission", () => {
+  it("refuses private links in member names and comments", async () => {
+    const form = new FormData();
+    form.set(ORGANIZATION_FIELD, "org-a");
+    form.set("name", "askone.org/h/example");
+    for (const result of [
+      await openRoom({}, form),
+      await updateRoomName("ABC123", "askone.org/h/example"),
+      await updatePreparedRoom("ABC123", { name: "askone.org/k/example", startsAt: "", startsTz: "" }),
+      await saveQuestionAnswer("ABC123", actorId, "See https://askone.example/h/example"),
+    ]) expect(result).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("refuses room management and moderation writes when the member's bucket is exhausted", async () => {
     const refused = { error: "Please wait", retryAfter: 30 };
     mocks.limit.mockResolvedValue(refused);

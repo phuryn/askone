@@ -8,12 +8,11 @@ import { memberSurvey, surveyResults, type Survey } from "./surveys";
 
 type ResolvedRoom = NonNullable<Awaited<ReturnType<typeof resolveRoom>>>;
 
-/** Use the existing room-bound batch aggregate instead of fifty HTTP calls on
- * every poll. Its other report fields stay server-side; only this schema leaves
- * the adapter. This also keeps all survey counts in one database snapshot. */
+/** The open and prepared console reads all its surveys in one snapshot. The
+ * closed console gets the same survey shape from its single Report read. */
 export async function listSurveys(resolved: ResolvedRoom, caller: Caller): Promise<Survey[]> {
   requireWorkspaceAccess(resolved.workspace, caller, "survey:manage");
-  const { data, error } = await db().rpc("room_report", { p_room_id: resolved.room.id });
+  const { data, error } = await db().rpc("room_surveys", { p_room_id: resolved.room.id });
   if (error) throw error;
   return z.object({ surveys: z.array(memberSurvey).max(MAX_SURVEYS_PER_ROOM) }).parse(data).surveys;
 }

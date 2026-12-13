@@ -4,7 +4,6 @@ import { CloseEmailStatus } from "./CloseEmailStatus";
 import { AutoRefresh } from "./AutoRefresh";
 import { FeedPages } from "./FeedPages";
 import { questionFeedHref, rankBefore, type FeedOptions, type MemberFeedView } from "@/lib/feed";
-import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { ArrowUpRight, ShieldCheck, Trash } from "lucide-react";
 import {
@@ -108,9 +107,9 @@ export function HostRoom({
         `askone.org/r/XXXXXX` is 123px inside a 262px container even at 320px,
         identical pinned or bare. The primitive is applied anyway so an address
         in a marquee foot has one rendering, not two that can drift. */}
-    <MarqueeFoot><MarqueeUrl><Link href={code.url}>{code.url.replace(/^https?:\/\//, "")}</Link></MarqueeUrl></MarqueeFoot>
+    <MarqueeFoot><MarqueeUrl><a href={code.url} target="_blank" rel="noreferrer">{code.url.replace(/^https?:\/\//, "")}</a></MarqueeUrl></MarqueeFoot>
     <JoinQr code={code} fileName={room.code} actions={
-      <Btn variant="ghost" tap href={code.url} target="_blank" rel="noreferrer">Open as a participant <Icon glyph={ArrowUpRight} /></Btn>
+      <Btn variant="ghost" tap fullLoad href={code.url} target="_blank" rel="noreferrer">Open as a participant <Icon glyph={ArrowUpRight} /></Btn>
     } />
   </Marquee>;
 

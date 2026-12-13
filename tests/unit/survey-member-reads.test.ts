@@ -24,7 +24,7 @@ describe("member survey read boundaries", () => {
   it.each(["org:admin", "org:moderator"])("%s reads private counts through the authorized room and strips report-only fields", async orgRole => {
     mocks.rpc.mockResolvedValue({ data: { surveys: [{ ...survey, token_hash: "SECRET", answers: ["SECRET"] }], engaged: 42, participants: 99 }, error: null });
     expect(await listSurveys(resolved, { ...admin, orgRole })).toEqual([survey]);
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_report", { p_room_id: resolved.room.id });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_surveys", { p_room_id: resolved.room.id });
   });
   it("refuses foreign and unmapped members before any count query", async () => {
     for (const caller of [{ ...admin, orgId: "org-b" }, { ...admin, orgRole: "org:member" }]) {

@@ -165,3 +165,9 @@ export function parseOr<T>(schema: z.ZodType<T>, value: unknown, message: string
 }
 
 export class ValidationError extends Error {}
+
+export const HOST_LINK_ERROR = "Remove the AskOne host controls or Keep link and try again.";
+
+export function hostTextError(error: z.ZodError): string | undefined {
+  return error.issues.find(issue => issue.code === "custom" && issue.message === HOST_LINK_ERROR)?.message;
+}

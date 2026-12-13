@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ db: () => ({ from: mock.from, rpc: mock.rpc }) }));
 vi.mock("@/lib/env", () => ({ env: () => ({ API_TOKEN_PEPPER: "unit-pepper".repeat(4), APP_URL: "https://askone.example" }) }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mock.limit }));
+vi.mock("@/lib/api-entitlements", async () => ({ apiEntitlements: async () => (await import("@/lib/plan")).FREE }));
 // Any accidental member-session import/use is an error; bearer auth stands alone.
 vi.mock("@/lib/session", () => { throw new Error("Bearer routes imported Clerk"); });
 import { newApiToken } from "@/lib/api-token-crypto";
@@ -42,6 +43,7 @@ beforeEach(() => {
   tokenRow = { id: tokenId, workspace_id: workspace, hash: token.hash, scopes: ["rooms:read"], revoked_at: null };
   mock.from.mockImplementation((table: string) => {
     const result = table === "api_tokens" ? { data: tokenRow, error: null }
+      : table === "workspaces" ? { data: { clerk_org_id: "org_api_test" }, error: null }
       : table === "rooms" ? { data: room, error: null } : { data: [], error: null };
     return chains[table] = chain(result);
   });
@@ -49,6 +51,29 @@ beforeEach(() => {
 describe("real bearer route boundary with database transport faked", () => {
   const writeRequest = (body = "{}", headers: Record<string, string> = {}, query = "") => new Request(`https://askone.example/api/v1/rooms${query}`, {
     method: "POST", headers: { Authorization: `Bearer ${token.plaintext}`, "Content-Type": "application/json", ...headers }, body,
+  });
+  it("refuses private links in room names, surveys and comments before writing", async () => {
+    tokenRow.scopes = ["rooms:read", "rooms:write"];
+    for (const [route, input] of [
+      [createRoom, { name: "askone.org/h/example" }],
+      [createSurvey, { question: "Rate the session", type: "rating", high_label: "AskOne.Org/K/example" }],
+      [answerQuestion, { answer: "See https://askone.example/h/example" }],
+    ] as const) {
+      const response = await route(writeRequest(JSON.stringify(input)), context());
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: {
+        code: "invalid_request", message: expect.stringMatching(/Remove .*Keep link/i),
+      } });
+    }
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
+
+  it("cleans API room names with visible-text validation before writing", async () => {
+    tokenRow.scopes = ["rooms:read", "rooms:write"];
+    mock.rpc.mockResolvedValue({ data: room, error: null });
+    const response = await createRoom(writeRequest(JSON.stringify({ name: "  \u202eProduct\tworkshop  " })));
+    expect(response.status).toBe(200);
+    expect(mock.rpc).toHaveBeenCalledWith("api_create_room", expect.objectContaining({ p_name: "Product workshop" }));
   });
   it("denies all writes with a read-only token before any workspace/room read", async () => {
     for (const route of [createRoom, createSurvey, closeRoom, openRoom, closeSurvey, moderateQuestion, answerQuestion]) {
@@ -138,6 +163,21 @@ describe("real bearer route boundary with database transport faked", () => {
   });
 });
 describe("stateless Streamable HTTP", () => {
+  it("returns the audience-text refusal from the shared host writes", async () => {
+    tokenRow.scopes = ["rooms:read", "rooms:write"];
+    for (const [name, args] of [
+      ["create_room", { name: "askone.org/k/example" }],
+      ["create_survey", { code: "ABC123", type: "poll", question: "Which?", options: ["Yes", "https://askone.example/h/example"] }],
+      ["answer_question", { code: "ABC123", question_id: randomUUID(), answer: "askone.org/k/example" }],
+    ] as const) {
+      const body = await (await mcp(rpcRequest("tools/call", { name, arguments: args }))).json();
+      expect(body.result.isError).toBe(true);
+      expect(JSON.parse(body.result.content[0].text)).toEqual({ error: {
+        code: "invalid_request", message: expect.stringMatching(/Remove .*Keep link/i),
+      } });
+    }
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
   it("refuses all four lifecycle tools with legacy scopes before any workspace/room access", async () => {
     for (const [name, args] of [
       ["close_survey", { code: "ABC123", survey_id: randomUUID() }],

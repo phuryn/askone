@@ -3,9 +3,9 @@ import { z } from "zod";
 /** Runtime shapes for docs/contracts/invoice-service.v1.openapi.json (v1; the file carries the patch version).
  * No response is trusted before parsing; none of these objects carries an app/customer claim. */
 export const customerSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
-// v1 bounds no document id. Responses take any string; an id this app sends
-// back (PDF route, correction) only has to be non-empty to reach the service.
-export const documentIdSchema = z.string().min(1);
+// v1 document ids are opaque path segments, e.g. doc_04. The fixtures also
+// use UUID suffixes. Keep the suffix opaque within that path-safe alphabet.
+export const documentIdSchema = z.string().max(128).regex(/^doc_[A-Za-z0-9_-]+$/);
 const country = z.string().regex(/^[A-Z]{2}$/);
 // JSON Schema counts maxLength in characters (code points); zod's .max counts
 // UTF-16 units, so an emoji at the limit would refuse a response v1 allows.

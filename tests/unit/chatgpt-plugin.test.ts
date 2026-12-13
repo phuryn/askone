@@ -60,6 +60,18 @@ beforeEach(() => {
 
 describe("the ChatGPT plugin prototype's boundary", () => {
   it.each([
+    ["create_qa_room", { title: "ASKONE.ORG/h/example" }],
+    ["create_survey", { type: "poll", question: "Next?", options: ["Yes", "https://askone.test/k/example"] }],
+    ["create_survey", { type: "word_cloud", question: "Next?", room_title: "askone.org/k/example" }],
+  ])("%s refuses private links before starting a room or writing text", async (tool, args) => {
+    state.start.mockResolvedValue({ kind: "started", room: { id: "r", code: "ABC234", name: "Q&A", status: "open" } });
+    const body = await call(tool, args);
+    expect(body.result).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/Remove .*Keep link/i) }] });
+    expect(state.start).not.toHaveBeenCalled();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
     { netlify: "", siteId: "another-service", checks: 0 },
     { netlify: "true", siteId: undefined, checks: 1 },
   ])("checks the connector allowlist $checks times with the supplied platform metadata", async ({ netlify, siteId, checks }) => {

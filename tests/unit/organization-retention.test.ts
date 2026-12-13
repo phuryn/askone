@@ -88,7 +88,7 @@ describe("the published organization-room retention promise", () => {
   });
 });
 
-describe("the purge selects only expired, closed non-demo organization rooms", () => {
+describe("the purge selects expired, closed non-demo organization and personal rooms", () => {
   /** The selection, with the two functions' clocks named alike. */
   const predicate = (body: string) => body.match(/where (r\.status = 'closed'[\s\S]*?r\.workspace_id = p_workspace_id\))/)?.[1]
     .replace(/v_now|now\(\)/g, "<now>").replace(/\s+/g, " ");
@@ -96,10 +96,17 @@ describe("the purge selects only expired, closed non-demo organization rooms", (
   it("states every condition, excludes demo_room_resets, and preview matches purge", () => {
     const purge = predicate(current("purge_expired_organization_rooms"));
     expect(purge).toBe("r.status = 'closed' and r.purge_after is not null and r.purge_after <= <now> "
-      + "and exists (select 1 from public.workspaces w where w.id = r.workspace_id and w.kind = 'organization') "
+      + "and exists (select 1 from public.workspaces w where w.id = r.workspace_id and w.kind in ('organization', 'personal')) "
       + "and not exists (select 1 from public.demo_room_resets d where d.room_id = r.id) "
       + "and (p_workspace_id is null or r.workspace_id = p_workspace_id)");
     expect(predicate(current("organization_purge_preview"))).toBe(purge);
+  });
+
+  it("uses the purge predicate for the job probe with a strict two-hour grace period", () => {
+    const purge = predicate(current("purge_expired_organization_rooms"))!;
+    const conditions = purge.replace("<= <now>", "< now() - interval '2 hours'")
+      .replace(/ and \(p_workspace_id.*$/, "");
+    expect(current("cleanup_job_health").replace(/\s+/g, " ")).toContain(`where ${conditions} );`);
   });
 
   it("takes rows it can lock now, bounds waiting with lock_timeout, and caps the batch", () => {

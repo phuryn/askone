@@ -27,6 +27,7 @@ beforeEach(() => {
     surveys: [],
     nextCursor: null,
     visitorName: null,
+    hasVisitorCookie: true,
     banned: false,
     banExpiresAt: null,
     waitingOnModeration: 0,
@@ -53,7 +54,7 @@ describe("public room question view query", () => {
       searchParams: Promise.resolve({ view: query, sort: "recent", cursor }),
     });
     expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor }, expected);
-    expect(roomPage(page).props).toMatchObject({ view: expected, answeredCount: 3, surveys: [], options: { sort: "recent", cursor } });
+    expect(roomPage(page).props).toMatchObject({ view: expected, answeredCount: 3, surveys: [], hasVisitorCookie: true, options: { sort: "recent", cursor } });
   });
 
   it.each(["audience", "answered"] as const)("discards the other public view's cursor before reading %s", async view => {

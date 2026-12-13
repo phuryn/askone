@@ -43,6 +43,7 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) 
 import { anonymousHostRooms, anonymousHostRoom, closeAnonymousRoom, issueKeepTicketFor, issueHostHandoffFor,
   currentZoomHost, redeemZoomHostHandoff, ZoomResourceNotFound } from "@/lib/zoom-host";
 import { hashZoomHandoffTicket, hashZoomKeepTicket, hashZoomUser, readZoomHostCookie } from "@/lib/zoom-host-crypto";
+import { zoomCreateSurvey } from "@/app/embed/zoom/actions";
 import { ZOOM_TEST_HOST_UID } from "@/lib/zoom-policy";
 
 // Real ownership resolution, DTOs, retention, request checks, ticket hashing
@@ -164,6 +165,9 @@ describe("Slides-only host control handoff", () => {
       secure: true, partitioned: true, sameSite: "none" } });
     expect(readZoomHostCookie(state.cookie, cookieKey)?.userHash).toBe(owner.zoom_user_hash);
     expect(await currentZoomHost()).toEqual({ userHash: owner.zoom_user_hash, workspaceId: owner.id });
+    expect(await zoomCreateSurvey("ABC234", {
+      kind: "word_cloud", mode: null, question: "See askone.org/k/example", resultsPublic: true,
+    }, randomUUID())).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
     vi.stubEnv("GOOGLE_SLIDES_OAUTH_CLIENT_ID", "");
     expect(await currentZoomHost()).toBeNull();
     expect(await redeemZoomHostHandoff(issued.ticket)).toBeNull();

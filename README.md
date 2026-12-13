@@ -47,4 +47,4 @@ This is AskOne's public issue tracker and a reviewed, one-way copy of the app so
 ## Links
 
 - [AskOne MCP on Glama](https://glama.ai/mcp/servers/phuryn/askone)
-- [GitHub releases and Claude Desktop bundles](https://github.com/phuryn/askone/releases/latest)
+- [Releases](https://github.com/phuryn/askone/releases): one per production release, and the `askone-mcp` package's own; the Claude Desktop bundle is on [askone-mcp v1.2.3](https://github.com/phuryn/askone/releases/tag/v1.2.3)

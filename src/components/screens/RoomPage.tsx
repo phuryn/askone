@@ -64,6 +64,7 @@ export function RoomPage({
   answeredCount,
   surveys,
   visitorName,
+  hasVisitorCookie,
   banned,
   banExpiresAt,
   nameBlockedUntil,
@@ -84,6 +85,7 @@ export function RoomPage({
   options: FeedOptions;
   nextCursor: string | null;
   visitorName: string | null;
+  hasVisitorCookie: boolean;
   /** A moderator of the owning workspace has excluded this visitor from its
    *  rooms. There is nothing here for them to read or do. */
   banned: boolean;
@@ -118,6 +120,9 @@ export function RoomPage({
   const request = useRef<{ text: string; id: string } | null>(null);
   const ready = useRef<Promise<boolean> | null>(null);
   function prepare() {
+    // The render already verified the cookie for this surface. The action
+    // still checks it and admits the visitor to this room under the SQL lock.
+    if (hasVisitorCookie) return Promise.resolve(true);
     return ready.current ??= (embed ? prepareEmbedParticipation() : prepareParticipation(code))
       .then(ok => { if (!ok) setCookiesOn(false); return ok; })
       .catch(() => { ready.current = null; setError("Could not connect. Reload to try again."); return false; });
@@ -149,8 +154,9 @@ export function RoomPage({
   const [cookiesOn, setCookiesOn] = useState(true);
   useEffect(() => {
     setCookiesOn(navigator.cookieEnabled);
-    if (open && navigator.cookieEnabled) void prepare();
-  }, [open]);
+    if (hasVisitorCookie) ready.current = null;
+    if (open && !banned && !hasVisitorCookie && navigator.cookieEnabled) void prepare();
+  }, [open, banned, hasVisitorCookie]);
 
   const ranked = useMemo(() => rankQuestions(optimisticQuestions, tab), [optimisticQuestions, tab]);
 
@@ -200,7 +206,6 @@ export function RoomPage({
           participantId: null,
           answer: null,
           answeredAt: null,
-          moderationSource: room.moderated ? "person" : undefined,
         },
       });
 

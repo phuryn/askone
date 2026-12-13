@@ -42,7 +42,7 @@ function moderatorRow(q: Question, canModerate = true, view: "moderate" | "audie
 describe("host question comments", () => {
   it("keeps participation available while the name control shows its active block", () => {
     const html = renderToStaticMarkup(createElement(RoomPage, { code: room.code, room, questions: [question()],
-      view: "audience", answeredCount: 0, surveys: [], visitorName: null, banned: false, banExpiresAt: null,
+      view: "audience", answeredCount: 0, surveys: [], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       nameBlockedUntil: "2099-09-22T12:00:00.000Z", waitingOnModeration: 0,
       options: { sort: "top", cursor: null }, nextCursor: null }));
     expect(html).toContain(NAME_MODERATION_BLOCKED);
@@ -56,7 +56,7 @@ describe("host question comments", () => {
     const html = renderToStaticMarkup(createElement(RoomPage, { code: room.code, room,
       questions: [question({ answer: attack, answeredAt: "2026-09-19T10:01:00.000Z", status: "answered" })],
       view: "answered", answeredCount: 1,
-      surveys: [], visitorName: null, banned: false, banExpiresAt: null, waitingOnModeration: 0,
+      surveys: [], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null, waitingOnModeration: 0,
       options: { sort: "top", cursor: null }, nextCursor: null }));
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert(1)</script>");
@@ -110,7 +110,7 @@ describe("host question comments", () => {
   it("labels comments From the host on the phone and wall", () => {
     const open = question({ answer: "An open host comment." });
     const phone = renderToStaticMarkup(createElement(RoomPage, { code: room.code, room, questions: [open],
-      view: "audience", answeredCount: 0, surveys: [], visitorName: null, banned: false, banExpiresAt: null,
+      view: "audience", answeredCount: 0, surveys: [], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       waitingOnModeration: 0, options: { sort: "top", cursor: null }, nextCursor: null }));
     const wall = renderToStaticMarkup(createElement(ProjectorScreen, {
       room, questions: [open], surveys: [], code: projectorCode,
@@ -143,7 +143,7 @@ describe("host question comments", () => {
       liveSurvey("00000000-0000-4000-8000-000000000012", "Second live survey", "00000000-0000-4000-8000-000000000031"),
     ];
     const phone = renderToStaticMarkup(createElement(RoomPage, { code: room.code, room, questions: [question()],
-      view: "audience", answeredCount: 0, surveys, visitorName: null, banned: false, banExpiresAt: null,
+      view: "audience", answeredCount: 0, surveys, visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       waitingOnModeration: 0, options: { sort: "top", cursor: null }, nextCursor: null }));
     expect(phone.match(/Live survey/g)).toHaveLength(2);
     expect(phone.indexOf("First live survey")).toBeLessThan(phone.indexOf("Second live survey"));

@@ -136,6 +136,7 @@ export type Database = {
           recipient_hash: string
           room_id: string
           room_name: string
+          snapshot_revision: number
           status: string
         }
         Insert: {
@@ -149,6 +150,7 @@ export type Database = {
           recipient_hash: string
           room_id: string
           room_name: string
+          snapshot_revision?: number
           status?: string
         }
         Update: {
@@ -162,6 +164,7 @@ export type Database = {
           recipient_hash?: string
           room_id?: string
           room_name?: string
+          snapshot_revision?: number
           status?: string
         }
         Relationships: [
@@ -944,6 +947,11 @@ export type Database = {
       run_zoom_expiry: { Args: Record<string, never>; Returns: Json }
       purge_expired_organization_rooms: { Args: { p_limit: number; p_workspace_id?: string }; Returns: Json }
       organization_purge_preview: { Args: { p_workspace_id?: string }; Returns: Json }
+      cleanup_job_health: {
+        Args: never
+        Returns: { zoom_expiry_slot: string; organization_purge_overdue: boolean }[]
+      }
+      scrub_unsent_close_email: { Args: { p_room_id: string }; Returns: undefined }
       run_organization_purge: { Args: Record<string, never>; Returns: Json }
       log_mcp_call: { Args: { p_source: string; p_auth: string; p_method: string; p_status: number; p_outcome: string; p_duration_ms: number; p_tool_name?: string; p_workspace_id?: string; p_actor?: string; p_clerk_user_id?: string; p_clerk_org_id?: string; p_client?: string; p_owner_hash?: string }; Returns: undefined }
       answer_survey: {
@@ -1038,6 +1046,7 @@ export type Database = {
           p_email_id: string
           p_payload_hash: string
           p_recipient_hash: string
+          p_snapshot_revision?: number
         }
         Returns: {
           closed_at: string
@@ -1050,6 +1059,7 @@ export type Database = {
           recipient_hash: string
           room_id: string
           room_name: string
+          snapshot_revision: number
           status: string
         }
         SetofOptions: {
@@ -1072,6 +1082,7 @@ export type Database = {
           recipient_hash: string
           room_id: string
           room_name: string
+          snapshot_revision: number
           status: string
         }
         SetofOptions: {
@@ -1400,6 +1411,7 @@ export type Database = {
         Args: { p_token_hash: string; p_workspace_id: string }
         Returns: string | null
       }
+      prune_action_limits: { Args: { p_now: string; p_workspace_id?: string }; Returns: number }
       public_room_snapshot: {
         Args: {
           p_after?: Json
@@ -1477,6 +1489,7 @@ export type Database = {
       }
       room_moderation_state: { Args: { p_room_id: string }; Returns: Json }
       room_report: { Args: { p_room_id: string }; Returns: Json }
+      room_surveys: { Args: { p_room_id: string }; Returns: Json }
       save_question_answer: {
         Args: {
           p_answer: string | null

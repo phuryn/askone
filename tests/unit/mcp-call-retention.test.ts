@@ -49,3 +49,9 @@ describe("the MCP and API usage log's retention", () => {
     expect(paragraph).toMatch(/no tool arguments, room\s+content, questions, IP addresses or tokens/);
   });
 });
+
+it("prunes action limits inside the current expiry job without scheduling it again", () => {
+  const { name, body } = latestExpiryBody();
+  expect(body).toMatch(/^\s*perform public\.prune_action_limits\(v_now\);$/m);
+  expect(read(name)).not.toMatch(/cron\.schedule/i);
+});

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
-  cookie: "", surface: "zoom", origin: "https://askone.test", ip: "203.0.113.4",
+  cookie: "", meetCookie: "", surface: "zoom", origin: "https://askone.test", ip: "203.0.113.4",
   workspace: { id: "", hash: "" }, room: { id: "", code: "ABC234", name: "Q&A, 14:05", status: "open" },
   retained: [] as { id: string; status: string; opened_at: string | null; closed_at: string | null }[],
   cookieReads: [] as string[], cookieWrites: [] as { name: string; value: string; options: Record<string, unknown> }[], queries: [] as { table: string; filters: Record<string, unknown> }[],
@@ -12,10 +12,14 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-askone-zoom-host-surface": state.surface, host: "askone.test",
     origin: state.origin, "x-nf-client-connection-ip": state.ip }),
   cookies: async () => ({ get: (name: string) => {
-    state.cookieReads.push(name); return { value: name === "askone_zoom_host" ? state.cookie : "irrelevant-member-or-visitor-cookie" };
+    state.cookieReads.push(name);
+    if (name === "askone_zoom_host") return { value: state.cookie };
+    if (name === "askone_meet_host") return { value: state.meetCookie };
+    return { value: "irrelevant-member-or-visitor-cookie" };
   }, set: (name: string, value: string, options: Record<string, unknown>) => { state.cookieWrites.push({ name, value, options }); } }),
 }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.test", NETLIFY: "true",
+  GOOGLE_OAUTH_CLIENT_ID: process.env.GOOGLE_OAUTH_CLIENT_ID,
   ZOOM_TEST_HOST_ENABLED: process.env.ZOOM_TEST_HOST_ENABLED,
   PARTICIPANT_COOKIE_SECRET: "unit-cookie-key-".repeat(4), API_TOKEN_PEPPER: "unit-pepper-".repeat(4) }) }));
 vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) => {
@@ -33,6 +37,7 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) 
   }; return query;
 } }) }));
 import { hashZoomUser, readZoomHostCookie, signZoomHostCookie } from "@/lib/zoom-host-crypto";
+import { zoomCreateSurvey, zoomUpdateSurvey } from "@/app/embed/zoom/actions";
 import { closeZoomRoom, currentZoomHost, issueZoomKeepTicket, moderateZoomQuestion, requireZoomHost, startZoomRoom, zoomHostPanel, zoomRetainedRoomCount,
   ZoomHostRequired, ZoomResourceNotFound, ZoomStartIpUnavailable } from "@/lib/zoom-host";
 import { CrossOrigin } from "@/lib/request";
@@ -43,9 +48,11 @@ beforeEach(() => {
   state.cookieWrites = [];
   vi.stubEnv("ZOOM_CLIENT_SECRET", "fixed-test-secret");
   vi.stubEnv("ZOOM_TEST_HOST_ENABLED", "0");
+  vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "");
   state.workspace = { id: randomUUID(), hash: hashZoomUser("user-a", pepper) };
   state.room = { id: randomUUID(), code: "ABC234", name: "Q&A, 14:05", status: "open" };
   state.cookie = signZoomHostCookie(state.workspace.hash, key);
+  state.meetCookie = "";
   state.surface = "zoom"; state.origin = "https://askone.test"; state.ip = "203.0.113.4";
   state.cookieReads = []; state.queries = []; state.rpc.mockReset();
   state.retained = [];
@@ -56,6 +63,27 @@ afterEach(() => vi.unstubAllEnvs());
 // Real request authorization, origin, validation, crypto and DTO code. Next
 // incoming values and the database are faked; SQL scope/races are integration.
 describe("Zoom host server boundary", () => {
+  it("refuses a host link from Zoom's draft actions before writing", async () => {
+    expect(await requireZoomHost("ABC234")).toMatchObject({ room: state.room });
+    const draft = { kind: "word_cloud", mode: null, question: "See askone.org/h/example", resultsPublic: true } as const;
+    for (const result of [
+      await zoomCreateSurvey("ABC234", draft, randomUUID()),
+      await zoomUpdateSurvey("ABC234", randomUUID(), draft),
+    ]) expect(result).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+  it("refuses private survey text for a verified Meet host on the shared action", async () => {
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "meet-test-client");
+    state.surface = "meet";
+    state.meetCookie = signZoomHostCookie(state.workspace.hash, key, Date.now(), "meet");
+    expect(await requireZoomHost("ABC234")).toMatchObject({ room: state.room });
+    expect(await zoomCreateSurvey("ABC234", {
+      kind: "rating", mode: "single", range: 5, question: "How was it?", resultsPublic: true,
+      ratingMinLabel: "Low", ratingMaxLabel: "https://askone.test/k/example",
+    }, randomUUID())).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    expect(state.cookieReads).toEqual(["askone_meet_host"]);
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
   it("admits the enabled static host without a Zoom secret through the ordinary workspace boundary", async () => {
     vi.stubEnv("ZOOM_TEST_HOST_ENABLED", "1"); vi.stubEnv("ZOOM_CLIENT_SECRET", "");
     state.workspace.hash = hashZoomUser(ZOOM_TEST_HOST_UID, pepper);

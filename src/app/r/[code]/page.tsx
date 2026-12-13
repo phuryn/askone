@@ -73,6 +73,7 @@ export default async function Room(props: RoomProps) {
       options={options}
       nextCursor={view.nextCursor}
       visitorName={view.visitorName}
+      hasVisitorCookie={view.hasVisitorCookie}
       banned={view.banned}
       banExpiresAt={view.banExpiresAt}
       nameBlockedUntil={view.nameBlockedUntil}

@@ -1,4 +1,5 @@
 import "server-only";
+import { hostTextError } from "./validation";
 import { z } from "zod";
 import { ApiError, apiCode, apiFailure, apiJson, apiPageInput, apiCreateRoomInput, apiCreateSurveyInput,
   apiCloseSurveyInput, apiModerateQuestionInput, apiAnswerQuestionInput, apiOpenRoomInput, withOutcome } from "./api-contract";
@@ -169,7 +170,7 @@ async function handleMcpPost(request: Request, log: McpCall) {
       }
       return reply({ content: [{ type: "text", text }], structuredContent: result, isError: false });
     } catch (error) {
-      if (error instanceof z.ZodError) return rpcError(id, -32602, "Invalid tool arguments");
+      if (error instanceof z.ZodError && !hostTextError(error)) return rpcError(id, -32602, "Invalid tool arguments");
       const body = await apiFailure(error).json();
       log.outcome = body.error.code;
       return reply({ content: [{ type: "text", text: JSON.stringify(body) }], isError: true });

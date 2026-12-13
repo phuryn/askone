@@ -16,7 +16,8 @@ import { roomView } from "./rooms";
 import { surveyErrorMessage } from "./survey-errors";
 import { roomReport } from "./room-report";
 import type { Survey } from "./surveys";
-import { surveyInput, surveyWriteArgs, type SurveyInput } from "./validation";
+import { hostTextError, surveyWriteArgs, type SurveyInput } from "./validation";
+import { hostRoomName, hostSurveyInput } from "./host-text";
 import { ZOOM_GLOBAL_START_LIMIT, ZOOM_LIFETIME_SENTENCE, ZOOM_USER_START_LIMIT } from "./zoom-policy";
 
 /* ChatGPT plugin prototype (owner, `2026-10-02`): a ChatGPT user creates a
@@ -209,8 +210,9 @@ function surveyFrom(args: z.infer<typeof surveyArgs>): { input: SurveyInput } | 
         options: args.options ?? [], correctOption: args.type === "quiz" ? (args.correct_option ?? -1) : null };
   if ((args.type === "poll" || args.type === "quiz") && (args.options?.length ?? 0) < 2) return { error: "A poll or quiz needs 2-8 distinct options." };
   if (args.type === "quiz" && (args.correct_option === undefined || args.correct_option >= (args.options?.length ?? 0))) return { error: "A quiz needs correct_option: the index of the right answer." };
-  const parsed = surveyInput.safeParse(draft);
-  return parsed.success ? { input: parsed.data as SurveyInput } : { error: "Check the survey: 2-8 distinct options for a poll or quiz, a 5 or 10 point scale for a rating." };
+  const parsed = hostSurveyInput.safeParse(draft);
+  return parsed.success ? { input: parsed.data } : { error: hostTextError(parsed.error)
+    ?? "Check the survey: 2-8 distinct options for a poll or quiz, a 5 or 10 point scale for a rating." };
 }
 
 /* An allowlist down to each option: the member survey carries option ids and
@@ -320,6 +322,7 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       const fallbackName = timezone ? undefined : "Live Q&A";
       if (call.data.name === "create_qa_room") {
         const args = createArgs.parse(call.data.arguments ?? {});
+        const wanted = hostRoomName.optional().parse(args.title) ?? fallbackName;
         const input = { requestId: randomUUID(), localTime: localTime(timezone) };
         let result = await startAnonymousRoom(userHash, uid, input);
         // An open room nobody has asked in loses nothing by being handed out
@@ -346,7 +349,6 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
         if (result.kind === "limited") return reply(limitedText());
         const room = reuse ?? (result.kind === "started" ? result.room : null);
         if (!room) throw new Error("unreachable start result");
-        const wanted = args.title ?? fallbackName;
         const name = wanted && wanted !== room.name ? await rename(room.id, wanted) : room.name;
         const { ticket } = await issueHostHandoffFor(userHash);
         const out = { status: "created", code: room.code, name, ...links(room.code, ticket) };
@@ -360,13 +362,13 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       }
       if (call.data.name === "create_survey") {
         const args = surveyArgs.parse(call.data.arguments ?? {});
+        const wanted = hostRoomName.optional().parse(args.room_title) ?? fallbackName;
         const survey = surveyFrom(args);
         if ("error" in survey) return reply(text(survey.error, { status: "invalid" }, true));
         // The user's open room, or a new one: a survey never closes a room.
         const started = await startAnonymousRoom(userHash, uid, { requestId: randomUUID(), localTime: localTime(timezone) });
         if (started.kind === "limited") return reply(limitedText());
         const room = started.kind === "started" ? started.room : { id: started.room.id, code: started.room.code, name: started.room.name };
-        const wanted = args.room_title ?? fallbackName;
         if (started.kind === "started" && wanted) room.name = await rename(room.id, wanted);
         const created = await db().rpc("create_survey", { p_room_id: room.id, ...surveyWriteArgs(survey.input), p_request_id: randomUUID() });
         const failed = created.error ?? (created.data ? (await db().rpc("launch_survey", { p_room_id: room.id, p_survey_id: created.data.id })).error : null);
@@ -439,7 +441,10 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       }
       return rpcError(id, -32602, "Unknown tool");
     } catch (error) {
-      if (error instanceof z.ZodError) return rpcError(id, -32602, "Invalid tool arguments");
+      if (error instanceof z.ZodError) {
+        const message = hostTextError(error);
+        return message ? reply(text(message, { status: "invalid" }, true)) : rpcError(id, -32602, "Invalid tool arguments");
+      }
       console.error("chatgpt-plugin tool failed", error instanceof Error ? error.message : "unknown");
       return reply(text("AskOne could not complete that. Please try again in a moment.", { status: "error" }, true));
     }

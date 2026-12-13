@@ -18,6 +18,11 @@ const html = markup(McpPage);
 const guide = text(html);
 const SERVER = source("src/lib/mcp-server.ts");
 const API_TOKENS = source("src/components/screens/ApiTokens.tsx");
+const PACKAGE_VERSION = (JSON.parse(source("packages/askone-mcp/package.json")) as { version: string }).version;
+// The public export ships these two at the root and in the package (open-source/manifest.json).
+const READMES = existsSync("open-source/README.md")
+  ? [source("open-source/README.md"), source("open-source/packages/askone-mcp/README.md")]
+  : [source("README.md"), source("packages/askone-mcp/README.md")];
 
 /** `{ name: "list_rooms", description: "…" … }` → [name, description]. */
 const declared = [...SERVER.matchAll(/\{ name: "(\w+)", description: "((?:[^"\\]|\\.)*)"/g)].map(match => [match[1], match[2]] as const);
@@ -86,7 +91,14 @@ describe("the MCP guide's connection details", () => {
     expect(guide).toContain("Node.js 20.3 or later");
     expect(guide).toContain("ASKONE_API_TOKEN");
     expect(guide).toContain("askone.mcpb");
-    expect(links(html)).toContain("https://github.com/phuryn/askone/releases/latest");
+    // The bundle is on the package's own release; app releases are Latest and carry none (round 15).
+    const bundle = `https://github.com/phuryn/askone/releases/tag/v${PACKAGE_VERSION}`;
+    expect(links(html)).toContain(bundle);
+    expect(links(html).some(link => link.includes("/releases/latest"))).toBe(false);
+    for (const readme of READMES) {
+      expect(readme).toContain(`(${bundle})`);
+      expect(readme).not.toContain("/releases/latest");
+    }
     expect(links(html)).toContain("https://github.com/phuryn/askone");
     expect(guide).toContain("io.github.phuryn/askone");
   });

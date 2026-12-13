@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { billingResponseSchema, conflictCodeSchema, documentResultSchema, documentsResponseSchema, errorResponseSchema, pdfBytesSchema,
+import { billingResponseSchema, conflictCodeSchema, documentIdSchema, documentResultSchema, documentsResponseSchema, errorResponseSchema, pdfBytesSchema,
   type BillingDetails, type BillingResponse, type DocumentsResponse, type InvoiceReceipt, type PdfResponse, type ListQuery, type ConflictCode } from "./contract";
 export * from "./contract";
 
@@ -44,6 +44,10 @@ function dispositionFilename(header: string | null) {
 export function createHttpInvoiceService(baseUrl: string, key: string): InvoiceService {
   const base = baseUrl.replace(/\/$/, "");
   const path = (customer: string, suffix: string) => `${base}/v1/customers/${encodeURIComponent(customer)}${suffix}`;
+  function documentPath(customer: string, id: string) {
+    if (!documentIdSchema.safeParse(id).success) throw new InvoiceNotFound();
+    return path(customer, `/documents/${encodeURIComponent(id)}`);
+  }
   async function request<T>(url: string, schema: z.ZodType<T>, init: RequestInit = {}, pdf = false): Promise<{ body: T; response: Response }> {
     try {
       const response = await fetch(url, { ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(init.method === "PUT" ? 10_000 : 5000),
@@ -72,7 +76,7 @@ export function createHttpInvoiceService(baseUrl: string, key: string): InvoiceS
       return (await request(path(customer, `/documents${search.size ? `?${search}` : ""}`), documentsResponseSchema)).body;
     },
     async getDocumentPdf(customer, id) {
-      const { body: bytes, response } = await request(path(customer, `/documents/${encodeURIComponent(id)}/pdf`), pdfBytesSchema, {}, true);
+      const { body: bytes, response } = await request(`${documentPath(customer, id)}/pdf`, pdfBytesSchema, {}, true);
       return { bytes, filename: dispositionFilename(response.headers.get("content-disposition")) };
     },
     async getBillingDetails(customer) { return (await request(path(customer, "/billing-details"), billingResponseSchema)).body; },
@@ -80,7 +84,7 @@ export function createHttpInvoiceService(baseUrl: string, key: string): InvoiceS
       return (await request(path(customer, "/billing-details"), billingResponseSchema, { method: "PUT", headers: { "Content-Type": "application/json", ...(version === null ? {} : { "If-Match": version }) }, body: JSON.stringify(details) })).body;
     },
     async requestBuyerCorrection(customer, id, requestId) {
-      return { status: 202, ...(await request(path(customer, `/documents/${encodeURIComponent(id)}/corrections`), documentResultSchema,
+      return { status: 202, ...(await request(`${documentPath(customer, id)}/corrections`, documentResultSchema,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request_id: requestId }) })).body };
     },
     async requestInvoiceNow(customer, requestId, paymentRef) {

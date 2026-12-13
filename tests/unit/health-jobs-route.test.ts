@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ result: vi.fn(), db: vi.fn(), from: vi.fn() }));
+const mock = vi.hoisted(() => ({ result: vi.fn(), db: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: mock.db }));
 import { GET } from "@/app/health/jobs/route";
 import { JOB_STALE_AFTER_MINUTES, zoomExpiryHealth } from "@/lib/job-health";
@@ -9,39 +9,47 @@ import { JOB_STALE_AFTER_MINUTES, zoomExpiryHealth } from "@/lib/job-health";
    monitor asserts it"). A refactor that answered 200 for a stale or missing run
    would leave the monitor blind to exactly what it exists to see. */
 
-const chain = () => {
-  const query = { select: () => query, eq: () => query, order: () => query, limit: () => query, maybeSingle: mock.result };
-  return query;
-};
+const healthyProbe = (slot: string | null, overdue = false) => ({
+  data: { zoom_expiry_slot: slot, organization_purge_overdue: overdue }, error: null,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
-  mock.from.mockImplementation(chain);
-  mock.db.mockReturnValue({ from: mock.from });
+  mock.rpc.mockReturnValue({ single: mock.result });
+  mock.db.mockReturnValue({ rpc: mock.rpc });
 });
 
 describe("/health/jobs", () => {
-  it("answers 200 with the run's time and age when the newest run is recent, reading only zoom-expiry's slot", async () => {
+  it("answers 200 with job health from one probe", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-07T12:20:00Z") });
-    mock.result.mockResolvedValue({ data: { slot: "2026-11-07T12:15:00+00:00" }, error: null });
+    mock.result.mockResolvedValue(healthyProbe("2026-11-07T12:15:00+00:00"));
     const response = await GET();
-    expect(mock.from).toHaveBeenCalledWith("job_runs");
+    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("cleanup_job_health");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ok", zoomExpiry: { lastRun: "2026-11-07T12:15:00.000Z", ageMinutes: 5 } });
+    expect(await response.json()).toEqual({ status: "ok", zoomExpiry: { lastRun: "2026-11-07T12:15:00.000Z", ageMinutes: 5 }, organizationPurge: { overdue: false } });
   });
 
   it("answers 503 when the newest run is older than the limit, or there is none", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-07T12:20:00Z") });
-    mock.result.mockResolvedValue({ data: { slot: "2026-11-07T11:15:00+00:00" }, error: null });
+    mock.result.mockResolvedValue(healthyProbe("2026-11-07T11:15:00+00:00"));
     let response = await GET();
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ status: "stale", zoomExpiry: { lastRun: "2026-11-07T11:15:00.000Z", ageMinutes: 65 } });
+    expect(await response.json()).toEqual({ status: "stale", zoomExpiry: { lastRun: "2026-11-07T11:15:00.000Z", ageMinutes: 65 }, organizationPurge: { overdue: false } });
 
-    mock.result.mockResolvedValue({ data: null, error: null });
+    mock.result.mockResolvedValue(healthyProbe(null));
     response = await GET();
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ status: "stale", zoomExpiry: { lastRun: null, ageMinutes: null } });
+    expect(await response.json()).toEqual({ status: "stale", zoomExpiry: { lastRun: null, ageMinutes: null }, organizationPurge: { overdue: false } });
+  });
+
+  it("answers stale when the room purge is overdue even with a recent expiry slot", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-07T12:20:00Z") });
+    mock.result.mockResolvedValue(healthyProbe("2026-11-07T12:15:00Z", true));
+    const response = await GET();
+    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("cleanup_job_health");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: "stale", zoomExpiry: { lastRun: "2026-11-07T12:15:00.000Z", ageMinutes: 5 }, organizationPurge: { overdue: true } });
   });
 
   it("answers 503 when the database errors or the client throws, and never a row", async () => {

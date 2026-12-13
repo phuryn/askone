@@ -8,7 +8,7 @@ vi.mock("@/lib/mail", () => ({ emailConfigured: () => true, sendMail: mocks.send
 vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc, from: mocks.from }) }));
 import { deliverCloseEmail, recipientHash, type CloseReceipt } from "@/lib/close-email";
 import { CSV_HEADER } from "@/lib/export";
-const receipt = () => ({ id: "receipt", room_name: "Room", recipient_hash: recipientHash("host"), status: "pending", questions: [], lease_until: null, first_attempt_at: null } as unknown as CloseReceipt);
+const receipt = () => ({ id: "receipt", room_name: "Room", recipient_hash: recipientHash("host"), status: "pending", questions: [], lease_until: null, first_attempt_at: null, snapshot_revision: 0 } as unknown as CloseReceipt);
 beforeEach(() => { vi.clearAllMocks(); mocks.limit.mockResolvedValue(null); mocks.email.mockResolvedValue("host@example.com"); mocks.rpc.mockResolvedValue({ data: null, error: null }); });
 describe("email failures never invalidate a committed close", () => {
   it("catches Clerk lookup failure", async () => { mocks.email.mockRejectedValue(new Error("Clerk offline")); await expect(deliverCloseEmail(receipt(),"host","ws","ABC123")).resolves.toContain("room is closed"); });
@@ -24,6 +24,13 @@ describe("email failures never invalidate a committed close", () => {
     mocks.rpc.mockResolvedValue({ error: { message: "email_payload_changed" } });
     expect(await deliverCloseEmail(receipt(),"host","ws","ABC123")).toContain("message changed"); expect(mocks.send).not.toHaveBeenCalled();
   });
+  it("passes the exact receipt revision and refuses to send a stale attachment", async () => {
+    mocks.rpc.mockResolvedValue({ error: { message: "email_snapshot_changed" } });
+    expect(await deliverCloseEmail({ ...receipt(), snapshot_revision: 2 }, "host", "ws", "ABC123")).toContain("Q&A changed");
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("claim_close_email",
+      expect.objectContaining({ p_email_id: "receipt", p_snapshot_revision: 2 }));
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
 });
 
 describe("the close receipt's export attachment", () => {
@@ -33,7 +40,8 @@ describe("the close receipt's export attachment", () => {
     ["中文🚀", "askone-ABC123.csv"],
   ])("names %j from the receipt and keeps the first row as column headers", async (name, fileName) => {
     mocks.rpc.mockResolvedValue({ data: { id: "receipt" }, error: null });
-    mocks.from.mockReturnValue({ update: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ error: null }) });
+    const changed = { update: vi.fn().mockReturnThis(), match: vi.fn().mockResolvedValue({ error: null, count: 1 }) };
+    mocks.from.mockReturnValue(changed);
     mocks.send.mockResolvedValue("provider-message");
     const snapshot = { ...receipt(), room_name: name };
     expect(await deliverCloseEmail(snapshot, "host", "ws", "ABC123")).toBe("Q&A email sent.");
@@ -42,6 +50,10 @@ describe("the close receipt's export attachment", () => {
       text: "Your room is closed. The Q&A at close is attached as a CSV file.\n\nOpen your room: https://askone.example/rooms/ABC123\n\nShare the current answered Q&A with anyone, no account needed: https://askone.example/r/ABC123?view=answered",
       csv: CSV_HEADER, fileName,
     });
+    expect(changed.update).toHaveBeenCalledExactlyOnceWith(
+      { status: "sent", provider_id: "provider-message", lease_until: null }, { count: "exact" },
+    );
+    expect(changed.match).toHaveBeenCalledExactlyOnceWith({ id: snapshot.id, snapshot_revision: snapshot.snapshot_revision });
   });
 
   it("does not prepare or send an attachment to a different receipt recipient", async () => {
@@ -54,11 +66,20 @@ describe("the close receipt's export attachment", () => {
 
   it("carries the host comment from the close receipt into the attachment", async () => {
     mocks.rpc.mockResolvedValue({ data: { id: "receipt" }, error: null });
-    mocks.from.mockReturnValue({ update: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ error: null }) });
+    const changed = {
+      update: vi.fn().mockReturnThis(),
+      match: vi.fn().mockResolvedValue({ error: null, count: 0 }),
+      eq: vi.fn().mockReturnThis(),
+      neq: vi.fn().mockResolvedValue({ error: null }),
+    };
+    mocks.from.mockReturnValue(changed);
     mocks.send.mockResolvedValue("provider-message");
     const question = { body: "What next?", answer_body: "Write it down.", answered_at: "2026-09-19T10:00:00Z",
       display_name: "Guest", status: "answered", vote_count: 4, pinned: false, created_at: "2026-09-19T09:00:00Z" };
     await deliverCloseEmail({ ...receipt(), questions: [question] } as unknown as CloseReceipt, "host", "ws", "ABC123");
     expect(mocks.send.mock.calls[0][0].csv).toContain('"What next?","Write it down.","2026-09-19T10:00:00Z"');
+    expect(changed.update).toHaveBeenLastCalledWith({
+      status: "sent", provider_id: "provider-message", lease_until: null, questions: [question],
+    });
   });
 });

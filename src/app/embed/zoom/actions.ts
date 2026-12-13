@@ -7,7 +7,8 @@ import { oneTimeLinkCode } from "@/lib/qr";
 import type { ActionResult } from "@/app/actions";
 import { db } from "@/lib/db";
 import { INVALID_SURVEY, surveyErrorMessage } from "@/lib/survey-errors";
-import { surveyInput, surveyWriteArgs, type SurveyInput } from "@/lib/validation";
+import { hostTextError, surveyWriteArgs, type SurveyInput } from "@/lib/validation";
+import { hostSurveyInput } from "@/lib/host-text";
 import { CrossOrigin } from "@/lib/request";
 import { closeZoomRoom, issueZoomHostHandoff, zoomSurveyRoom, issueZoomKeepTicket, moderateZoomQuestion, startZoomRoom,
   ZoomHostRequired, ZoomResourceNotFound, ZoomStartIpUnavailable, type ZoomStartInput } from "@/lib/zoom-host";
@@ -96,15 +97,15 @@ async function zoomSurveyWrite(code: string, write: (roomId: string) => PromiseL
 const surveyId = z.uuid();
 
 export async function zoomCreateSurvey(code: string, input: SurveyInput, requestId: string): Promise<SurveyResult> {
-  const parsed = surveyInput.safeParse(input);
-  if (!parsed.success) return { error: INVALID_SURVEY };
+  const parsed = hostSurveyInput.safeParse(input);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? INVALID_SURVEY };
   const request = z.uuid().safeParse(requestId);
   if (!request.success) return { error: "Reload the panel and try creating the survey again." };
   return zoomSurveyWrite(code, roomId => db().rpc("create_survey", { p_room_id: roomId, ...surveyWriteArgs(parsed.data), p_request_id: request.data }));
 }
 export async function zoomUpdateSurvey(code: string, id: string, input: SurveyInput): Promise<SurveyResult> {
-  const parsed = surveyInput.safeParse(input);
-  if (!parsed.success) return { error: INVALID_SURVEY };
+  const parsed = hostSurveyInput.safeParse(input);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? INVALID_SURVEY };
   const survey = surveyId.safeParse(id);
   if (!survey.success) return refusal(new ZoomResourceNotFound("room_not_found"));
   return zoomSurveyWrite(code, roomId => db().rpc("update_survey", { p_room_id: roomId, p_survey_id: survey.data, ...surveyWriteArgs(parsed.data) }));

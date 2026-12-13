@@ -38,7 +38,11 @@ export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, w
       .update(JSON.stringify({ from: env().EMAIL_FROM, ...mail })).digest("hex");
     const claimed = await db().rpc("claim_close_email", {
       p_email_id: receipt.id, p_recipient_hash: recipientHash(userId), p_payload_hash: fingerprint,
+      p_snapshot_revision: receipt.snapshot_revision,
     });
+    if (claimed.error?.message === "email_snapshot_changed") {
+      return "The Q&A changed before the email was sent. Retry to send the latest copy.";
+    }
     if (claimed.error?.message.includes("email_payload_changed")) {
       return "The email address, sender, or message changed after the first attempt. Export the Q&A; retrying could duplicate an earlier delivery.";
     }
@@ -46,8 +50,17 @@ export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, w
     if (!claimed.data?.id) return "Email is already sent, being sent, or outside its retry window.";
     try {
       const providerId = await sendMail(mail);
-      const saved = await db().from("close_emails").update({ status: "sent", provider_id: providerId, lease_until: null }).eq("id", receipt.id);
+      const sent = { status: "sent", provider_id: providerId, lease_until: null };
+      const saved = await db().from("close_emails").update(sent, { count: "exact" })
+        .match({ id: receipt.id, snapshot_revision: receipt.snapshot_revision });
       if (saved.error) throw saved.error;
+      if (saved.count === 0) {
+        // A deletion may have redacted the receipt while delivery was in
+        // flight. Record the exact attachment only once delivery is confirmed.
+        const recorded = await db().from("close_emails").update({ ...sent, questions: receipt.questions })
+          .eq("id", receipt.id).neq("status", "sent");
+        if (recorded.error) throw recorded.error;
+      }
       return "Q&A email sent.";
     } catch {
       await db().from("close_emails").update({ status: "pending", lease_until: null }).eq("id", receipt.id).neq("status", "sent");

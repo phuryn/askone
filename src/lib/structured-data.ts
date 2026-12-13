@@ -11,6 +11,14 @@ import { FREE } from "@/lib/plan";
 
 export const PUBLIC_REPOSITORY = "https://github.com/phuryn/askone";
 
+/* The `askone-mcp` release that carries the Claude Desktop bundle. App releases
+ * (`l53-…`) are GitHub's Latest and carry no bundle, so nothing links
+ * `releases/latest` for it (round 15, 2026-12-13: the guide's link opened L52).
+ * Bumped with the package (`open-source/mcp-release.md`, step 1);
+ * `tests/unit/docs-mcp.test.ts` holds it to `packages/askone-mcp/package.json`. */
+export const MCP_PACKAGE_VERSION = "1.2.3";
+export const MCP_BUNDLE_RELEASE = `${PUBLIC_REPOSITORY}/releases/tag/v${MCP_PACKAGE_VERSION}`;
+
 export function homeStructuredData(site: URL) {
   const home = new URL("/", site).href;
   const organization = `${home}#organization`;

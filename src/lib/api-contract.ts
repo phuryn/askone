@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_QUESTION_ANSWER, MAX_ROOM_DESCRIPTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION,
   MIN_SURVEY_OPTIONS } from "./limits";
-import { roomDescription, questionAnswer, surveyInput, type SurveyInput } from "./validation";
+import { roomDescription, questionAnswer, surveyInput, hostTextError, type SurveyInput } from "./validation";
 
 export const API_TOKEN_SCOPES = ["rooms:read", "rooms:write"] as const;
 
@@ -69,11 +69,11 @@ export const apiCreateSurveyInput = z.object({
   request_id: z.uuid().optional()
     .describe("A UUID you generate; resend the same one to retry safely without creating a second survey. If omitted, the server generates one and returns it."),
 }).strict();
-export function apiSurveyInput(args: z.infer<typeof apiCreateSurveyInput>): SurveyInput {
+export function apiSurveyInput(args: z.infer<typeof apiCreateSurveyInput>, schema = surveyInput): SurveyInput {
   // Same default as the console's newSurveyInput: results shown, for every kind (owner,
   // 2026-10-06). Changing one without the other is what tests/unit/api-survey-defaults pins.
   const resultsPublic = args.show_results ?? true;
-  return surveyInput.parse(args.type === "word_cloud"
+  return schema.parse(args.type === "word_cloud"
     ? { kind: "word_cloud", mode: null, question: args.question, resultsPublic }
     : args.type === "rating"
     ? { kind: "rating", mode: "single", question: args.question, resultsPublic, range: args.scale ?? 5,
@@ -117,7 +117,7 @@ export function apiJson(value: unknown, status = 200, extra: Record<string, stri
 
 export function apiFailure(error: unknown) {
   const failure = error instanceof ApiError ? error : error instanceof z.ZodError
-    ? new ApiError(400, "invalid_request", "Invalid request parameters.")
+    ? new ApiError(400, "invalid_request", hostTextError(error) ?? "Invalid request parameters.")
     : new ApiError(500, "internal_error", "The request could not be completed.");
   return withOutcome(apiJson({ error: { code: failure.code, message: failure.message } }, failure.status, {
     ...(failure.retryAfter ? { "Retry-After": String(failure.retryAfter) } : {}),

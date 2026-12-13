@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // adapters are mocked; SQL races and constraints live in integration/surveys*.
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), eq: vi.fn(), surveyRead: vi.fn(), classifyWordCloud: vi.fn(), resolve: vi.fn(), view: vi.fn(), current: vi.fn(), limit: vi.fn(), origin: vi.fn(), visitor: vi.fn(), revalidate: vi.fn() }));
 vi.mock("server-only", () => ({}));
+// The host-text link check reads APP_URL; the public tree has no .env.
+vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.test" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }), notFound: vi.fn(() => { throw new Error("not-found"); }) }));
 vi.mock("@/lib/request", () => ({ assertSameOrigin: mocks.origin }));
@@ -71,6 +73,16 @@ beforeEach(() => {
 });
 
 describe("room-bound survey lifecycle actions", () => {
+  it("refuses private links in a new draft and an edited rating label", async () => {
+    expect(await createSurvey("ABC123", { ...input, question: "See ASKONE.ORG/H/example" }, requestId))
+      .toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    expect(await updateSurvey("ABC123", surveyId, {
+      kind: "rating", mode: "single", range: 5, question: "How was it?", resultsPublic: false,
+      ratingMinLabel: "http://askone.org/k/example", ratingMaxLabel: "Great",
+    })).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it.each(management)("%s permits moderators and passes the resolved room into SQL", async (rpc, action) => {
     mocks.current.mockResolvedValue({ workspace, caller: { ...caller, orgRole: "org:moderator" }, entitlements: FREE });
     expect(await action()).toEqual({ ok: true });

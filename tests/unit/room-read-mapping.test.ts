@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import type { Tables } from "@/lib/database.types";
 
 // Real room mappers and workspace authorization; database, verified session and
@@ -94,7 +95,9 @@ beforeEach(() => {
   mocks.caller.mockResolvedValue({ userId: "user-a", orgId: "org-a", orgRole: "org:admin" });
   mocks.entitlements.mockResolvedValue(FREE);
   mocks.token.mockResolvedValue("returned-cookie-hash");
-  mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "room_report" ? emptyReport : [], error: null }));
+  mocks.rpc.mockImplementation((name: string) => Promise.resolve({
+    data: name === "room_report" ? emptyReport : name === "room_surveys" ? { surveys: [] } : [], error: null,
+  }));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -216,7 +219,8 @@ describe("member room mapping", () => {
   it.each(["open", "prepared"])("keeps the Report absent in %s rooms", async status => {
     mockHostRoom(roomRow({ status, opened_at: status === "prepared" ? null : now.toISOString() }));
     expect((await hostRoomView("ABC123"))?.report).toBeNull();
-    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toHaveLength(1);
+    expect(mocks.rpc).toHaveBeenCalledWith("room_surveys", { p_room_id: "room-a" });
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toHaveLength(0);
   });
 
   it("returns no closed report for another workspace", async () => {
@@ -250,7 +254,7 @@ describe("member room mapping", () => {
     expect(mocks.from).not.toHaveBeenCalledWith("workspaces");
     expect(view?.room).not.toHaveProperty("workspace");
     expect(view).toMatchObject({ questions: [], nextCursor: null, room: { here: 0, questionCount: 0, waiting: 0, joinedTotal: 0 } });
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_report", { p_room_id: row.id });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_surveys", { p_room_id: row.id });
     expect(queries.stats.in).not.toHaveBeenCalled();
   });
 
@@ -317,6 +321,39 @@ describe("public snapshot mapping", () => {
       { id: "00000000-0000-4000-8000-000000000003", label: "Second", position: 2, count: 0 },
     ], respondents: 934967, mine: [], participant_ids: ["PRIVATE-PARTICIPANT"],
   };
+
+  it.each([null, "returned-cookie-hash"])("signals cookie readiness without serializing the credential (%s)", async hash => {
+    mocks.token.mockResolvedValue(hash);
+    const source = snapshot(roomRow());
+    mocks.rpc.mockResolvedValue({ data: { ...source, banned: false, visitorName: null, questions: [] }, error: null });
+    const result = await roomView("ABC123");
+    expect(result?.hasVisitorCookie).toBe(hash !== null);
+    expect(JSON.stringify(result)).not.toContain("returned-cookie-hash");
+  });
+
+  it("bootstraps on load only in an open, unbanned room without a returned cookie", () => {
+    const screen = readFileSync(new URL("../../src/components/screens/RoomPage.tsx", import.meta.url), "utf8");
+    expect(screen).toMatch(/if \(open && !banned && !hasVisitorCookie && navigator\.cookieEnabled\) void prepare\(\);/);
+  });
+
+  it("keeps the AI source only on the visitor's own rejected question", async () => {
+    const source = snapshot(roomRow());
+    const row = source.questions[0];
+    const questions = [
+      { ...row, status: "approved", mine: false, moderation_source: "ai" },
+      { ...row, status: "pending", moderation_source: "person" },
+      { ...row, status: "hidden", mine: false, moderation_source: "ai" },
+      { ...row, status: "hidden", moderation_source: "person" },
+      { ...row, status: "hidden", moderation_source: "ai" },
+    ];
+    mocks.rpc.mockResolvedValue({ data: { ...source, banned: false, questions }, error: null });
+    const result = await roomView("ABC123");
+    expect(result?.questions).toHaveLength(5);
+    for (const publicQuestion of result!.questions.slice(0, 4)) {
+      expect(publicQuestion).not.toHaveProperty("moderationSource");
+    }
+    expect(result?.questions[4]).toHaveProperty("moderationSource", "ai");
+  });
 
   it("mints an audience cursor that only the public live view accepts", async () => {
     const source = snapshot(roomRow());
@@ -465,7 +502,7 @@ describe("public snapshot mapping", () => {
         questionCount: 0, moderated: true, openFor: null, closedOn: null,
         startsAt: schedule.starts_at, startsTz: schedule.starts_tz,
       },
-      questions: [], nextCursor: null, answeredCount: 0, visitorName: null, banned: false, banExpiresAt: null,
+      questions: [], nextCursor: null, answeredCount: 0, visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       nameBlockedUntil: null, waitingOnModeration: 0,
       survey: null, surveys: [],
     });

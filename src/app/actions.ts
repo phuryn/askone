@@ -19,18 +19,15 @@ import { currentCaller } from "@/lib/session";
 import type { PublicSurvey } from "@/lib/surveys";
 import {
   displayName,
-  questionAnswer,
   questionBody,
   roomCode,
   roomDescription,
-  roomName,
   roomSchedule,
-  preparedRoomInput,
   moderationConfirmation,
   roomModerationInput,
   type ModerationConfirmation,
   type RoomModerationInput,
-  surveyInput,
+  hostTextError,
   surveyWriteArgs,
   surveyAnswer,
   wordCloudAnswer,
@@ -38,6 +35,7 @@ import {
   type PreparedRoomInput,
   id as uuid,
 } from "@/lib/validation";
+import { hostPreparedRoomInput, hostQuestionAnswer, hostRoomName, hostSurveyInput } from "@/lib/host-text";
 import { canonicalizeTimeZone, instantToWallTime } from "@/lib/time";
 import { type Visitor, CookiesRequired, ParticipantBanned, RoomFull, RoomNotOpen, requireVisitor, visitorTokenHash } from "@/lib/visitor";
 import { participantBanExpiry, participantBanMessage } from "@/lib/ban";
@@ -148,8 +146,8 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
   const limited = await rateLimit(current.workspace.id, current.caller.userId, "room", 30);
   if (limited) return limited;
 
-  const parsed = roomName.safeParse(form.get("name") ?? "");
-  if (!parsed.success) return { error: `A room name is at most 80 characters.` };
+  const parsed = hostRoomName.safeParse(form.get("name") ?? "");
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? "A room name is at most 80 characters." };
   const name = parsed.data || DEFAULT_ROOM_NAME;
   const intent = z.enum(["open", "prepare"]).safeParse(form.get("intent") ?? "open");
   if (!intent.success) return { error: "Choose Open now or Prepare." };
@@ -243,8 +241,8 @@ export async function updatePreparedRoom(code: string, input: PreparedRoomInput)
   const current = await preparedRoomAccess(resolved);
   const limited = await rateLimit(resolved!.workspace.id, current.caller.userId, "room", 30);
   if (limited) return limited;
-  const parsed = preparedRoomInput.safeParse(input);
-  if (!parsed.success) return { error: "Use a room name of at most 80 characters and a valid start date." };
+  const parsed = hostPreparedRoomInput.safeParse(input);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? "Use a room name of at most 80 characters and a valid start date." };
   const schedule = roomSchedule.safeParse(parsed.data);
   if (!schedule.success) return { error: "Enter a valid start date and time zone." };
   let startsAt = schedule.data.startsAt;
@@ -272,8 +270,8 @@ export async function updatePreparedRoom(code: string, input: PreparedRoomInput)
 export async function updateRoomName(code: string, name: string): Promise<ActionResult> {
   const { resolved, limited } = await roomSettingsAccess(code);
   if (limited) return limited;
-  const parsed = roomName.safeParse(name);
-  if (!parsed.success) return { error: "A room name is at most 80 characters." };
+  const parsed = hostRoomName.safeParse(name);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? "A room name is at most 80 characters." };
   const { error } = await db().rpc("update_room_name", {
     p_room_id: resolved.room.id, p_name: parsed.data || DEFAULT_ROOM_NAME,
   });
@@ -403,8 +401,8 @@ function surveyError(error: { message: string; code?: string }): ActionResult {
 export async function createSurvey(code: string, input: SurveyInput, requestId: string): Promise<ActionResult> {
   const { resolved, limited } = await surveyAccess(code);
   if (limited) return limited;
-  const parsed = surveyInput.safeParse(input);
-  if (!parsed.success) return { error: INVALID_SURVEY };
+  const parsed = hostSurveyInput.safeParse(input);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? INVALID_SURVEY };
   const request = uuid.safeParse(requestId);
   if (!request.success) return { error: "Refresh the page and try creating the survey again." };
   const { error } = await db().rpc("create_survey", {
@@ -419,8 +417,8 @@ export async function createSurvey(code: string, input: SurveyInput, requestId: 
 export async function updateSurvey(code: string, surveyId: string, input: SurveyInput): Promise<ActionResult> {
   const { resolved, limited } = await surveyAccess(code);
   if (limited) return limited;
-  const parsed = surveyInput.safeParse(input);
-  if (!parsed.success) return { error: INVALID_SURVEY };
+  const parsed = hostSurveyInput.safeParse(input);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? INVALID_SURVEY };
   const { error } = await db().rpc("update_survey", {
     p_room_id: resolved.room.id, p_survey_id: surveyIdOr404(surveyId),
     ...surveyWriteArgs(parsed.data),
@@ -1043,8 +1041,8 @@ export async function saveQuestionAnswer(
   requireWorkspaceAccess(resolved.workspace, current?.caller ?? null, "question:moderate");
   const limited = await rateLimit(resolved.workspace.id, current!.caller.userId, "moderate", 120);
   if (limited) return limited;
-  const parsed = questionAnswer.safeParse(answer);
-  if (!parsed.success) return { error: "A comment is at most 1000 characters." };
+  const parsed = hostQuestionAnswer.safeParse(answer);
+  if (!parsed.success) return { error: hostTextError(parsed.error) ?? "A comment is at most 1000 characters." };
   const { error } = await db().rpc("save_question_answer", {
     p_room_id: resolved.room.id,
     p_question_id: uuid.parse(questionId),

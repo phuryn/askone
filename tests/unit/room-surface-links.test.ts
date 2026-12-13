@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -55,10 +56,10 @@ function staysSafe({ href, newTab }: { href: string; newTab: boolean }) {
 describe("links on the audience's Clerk-free surfaces", () => {
   const surfaces = {
     "open room": renderToStaticMarkup(createElement(RoomPage, { code: room.code, room, questions: [question],
-      view: "audience", answeredCount: 0, surveys: [poll], visitorName: null, banned: false, banExpiresAt: null,
+      view: "audience", answeredCount: 0, surveys: [poll], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       waitingOnModeration: 0, options: { sort: "top", cursor: null }, nextCursor: null })),
     "closed room": renderToStaticMarkup(createElement(RoomPage, { code: room.code, room: { ...room, status: "closed", closedOn: "Sep 19" },
-      questions: [question], view: "answered", answeredCount: 0, surveys: [], visitorName: null, banned: false,
+      questions: [question], view: "answered", answeredCount: 0, surveys: [], visitorName: null, hasVisitorCookie: false, banned: false,
       banExpiresAt: null, waitingOnModeration: 0, options: { sort: "top", cursor: "x" }, nextCursor: "y" })),
     wall: renderToStaticMarkup(createElement(ProjectorScreen, { room, questions: [question], surveys: [], code })),
   };
@@ -75,4 +76,9 @@ describe("links on the audience's Clerk-free surfaces", () => {
   it.each(Object.entries(surfaces))("%s: every link stays under /r/ or opens a new tab", (_name, html) => {
     expect(links(html).filter(link => !staysSafe(link))).toEqual([]);
   });
+});
+it("keeps both host console audience links as new-tab anchors", () => {
+  const source = readFileSync(new URL("../../src/components/screens/HostRoom.tsx", import.meta.url), "utf8");
+  expect(source).toMatch(/<MarqueeUrl><a href=\{code.url\} target="_blank" rel="noreferrer">/);
+  expect(source).toMatch(/<Btn variant="ghost" tap fullLoad href=\{code.url\} target="_blank" rel="noreferrer">Open as a participant/);
 });

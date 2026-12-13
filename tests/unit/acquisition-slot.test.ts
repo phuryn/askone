@@ -32,7 +32,7 @@ const room: PublicRoom = { code: "ABC123", name: "Workshop", status: "open", her
 const page = (over: Partial<{ demo: boolean; embed: boolean; banned: boolean; room: PublicRoom; surveys: PublicSurvey[] }> = {}) =>
   renderToStaticMarkup(createElement(RoomPage, {
     code: room.code, room: over.room ?? room, questions: [], view: "audience", answeredCount: 0,
-    surveys: over.surveys ?? [], visitorName: null, banned: over.banned ?? false, banExpiresAt: null, waitingOnModeration: 0,
+    surveys: over.surveys ?? [], visitorName: null, hasVisitorCookie: false, banned: over.banned ?? false, banExpiresAt: null, waitingOnModeration: 0,
     options: { sort: "top", cursor: null }, nextCursor: null,
     demo: over.demo ?? false, embed: over.embed ?? false,
   }));

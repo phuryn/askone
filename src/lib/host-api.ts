@@ -13,6 +13,7 @@ import { apiEntitlements } from "./api-entitlements";
 import { env } from "./env";
 import { newRoomCode } from "./room-code";
 import { surveyWriteArgs } from "./validation";
+import { hostRoomName, hostSurveyInput, publicHostText } from "./host-text";
 
 const ROOM = "id,code,name,status,description,created_at,opened_at,closed_at";
 const roomCursor = z.object({ kind: z.literal("rooms"), workspace: z.uuid(), created_at: z.iso.datetime({ offset: true }), id: z.uuid() });
@@ -149,12 +150,13 @@ function writeError(error: { message: string }): never {
 export async function apiCreateRoom(principal: ApiPrincipal, input: unknown) {
   const orgId = await organization(principal);
   const args = apiCreateRoomInput.parse(input);
+  const name = hostRoomName.parse(args.name);
   const allowance = await apiEntitlements(orgId);
   const requestId = args.request_id ?? randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
     const { data, error } = await db().rpc("api_create_room", {
-      p_workspace_id: principal.workspaceId, p_code: code, p_name: args.name,
+      p_workspace_id: principal.workspaceId, p_code: code, p_name: name,
       p_description: args.description ?? undefined, p_moderation: args.moderation === "human" ? "manual" : args.moderation,
       p_open: args.open, p_request_id: requestId, p_open_limit: allowance.openRoomLimit,
       p_prepared_limit: MAX_PREPARED_ROOMS, p_participant_cap: allowance.participantCap,
@@ -171,7 +173,7 @@ export async function apiCreateSurvey(principal: ApiPrincipal, code: string, inp
   await organization(principal);
   const room = await resolveApiRoom(principal, code);
   const args = apiCreateSurveyInput.parse(input);
-  const draft = apiSurveyInput(args);
+  const draft = apiSurveyInput(args, hostSurveyInput);
   const requestId = args.request_id ?? randomUUID();
   const { data, error } = await db().rpc("api_create_survey", {
     p_workspace_id: principal.workspaceId, p_room_id: room.id, ...surveyWriteArgs(draft),
@@ -232,9 +234,10 @@ export async function apiAnswerQuestion(principal: ApiPrincipal, code: string, q
   await organization(principal);
   const room = await resolveApiRoom(principal, code);
   const args = apiAnswerQuestionInput.parse(input);
+  const answer = publicHostText.parse(args.answer ?? null);
   const { data, error } = await db().rpc("api_answer_question", {
     p_workspace_id: principal.workspaceId, p_room_id: room.id, p_question_id: resourceId(questionId),
-    p_answer: args.answer ?? undefined,
+    p_answer: answer ?? undefined,
   });
   if (error) writeError(error);
   return { room: (await roomDtos([room]))[0], question: {

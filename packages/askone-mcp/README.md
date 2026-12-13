@@ -55,7 +55,7 @@ Claude Code:
 claude mcp add --scope project askone -e 'ASKONE_API_TOKEN=${ASKONE_API_TOKEN}' -- npx -y askone-mcp
 ```
 
-Claude Desktop: download `askone.mcpb` from the [latest release](https://github.com/phuryn/askone/releases/latest) and open it. Desktop asks for the token and stores it as a secret.
+Claude Desktop: download `askone.mcpb` from the [v1.2.3 release](https://github.com/phuryn/askone/releases/tag/v1.2.3) and open it. Desktop asks for the token and stores it as a secret.
 
 Cursor, Windsurf, Cline and other clients that take a JSON configuration:
 

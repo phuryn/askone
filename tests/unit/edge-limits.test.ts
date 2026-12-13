@@ -22,11 +22,11 @@ describe("edge flood limits", () => {
     expect(audience.excludedPath).toBeUndefined();
   });
 
-  it("60 a minute for a host, 600 for a hall, per IP, over sixty seconds", () => {
+  it("60 a minute for a host, 3,000 for a hall, per IP, over sixty seconds", () => {
     expect(HOST_POSTS_PER_MINUTE).toBe(60);
-    expect(AUDIENCE_POSTS_PER_MINUTE).toBe(600);
+    expect(AUDIENCE_POSTS_PER_MINUTE).toBe(3000);
     expect(host.rateLimit?.windowLimit).toBe(60);
-    expect(audience.rateLimit?.windowLimit).toBe(600);
+    expect(audience.rateLimit?.windowLimit).toBe(3000);
     for (const rule of [host, audience]) {
       expect(rule.rateLimit?.windowSize).toBe(60);
       expect(rule.rateLimit?.aggregateBy).toContain("ip");

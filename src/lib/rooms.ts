@@ -142,6 +142,8 @@ export type RoomView = {
   answeredCount: number;
   /** Their display name, or null while they are a guest. */
   visitorName: string | null;
+  /** This request returned a verified cookie. Admission is per room and happens on a write. */
+  hasVisitorCookie: boolean;
   /** They have been banned from this workspace's rooms: the queue is not
    *  theirs to read and nothing on it is theirs to act on. */
   banned: boolean;
@@ -572,9 +574,11 @@ function pageFrom(rows: FeedRow[], limit: number, moderator: boolean, view: Memb
   const ranked = before + page.filter(row => takesRank(row.status)).length;
   return {
     nextCursor: rows.length > limit ? JSON.stringify({ ...page[page.length - 1].cursor, view, ranked }) : null,
-    questions: page.map(row => ({
+    questions: page.map((row): Question => ({
       id: row.id, text: row.body, votes: row.vote_count, status: row.status,
-      moderationSource: (row.moderation_source === "ai" ? "ai" : "person") as Question["moderationSource"],
+      ...(moderator || (row.mine === true && row.status === "hidden" && row.moderation_source === "ai")
+        ? { moderationSource: row.moderation_source === "ai" ? "ai" : "person" }
+        : {}),
       answer: row.answer_body, answeredAt: row.answered_at,
       pinned: row.pinned, byName: row.display_name, mine: row.mine === true,
       voted: row.voted, createdAt: row.created_at,
@@ -660,6 +664,7 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
     ...pageFrom(prepared ? [] : value.questions, limit, false, view ?? "audience", rankBefore(options.cursor)),
     answeredCount: prepared ? 0 : value.answeredCount ?? 0,
     visitorName: prepared ? null : value.visitorName,
+    hasVisitorCookie: !prepared && hash !== null,
     banned: prepared ? false : value.banned,
     banExpiresAt: prepared || !value.banned ? null : value.bannedUntil,
     nameBlockedUntil: prepared || typeof value.nameBlockedUntil !== "string" ? null : value.nameBlockedUntil,

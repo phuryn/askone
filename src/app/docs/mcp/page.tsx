@@ -12,7 +12,7 @@ import {
 } from "@/lib/limits";
 import { MARKETPLACE_LISTINGS, MCP_DIRECTORY_LISTINGS } from "@/lib/marketplace";
 import { siteUrl } from "@/lib/site-url";
-import { PUBLIC_REPOSITORY } from "@/lib/structured-data";
+import { MCP_BUNDLE_RELEASE, MCP_PACKAGE_VERSION, PUBLIC_REPOSITORY } from "@/lib/structured-data";
 
 const GUIDE = docsEntry("/docs/mcp");
 const sections = {
@@ -306,8 +306,8 @@ export default function McpPage() {
         <GuideCodeBlock code={LOCAL_JSON} />
         <p>
           For Claude Desktop, download <code>askone.mcpb</code> from the{" "}
-          <a href={`${PUBLIC_REPOSITORY}/releases/latest`}>latest release</a> and open it; Desktop asks for
-          the token.
+          <a href={MCP_BUNDLE_RELEASE}>askone-mcp v{MCP_PACKAGE_VERSION} release</a> and open it; Desktop
+          asks for the token.
         </p>
       </DocsSection>
 

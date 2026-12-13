@@ -203,11 +203,10 @@ describe("Issue now sends back what the list showed", () => {
   });
 });
 describe("direct PDF operation", () => {
-  it("serves a document whose id is longer than 128 characters, as v1 allows", async () => {
-    const long = { ...issued, id: `doc_${"x".repeat(200)}` };
-    service = createMockInvoiceService({ customers: { org_a: { ...seed, documents: [long] } }, now: () => new Date(MOCK_REFERENCE_TIME) }); mock.service.mockResolvedValue(service);
-    expect((await loadOrganizationInvoicePage()).items!.map(i => i.id)).toEqual([long.id]);
-    expect((await pdf(long.id)).status).toBe(200);
+  it.each([`doc_${"x".repeat(125)}`, "doc_one/two", "doc_one%2Ftwo", "doc_..", "doc_one\n"])("refuses malformed document id %j before calling the service", async id => {
+    expect((await pdf(id)).status).toBe(404);
+    expect(await askForInvoiceCorrection({ ...correction, documentId: id })).toMatchObject({ error: expect.any(String) });
+    expect(mock.service).not.toHaveBeenCalled();
   });
   it("makes exactly one service call, without listing, and sanitizes the supplied filename", async () => {
     const list = vi.spyOn(service, "listDocuments"), read = vi.spyOn(service, "getDocumentPdf");
