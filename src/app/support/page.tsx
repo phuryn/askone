@@ -99,7 +99,8 @@ export default function SupportPage() {
 
         <h2>Company</h2>
         <p>
-          {COMPANY.name}, {ADDRESS_LINE}.
+          {COMPANY.name}, {ADDRESS_LINE}. Learn more on{" "}
+          <Link href="/about">About AskOne</Link>.
         </p>
       </Prose>
     </>

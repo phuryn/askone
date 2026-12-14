@@ -19,21 +19,31 @@ export const PUBLIC_REPOSITORY = "https://github.com/phuryn/askone";
 export const MCP_PACKAGE_VERSION = "1.2.3";
 export const MCP_BUNDLE_RELEASE = `${PUBLIC_REPOSITORY}/releases/tag/v${MCP_PACKAGE_VERSION}`;
 
+export const ABOUT_DESCRIPTION =
+  `AskOne is a live Q&A and polling tool with free AI moderation, made by ${COMPANY.name} in Warsaw, ` +
+  "the company behind The Product Compass newsletter.";
+
+function organizationNode(site: URL) {
+  const home = new URL("/", site).href;
+  return {
+    "@type": "Organization" as const,
+    "@id": `${home}#organization`,
+    name: SITE_NAME,
+    url: home,
+    logo: { "@type": "ImageObject" as const, url: new URL("/apple-icon", site).href, width: 180, height: 180 },
+    parentOrganization: { "@type": "Organization" as const, name: COMPANY.name },
+    sameAs: [PUBLIC_REPOSITORY],
+  };
+}
+
 export function homeStructuredData(site: URL) {
   const home = new URL("/", site).href;
-  const organization = `${home}#organization`;
+  const org = organizationNode(site);
+  const organization = org["@id"];
   return {
     "@context": "https://schema.org",
     "@graph": [
-      {
-        "@type": "Organization",
-        "@id": organization,
-        name: SITE_NAME,
-        url: home,
-        logo: { "@type": "ImageObject", url: new URL("/apple-icon", site).href, width: 180, height: 180 },
-        parentOrganization: { "@type": "Organization", name: COMPANY.name },
-        sameAs: [PUBLIC_REPOSITORY],
-      },
+      org,
       {
         "@type": "WebSite",
         "@id": `${home}#website`,
@@ -51,6 +61,55 @@ export function homeStructuredData(site: URL) {
         applicationCategory: "BusinessApplication",
         operatingSystem: "Any",
         offers: { "@type": "Offer", name: FREE.planName, price: "0", priceCurrency: "USD", url: new URL("/pricing", site).href },
+        publisher: { "@id": organization },
+      },
+    ],
+  };
+}
+
+/** `/about`'s JSON-LD: an `AboutPage` whose subject is the same `Organization`
+ *  declared by `homeStructuredData` (same `@id`), carrying only fields the
+ *  `/about` page itself shows (postal address, configured email when present,
+ *  and public repository). No `FAQPage` markup. */
+export function aboutStructuredData(site: URL, contactEmail = "") {
+  const home = new URL("/", site).href;
+  const about = new URL("/about", site).href;
+  const org = organizationNode(site);
+  const organization = org["@id"];
+  const website = `${home}#website`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "AboutPage",
+        "@id": `${about}#webpage`,
+        url: about,
+        name: `About ${SITE_NAME}`,
+        description: ABOUT_DESCRIPTION,
+        mainEntity: { "@id": organization },
+        about: { "@id": organization },
+        isPartOf: { "@id": website },
+      },
+      {
+        ...org,
+        ...(contactEmail ? { email: contactEmail } : {}),
+        parentOrganization: {
+          "@type": "Organization",
+          name: COMPANY.name,
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: COMPANY.street,
+            postalCode: COMPANY.postcode,
+            addressLocality: COMPANY.city,
+            addressCountry: COMPANY.country,
+          },
+        },
+      },
+      {
+        "@type": "WebSite",
+        "@id": website,
+        name: SITE_NAME,
+        url: home,
         publisher: { "@id": organization },
       },
     ],

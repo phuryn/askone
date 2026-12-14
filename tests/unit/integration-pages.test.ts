@@ -13,7 +13,7 @@ import McpPage from "@/app/mcp/page";
 import { EmbedPresentButton } from "@/components/screens/EmbedSession";
 import { Landing } from "@/components/screens/Landing";
 import { ANONYMOUS_HOST_NO_ACCOUNT } from "@/lib/anonymous-host-copy";
-import { SLIDES_COPY } from "@/lib/google-slides-copy";
+import { SLIDES_COPY, SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { API_TOKEN_SCOPES } from "@/lib/api-contract";
 import { INTEGRATION_PAGES } from "@/lib/integration-pages";
 import { SAMPLE_ROOM, sampleJoinUrl } from "@/lib/shot-samples";
@@ -73,7 +73,8 @@ describe("Works with claims", () => {
     expect(bolded(page)).toEqual([SLIDES_COPY.start, SLIDES_COPY.insert, SLIDES_COPY.admin, SLIDES_COPY.wall]);
     expect(text(page)).not.toContain(normalise(SLIDES_COPY.secondScreen));
     expect(text(page)).toContain("The Slides sidebar closes during the slideshow");
-    expect(text(page)).toMatch(/same Google Workspace Marketplace add-on as Meet.*fresh install is still unconfirmed/);
+    expect(text(page)).toContain("same Google Workspace Marketplace add-on as Meet");
+    expect(text(page)).toContain(normalise(SLIDES_FRESH_INSTALL_CAVEAT));
     expect(links(page)).toContain("/docs/slides");
     expect(text(page)).toMatch(/same Google account uses the same AskOne workspace in Slides and Meet/);
     expect(source("src/lib/zoom-host.ts")).toMatch(/hashZoomUser\(`\$\{MEET_UID_PREFIX\}\$\{subject\}`,/);

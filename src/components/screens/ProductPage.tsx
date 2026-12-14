@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Btn, Lander, LanderCta, LanderLede, LanderTitle } from "@/components/kit";
+import { Btn, Lander, LanderCta, LanderFine, LanderLede, LanderTitle } from "@/components/kit";
 import { ButtonBlock, ProductHero, ReadingFlow } from "@/components/kit/Reading";
 import { PublicLayout } from "./PublicLayout";
 
@@ -13,13 +13,16 @@ function PageLink({ href, label, primary }: ProductLink & { primary?: boolean })
   </Btn>;
 }
 
-export function ProductPage({ title, description, primary, supporting = [], hero, wideHero, children }: {
+export function ProductPage({ title, description, primary, supporting = [], hero, wideHero, heroNote, closingSupporting = [], closingNote, children }: {
   title: string;
   description: string;
   primary: ProductLink;
   supporting?: ProductLink[];
   hero: ReactNode;
   wideHero?: boolean;
+  heroNote?: ReactNode;
+  closingSupporting?: ProductLink[];
+  closingNote?: ReactNode;
   children: ReactNode;
 }) {
   return <PublicLayout>
@@ -33,11 +36,16 @@ export function ProductPage({ title, description, primary, supporting = [], hero
               <PageLink {...primary} primary />
               {supporting.map(link => <PageLink key={link.href} {...link} />)}
             </LanderCta>
+            {heroNote && <LanderFine>{heroNote}</LanderFine>}
           </div>
           {hero}
         </ProductHero>
         <ReadingFlow>{children}</ReadingFlow>
-        <ButtonBlock><PageLink {...primary} primary /></ButtonBlock>
+        <ButtonBlock>
+          <PageLink {...primary} primary />
+          {closingSupporting.map(link => <PageLink key={link.href} {...link} />)}
+        </ButtonBlock>
+        {closingNote && <LanderFine>{closingNote}</LanderFine>}
       </Lander>
     </main>
   </PublicLayout>;

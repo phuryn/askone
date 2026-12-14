@@ -2,7 +2,7 @@ import { LanderSection } from "@/components/kit";
 import { PairedShots, ReadingText } from "@/components/kit/Reading";
 import { ProductShot } from "@/components/screens/ProductShot";
 import { WorksWithPage } from "@/components/screens/WorksWithPage";
-import { SLIDES_COPY } from "@/lib/google-slides-copy";
+import { SLIDES_COPY, SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { INTEGRATION_PAGES, integrationMetadata } from "@/lib/integration-pages";
 
 const integration = INTEGRATION_PAGES.slides;
@@ -20,8 +20,7 @@ export default function GoogleSlidesPage() {
       hero={<ProductShot scene="slide" />}
       start={<>
         AskOne for Slides comes through the same Google Workspace Marketplace add-on as Meet.
-        The setup guide links to the shared listing. Availability in Slides after a fresh install
-        is still unconfirmed. If AskOne appears in your Slides sidebar, open it and choose{" "}
+        The setup guide links to the shared listing. {SLIDES_FRESH_INSTALL_CAVEAT} If AskOne appears in your Slides sidebar, open it and choose{" "}
         <strong>{SLIDES_COPY.start}</strong>. {SLIDES_COPY.noAccount} The same Google account
         uses the same AskOne workspace in Slides and Meet.
       </>}

@@ -34,7 +34,7 @@ describe("the support page", () => {
 
   it("links the status page, the issue tracker, the documentation, the integration guides and the legal pages", async () => {
     const { html } = await render("help@example.com");
-    for (const href of [STATUS_PAGE_URL, ISSUE_TRACKER_URL, "/docs", "/docs/chatgpt", "/docs/zoom", "/docs/meet", "/docs/slides", "/privacy", "/terms"]) {
+    for (const href of [STATUS_PAGE_URL, ISSUE_TRACKER_URL, "/about", "/docs", "/docs/chatgpt", "/docs/zoom", "/docs/meet", "/docs/slides", "/privacy", "/terms"]) {
       expect(html).toContain(`href="${href}"`);
     }
   });

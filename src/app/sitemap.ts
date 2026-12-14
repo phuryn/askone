@@ -13,9 +13,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: new URL("/", site).toString(), lastModified: updated, priority: 1 },
     { url: new URL("/pricing", site).toString(), lastModified: updated, priority: 0.8 },
-    ...["/live-qa", "/polls", "/ai-moderation", "/custom-branding"].map(path =>
+    ...["/live-qa", "/polls", "/ai-moderation", "/custom-branding", "/slido-alternative", "/mentimeter-alternative"].map(path =>
       ({ url: new URL(path, site).toString(), lastModified: updated, priority: 0.8 }),
     ),
+    { url: new URL("/about", site).toString(), lastModified: updated, priority: 0.5 },
     { url: new URL("/brand", site).toString(), lastModified: updated, priority: 0.5 },
     ...INTEGRATION_LINKS.map(({ href }) => ({ url: new URL(href, site).toString(), lastModified: updated, priority: 0.5 })),
     ...DOCS_SITEMAP_PATHS.map(path => ({ url: new URL(path, site).toString(), lastModified: updated, priority: 0.5 })),

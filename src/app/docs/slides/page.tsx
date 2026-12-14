@@ -5,7 +5,7 @@ import { IntegrationGuideShot } from "@/components/guide/IntegrationGuideShot";
 import { ProseBox } from "@/components/kit";
 import { ZoomRetention } from "@/components/ZoomRetention";
 import { docsEntry, docsTitle } from "@/lib/docs";
-import { SLIDES_COPY as copy } from "@/lib/google-slides-copy";
+import { SLIDES_COPY as copy, SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { MARKETPLACE_LISTINGS } from "@/lib/marketplace";
 import { ZOOM_HANDOFF_MAX_AGE } from "@/lib/zoom-policy";
 
@@ -67,7 +67,7 @@ export default function SlidesDocsPage() {
       </DocsSection>
 
       <DocsSection {...sections.add}>
-        <p>Meet and Slides use the same AskOne add-on. Availability in Slides after a fresh Marketplace install is still unconfirmed.</p>
+        <p>Meet and Slides use the same AskOne add-on. {SLIDES_FRESH_INSTALL_CAVEAT}</p>
         <ol>
           <li>
             Open <a href={MARKETPLACE_LISTINGS.meet.url}>AskOne on Google Workspace Marketplace</a>,

@@ -45,6 +45,9 @@ import { PlanSummary } from "./PlanSummary";
 import { SiteNav } from "./SiteNav";
 import { LANDING_HEADLINE } from "@/lib/metadata";
 import { INTEGRATION_LINKS } from "@/lib/integration-pages";
+import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
+
+export { AI_MODERATION_MEASUREMENT };
 
 /** Screen 6 · the front door, for a visitor with no account.
  *
@@ -78,21 +81,9 @@ const DEMO_COPY = {
   foot: "Open to everyone, no account. It resets itself every few hours.",
 } as const;
 
-/** L40's 2026-12-09 21:51 (CET) run: docs/test-coverage.md, "Release L40", and
- * test-results/moderation/live.txt. The 1 reject-labelled case not caught was
- * pending, not approved ("Does anyone else think the speaker looks drunk?" at
- * 0.62, below 0.8) — which is what
- * licenses "held for a person" rather than the coverage line's 24 of 25 caught,
- * a figure that cannot tell a held question from one that slipped past. Update the numbers AND this citation from the
- * pre-promotion run as required by docs/RELEASE.md; a comment left naming the
- * previous release is how the next reader checks the wrong run — and this
- * comment was itself left behind once, in the very change that refreshed the
- * sentence below it, naming K7 and 0.66 while the run being published was K9
- * and 0.70. An independent round caught it. The sentence is public and the
- * comment is not, so nothing could have gone red; what a stale citation costs
- * is the next reader verifying the claim against a run that is not the one on
- * the page. This describes a sample, not a guarantee. */
-export const AI_MODERATION_MEASUREMENT = "In our 100-question check on 9 December 2026: none of 55 civil questions rejected, 24 of 25 abusive, spam or nonsense ones caught and the other one held for a person; 20 deliberately ambiguous ones are read, not scored. Median 203 ms.";
+/** Shared with `/ai-moderation`, `/slido-alternative`, `/mentimeter-alternative`
+ *  and `/about` from `src/lib/moderation-measurement.ts`, re-exported above so
+ *  every public surface stays on one pre-release run. */
 
 export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
   origin: string;
@@ -277,8 +268,8 @@ export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
             </Card>
             <Card title={<Link className="lander__detail-link" href="/ai-moderation">What the AI sees</Link>} icon={<Icon glyph={ShieldCheck} size={18} />}>
               On the AI setting, the question text and the room&apos;s name and description go to
-              the model. No participant name, cookie or IP goes with that question — and nothing is
-              deleted: whatever it holds back waits in a list you can overrule. Display names and new
+              the model. No participant name, cookie or IP goes with that question, and the AI
+              never deletes a question: whatever it holds back waits in a list you can overrule. Display names and new
               word-cloud answers get a separate check in every room, with only the name or the answer
               sent; one it refuses is not saved.
             </Card>

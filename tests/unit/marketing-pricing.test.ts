@@ -242,13 +242,22 @@ describe("price ownership", () => {
     "recognizes a hardcoded price in %s", amount => { expect(currencyAmount.test(amount)).toBe(true); },
   );
 
-  it("keeps hardcoded currency amounts out of application source", () => {
+  it("keeps hardcoded currency amounts out of application source, except dated competitor facts", () => {
     const source = join(process.cwd(), "src");
+    // AskOne defers every AskOne price to Clerk's PricingTable on /pricing.
+    // Third-party competitor figures live solely in this dated module.
+    const competitorFacts = join(source, "lib", "competitor-facts.ts");
     const files = (directory: string): string[] => readdirSync(directory, { withFileTypes: true })
       .flatMap(entry => entry.isDirectory() ? files(join(directory, entry.name)) : [join(directory, entry.name)])
-      .filter(file => /\.(?:[cm]?[jt]sx?|css|json|svg|html?|mdx?|txt|xml|ya?ml)$/i.test(file));
+      .filter(file => /\.(?:[cm]?[jt]sx?|css|json|svg|html?|mdx?|txt|xml|ya?ml)$/i.test(file) && file !== competitorFacts);
     const violations = files(source).flatMap(file => readFileSync(file, "utf8").split(/\r?\n/)
       .flatMap((line, index) => currencyAmount.test(line) ? [`${relative(source, file)}:${index + 1}: ${line.trim()}`] : []));
     expect(violations).toEqual([]);
+
+    const thirdParty = readFileSync(competitorFacts, "utf8");
+    expect(thirdParty).toContain('COMPETITOR_FACTS_CHECKED = "2 December 2026"');
+    const askOnePrices = thirdParty.split(/\r?\n/)
+      .filter(line => /AskOne|Premium/i.test(line) && currencyAmount.test(line));
+    expect(askOnePrices).toEqual([]);
   });
 });

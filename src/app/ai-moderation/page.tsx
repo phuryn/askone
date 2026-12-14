@@ -3,7 +3,7 @@ import { Chip, LanderSection } from "@/components/kit";
 import { ReadingText } from "@/components/kit/Reading";
 import { ProductPage } from "@/components/screens/ProductPage";
 import { ProductShot } from "@/components/screens/ProductShot";
-import { AI_MODERATION_MEASUREMENT } from "@/components/screens/Landing";
+import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 
 const title = "AI moderation";

@@ -1,6 +1,9 @@
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+/** How long a workspace-wide participant ban lasts (SQL `ban_participant`). */
+export const BAN_DURATION_HOURS = 24;
+
 /** SQL appends the active database expiry to participant_banned refusals. */
 export function participantBanExpiry(message: string): string | null {
   const marker = "participant_banned:";

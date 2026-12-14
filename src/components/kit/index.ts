@@ -20,6 +20,7 @@ export { RadioChoices, RadioChoice } from "./Choice";
 export { Survey } from "./Survey";
 export { Foot } from "./Foot";
 export { Plans, Plan, PlanItem } from "./Plan";
+export { ComparisonTable, type ComparisonRow } from "./ComparisonTable";
 export {
   Lander,
   LanderNav,

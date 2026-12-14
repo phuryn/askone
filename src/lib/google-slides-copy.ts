@@ -1,6 +1,14 @@
 import { ANONYMOUS_HOST_IDENTITY_NOTE, ANONYMOUS_HOST_NO_ACCOUNT } from "./anonymous-host-copy";
 import { ZOOM_CLOSED_RETENTION_SECONDS, ZOOM_LIFETIME_SENTENCE } from "./zoom-policy";
 
+/** Shared Google Slides availability caveat. Every public page and guide that
+ *  names Google Slides imports this sentence so two copies never drift
+ *  (`AGENTS.md § 2.6`, "The words are the control"). */
+export const SLIDES_FRESH_INSTALL_CAVEAT = "Availability in Slides after a fresh Marketplace install is still unconfirmed.";
+/** The same caveat for a parenthesis or a table cell, where a whole sentence
+ *  would break the one around it. Change both together. */
+export const SLIDES_FRESH_INSTALL_SHORT = "availability after a fresh install still unconfirmed";
+
 /** All Slides card/slide sentences live here; shared host claims stay shared. */
 export const SLIDES_COPY = {
   title: "Live Q&A",

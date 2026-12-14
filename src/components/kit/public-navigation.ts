@@ -51,6 +51,18 @@ export function publicFooterGroups(demoCode?: string): { heading: string; links:
   return [
     { ...product, links: [...product.links, pricing, ...demoLink(demoCode)] },
     worksWith,
-    { heading: "Resources", links: [guides, { label: "Brand kit", href: "/brand" }, support, status, { label: "GitHub", href: PUBLIC_REPOSITORY }] },
+    {
+      heading: "Resources",
+      links: [
+        guides,
+        { label: "Slido alternative", href: "/slido-alternative" },
+        { label: "Mentimeter alternative", href: "/mentimeter-alternative" },
+        { label: "About", href: "/about" },
+        { label: "Brand kit", href: "/brand" },
+        support,
+        status,
+        { label: "GitHub", href: PUBLIC_REPOSITORY },
+      ],
+    },
   ];
 }

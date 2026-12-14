@@ -26,7 +26,7 @@ describe("public footer navigation", () => {
     expect(bare).toContain('href="/claude">Claude</a>');
     expect(bare).toContain('href="/mcp">MCP and API</a>');
     expect(demo).toContain('href="/r/ABC123">Try the demo room</a>');
-    expect(demo.match(/<li><a /g)).toHaveLength(17);
+    expect(demo.match(/<li><a /g)).toHaveLength(20);
     const fine = bare.match(/<p class="foot__fine foot__fine--links">([\s\S]*?)<\/p>/)?.[1];
     expect(fine).toMatch(/© .*HURYN.*href="\/terms">Terms of Use.*href="\/privacy">Privacy.*Essential cookies only/);
   });
@@ -35,7 +35,7 @@ describe("public footer navigation", () => {
     expect(publicFooterGroups("ABC123").map(group => group.links.map(link => link.href))).toEqual([
       ["/live-qa", "/polls", "/ai-moderation", "/custom-branding", "/pricing", "/r/ABC123"],
       ["/zoom", "/google-meet", "/google-slides", "/chatgpt", "/claude", "/mcp"],
-      ["/docs", "/brand", "/support", "https://staygreen.io/s/askone", "https://github.com/phuryn/askone"],
+      ["/docs", "/slido-alternative", "/mentimeter-alternative", "/about", "/brand", "/support", "https://staygreen.io/s/askone", "https://github.com/phuryn/askone"],
     ]);
   });
 
