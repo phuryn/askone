@@ -9,12 +9,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // its limits. Live Clerk readiness, checkout and layout belong to browser tests.
 const mocks = vi.hoisted(() => ({
   caller: vi.fn(),
+  headers: vi.fn(),
   pricing: vi.fn(),
   free: { planName: "Free", openRoomLimit: 3, participantCap: 275 },
   premium: { planName: "Premium", openRoomLimit: 12, participantCap: 2500 },
 }));
 // Rendering a whole public page renders its header, whose theme switch reads the router.
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/headers", () => ({ headers: mocks.headers }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/session", () => ({ currentCaller: mocks.caller }));
 vi.mock("@/app/branding-actions", () => ({ dismissBrandingBanner: vi.fn() }));
 vi.mock("@/lib/plan", () => ({ FREE: mocks.free, PREMIUM: mocks.premium }));
@@ -42,6 +45,7 @@ function expectBrandingScopes(offer: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.caller.mockResolvedValue(null);
+  mocks.headers.mockResolvedValue(new Headers());
   mocks.pricing.mockImplementation(({ for: payer }: { for: string }) =>
     createElement("div", { "data-clerk-payer": payer }));
   Object.assign(mocks.free, { openRoomLimit: 3, participantCap: 275 });
@@ -76,16 +80,24 @@ describe("public pricing offer", () => {
     expect(summary(html)).toMatch(/participant limits apply separately to each room/i);
     expect(summary(html)).toMatch(/no monthly participant pool or monthly reset/i);
     expect(summary(html)).toMatch(/open-room limits .* still apply/i);
-    // The front door (2026-12-13): public pages read no session, so the server
-    // sends the signed-out action to everyone and the browser swaps in "Go to
-    // your rooms" from Clerk's cookie (`usePublicSignedIn`, `site-nav.test.ts`).
+    // The public links depend on the cookie hint. A mocked caller alone
+    // leaves the signed-out links in the first HTML.
     expect(html).toContain('href="/sign-up"');
     expect(html).not.toContain('href="/rooms"');
     expect(mocks.caller).not.toHaveBeenCalled();
   });
 
+  it("renders the member links from the cookie without reading the session", async () => {
+    mocks.headers.mockResolvedValue(new Headers({ cookie: "__client_uat=0; __client_uat_test=123" }));
+    const html = renderToStaticMarkup(await PricingPage());
+    expect(html.match(/>Your rooms<\/a>/g)).toHaveLength(2);
+    expect(html).toMatch(/<a\b[^>]*href="\/rooms"[^>]*>Go to your rooms<\/a>/);
+    expect(html).not.toContain('href="/sign-up"');
+    expect(mocks.caller).not.toHaveBeenCalled();
+  });
+
   it("puts the same server offer above the landing page's organization table", async () => {
-    const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" }));
+    const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const pricing = renderToStaticMarkup(await PricingPage());
     expect(landing).toContain('id="pricing"');
     expect(landing.match(/data-clerk-payer="organization"/g)).toHaveLength(1);
@@ -110,7 +122,7 @@ describe("public pricing offer", () => {
   it("retains Free and Premium capacity information when Clerk emits no server cards", async () => {
     mocks.pricing.mockReturnValue(null);
     for (const html of [
-      renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" })),
+      renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false })),
       renderToStaticMarkup(await PricingPage()),
     ]) {
       expect(html).not.toContain("data-clerk-payer");
@@ -158,7 +170,7 @@ describe("public pricing offer", () => {
 
 describe("landing claims", () => {
   it("offers all three moderation modes on every plan without changing the pricing promise", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" }));
+    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const ledeMarkup = html.match(/<p class="lander__lede">([\s\S]*?)<\/p>/)?.[1];
     expect(ledeMarkup, "the server-rendered hero lede").toBeDefined();
     const lede = text(ledeMarkup!);
@@ -173,13 +185,13 @@ describe("landing claims", () => {
   });
 
   it("names every text the classifier receives on What the AI sees", () => {
-    const page = text(renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" })));
+    const page = text(renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false })));
     expect(page).toMatch(/the question text and the room(?:&#x27;|')s name and description go to\s+the model/);
     expect(page).toMatch(/Display names and new\s+word-cloud answers get a separate check in every room, with only the name or the answer\s+sent; one it refuses is not saved\./);
   });
 
   it("describes AI as a civility screen rather than a relevance judge", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" }));
+    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const comparisonItems = [...html.matchAll(/<div class="compare__item">[\s\S]*?<span>([\s\S]*?)<\/span><\/div>/g)]
       .map(match => text(match[1]));
     // Scope this assertion to the AI claim. The page's survey specimens may
@@ -193,7 +205,7 @@ describe("landing claims", () => {
   });
 
   it("renders the dated classifier measurement from its one exported source", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" }));
+    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const copy = text(html);
     expect(AI_MODERATION_MEASUREMENT.trim().length).toBeGreaterThan(0);
     expect(copy.split(AI_MODERATION_MEASUREMENT)).toHaveLength(2);
@@ -206,7 +218,7 @@ describe("landing claims", () => {
   });
 
   it("describes the current moderation, survey and closed-room capabilities without the old promises", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test" }));
+    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const copy = text(html);
     expect(copy).toMatch(/moderator handles questions and surveys.*never open or close rooms/);
     expect(copy).toMatch(/Choose whether to hold new questions for approval.*change it mid-session/);

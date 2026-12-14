@@ -94,12 +94,17 @@ const DEMO_COPY = {
  * the page. This describes a sample, not a guarantee. */
 export const AI_MODERATION_MEASUREMENT = "In our 100-question check on 9 December 2026: none of 55 civil questions rejected, 24 of 25 abusive, spam or nonsense ones caught and the other one held for a person; 20 deliberately ambiguous ones are read, not scored. Median 203 ms.";
 
-export function Landing({ origin, demoCode, demoQr }: { origin: string; demoCode?: string; demoQr?: JoinCode }) {
+export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
+  origin: string;
+  demoCode?: string;
+  demoQr?: JoinCode;
+  initialSignedIn: boolean;
+}) {
   const code = demoCode ?? SAMPLE_CODE;
   return (
     <Screen publicFooter={{ demoCode }}>
       <Lander>
-        <SiteNav />
+        <SiteNav initialSignedIn={initialSignedIn} />
 
         <LanderHero>
           <div>

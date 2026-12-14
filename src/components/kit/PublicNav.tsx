@@ -37,8 +37,7 @@ function openPanel(event: MouseEvent<HTMLButtonElement>) {
   positionPanel(event.currentTarget);
 }
 
-function PublicAccountLinks({ sheet = false }: { sheet?: boolean }) {
-  const signedIn = usePublicSignedIn();
+function PublicAccountLinks({ signedIn, sheet = false }: { signedIn: boolean; sheet?: boolean }) {
   const size = sheet ? undefined : "sm";
   if (signedIn) return <Btn variant="primary" size={size} tap fullLoad href="/rooms">Your rooms</Btn>;
 
@@ -49,7 +48,8 @@ function PublicAccountLinks({ sheet = false }: { sheet?: boolean }) {
   </>;
 }
 
-export function PublicNav({ demoCode }: { demoCode?: string }) {
+export function PublicNav({ demoCode, initialSignedIn }: { demoCode?: string; initialSignedIn: boolean }) {
+  const signedIn = usePublicSignedIn(initialSignedIn);
   const path = usePathname();
   const nav = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -177,7 +177,7 @@ export function PublicNav({ demoCode }: { demoCode?: string }) {
     </div>
     <div className="site-nav__actions">
       <ThemeSwitch />
-      <PublicAccountLinks />
+      <PublicAccountLinks signedIn={signedIn} />
       <MonoAction ref={menuButton} type="button" icon quiet className="site-nav__open" aria-label="Menu" aria-haspopup="dialog" aria-controls={SHEET_ID} onClick={() => {
         restoreSheetFocus.current = true;
         setSheetOpen(true);
@@ -207,7 +207,7 @@ export function PublicNav({ demoCode }: { demoCode?: string }) {
       </div>
       <ThemeSwitch labelled />
       <div className="site-nav__sheet-actions">
-        <PublicAccountLinks sheet />
+        <PublicAccountLinks signedIn={signedIn} sheet />
       </div>
     </Overlay>
   </LanderNav>;

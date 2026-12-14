@@ -5,9 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { usePathname } from "next/navigation";
 import { describe, expect, it, vi } from "vitest";
 import { publicFooterGroups } from "@/components/kit/public-navigation";
-import { hasClerkClientCookie } from "@/components/kit/usePublicSignedIn";
 import { SiteNav } from "@/components/screens/SiteNav";
 import { demoRoomCode } from "@/lib/demo-config";
+import { hasClerkClientCookie } from "@/lib/public-signed-in";
 
 vi.mock("next/navigation", () => ({ usePathname: vi.fn(), useRouter: vi.fn() }));
 vi.mock("@/lib/demo-config", () => ({ demoRoomCode: vi.fn() }));
@@ -17,10 +17,10 @@ const PANELS = /<div[^>]*id="public-nav-(product|works-with)"[^>]*>([\s\S]*?)<\/
 const SHEET = /<dialog\b[^>]*id="public-nav-sheet"[^>]*>/;
 const LAMP = /<span class="lamp[^"]*"><\/span>/g;
 
-function full(path = "/", demoCode?: string) {
+function full(path = "/", demoCode?: string, initialSignedIn = false) {
   vi.mocked(usePathname).mockReturnValue(path);
   vi.mocked(demoRoomCode).mockReturnValue(demoCode);
-  return renderToStaticMarkup(createElement(SiteNav));
+  return renderToStaticMarkup(createElement(SiteNav, { initialSignedIn }));
 }
 
 function parts(markup: string) {
@@ -43,6 +43,16 @@ describe("SiteNav", () => {
     expect(sheet.indexOf('theme-switch"')).toBeGreaterThan(sheet.indexOf(">Guides</a>"));
     expect(sheet.indexOf('theme-switch"')).toBeLessThan(sheet.indexOf(`href="${account[0]}"`, sheet.indexOf(">Guides</a>")));
     expect(sheet).toContain('class="mono-action mono-action--row theme-switch"');
+  });
+
+  it("server-renders Your rooms in the public bar and sheet with a signed-in hint", () => {
+    const { bar, sheet } = parts(full("/", undefined, true));
+    expect(order(bar)).toEqual(["AskOne", "Product", "Works with", "Pricing", "Guides", "Your rooms"]);
+    for (const section of [bar, sheet]) {
+      expect(section).toMatch(/<a\b[^>]*href="\/rooms"[^>]*>Your rooms<\/a>/);
+      expect(hrefs(section)).not.toContain("/sign-in");
+      expect(hrefs(section)).not.toContain("/sign-up");
+    }
   });
 
   // The dot is the logo's, so it is inside the way home: a tap on it goes home too (review gk-r2 #4).

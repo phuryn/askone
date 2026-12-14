@@ -4,6 +4,7 @@ import { Landing } from "@/components/screens/Landing";
 import { requestOrigin } from "@/lib/request";
 import { joinCode } from "@/lib/qr";
 import { HOME_TITLE, PITCH } from "@/lib/metadata";
+import { readPublicSignedIn } from "@/lib/public-signed-in-request";
 import { siteUrl } from "@/lib/site-url";
 import { homeStructuredData, jsonLd } from "@/lib/structured-data";
 
@@ -19,13 +20,14 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
+  const initialSignedIn = await readPublicSignedIn();
   const origin = await requestOrigin();
   const demoCode = demoRoomCode();
   const demoQr = demoCode ? await joinCode(`${origin}/r/${demoCode}`, false) : undefined;
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(homeStructuredData(siteUrl())) }} />
-      <Landing origin={origin} demoCode={demoCode} demoQr={demoQr} />
+      <Landing origin={origin} demoCode={demoCode} demoQr={demoQr} initialSignedIn={initialSignedIn} />
     </>
   );
 }

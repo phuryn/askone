@@ -12,6 +12,7 @@ import { PricingCta } from "@/components/screens/PricingCta";
 import { SiteNav } from "@/components/screens/SiteNav";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { demoRoomCode } from "@/lib/demo-config";
+import { readPublicSignedIn } from "@/lib/public-signed-in-request";
 
 /** Derived from the enforcement constants, like everything else on this page:
  *  a share card quoting a capacity the product does not enforce is the same
@@ -44,11 +45,12 @@ export const metadata: Metadata = {
  * and the enforced capacities in the server HTML without duplicating a price. */
 export const dynamic = "force-dynamic";
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const initialSignedIn = await readPublicSignedIn();
   return (
     <Screen publicFooter={{ demoCode: demoRoomCode() }}>
       <Lander>
-        <SiteNav />
+        <SiteNav initialSignedIn={initialSignedIn} />
 
         <LanderSection id="pricing">
           <LanderHead as="h1">Start free. Grow when you need to.</LanderHead>
@@ -57,7 +59,7 @@ export default function PricingPage() {
           {/* Clerk renders no control for a visitor with no session (measured
               2026-09-18), so the next step is ours. A member already has one —
               Clerk's own card — and is sent to their rooms instead. */}
-          <PricingCta />
+          <PricingCta initialSignedIn={initialSignedIn} />
           <LanderFine>
             Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.
           </LanderFine>

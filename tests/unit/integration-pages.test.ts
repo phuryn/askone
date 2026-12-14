@@ -23,7 +23,7 @@ import { bolded, links, markup, normalise, source, text } from "./support/docs";
 
 describe("Works with claims", () => {
   it("links the Claude product page from the landing page's integrations section", () => {
-    const landing = markup(() => createElement(Landing, { origin: "https://askone.test" }));
+    const landing = markup(() => createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const integrations = landing.match(/AskOne in meetings, presentations and AI chats[\s\S]*?<\/section>/)?.[0] ?? "";
     expect(integrations).toMatch(/href="\/claude"[^>]*>Claude<\/a>/);
     expect(integrations).toMatch(/href="\/mcp"[^>]*>MCP and API<\/a>/);

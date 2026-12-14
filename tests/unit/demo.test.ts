@@ -11,6 +11,7 @@ vi.mock("@/lib/db",()=>({db:()=>({rpc:mocks.rpc})}));
 vi.mock("@/lib/visitor",()=>({visitorTokenHash:mocks.cookie}));
 vi.mock("@/lib/session",()=>({currentCaller:vi.fn(),currentEntitlements:vi.fn()}));
 vi.mock("@/lib/request",()=>({requestOrigin:vi.fn(async()=>"https://askone.test")}));
+vi.mock("@/lib/public-signed-in-request", () => ({ readPublicSignedIn: async () => false }));
 import { Landing } from "@/components/screens/Landing";
 import { demoRoomCode } from "@/lib/demo-config";
 import { projectorView } from "@/lib/rooms";
@@ -36,7 +37,7 @@ it("renders the configured demo invitation and otherwise keeps the inert specime
     // The header reads the configured code itself, as the page that renders Landing does.
     vi.stubEnv("DEMO_ROOM_CODE", demoCode ?? "");
     const demoQr = demoCode ? await joinCode(`https://askone.test/r/${demoCode}`, false) : undefined;
-    const html=renderToStaticMarkup(createElement(Landing,{origin:"https://askone.test",demoCode,demoQr}));
+    const html=renderToStaticMarkup(createElement(Landing,{origin:"https://askone.test",demoCode,demoQr,initialSignedIn:false}));
     const heroCta=html.match(/<div class="lander__cta">([\s\S]*?)<\/div>/)?.[1];
     expect(heroCta).toBeDefined();
     const ctaAnchors=[...heroCta!.matchAll(/<a\s+([^>]+)>([^<]+)<\/a>/g)].map(match=>({
