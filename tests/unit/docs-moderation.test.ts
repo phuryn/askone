@@ -6,6 +6,7 @@ import { MAX_QUESTION_ANSWER } from "@/lib/limits";
 import { aiSwitchCopy, MODERATION_CHOICES, NAME_MODERATION_REFUSAL, NAME_MODERATION_SANCTION } from "@/lib/moderation-copy";
 import { newQuestionsLabel } from "@/lib/question-arrivals";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
+import { QUESTION_PIN_LABELS } from "@/lib/question-order";
 import { bolded, headings, links, markup, normalise, source, text } from "./support/docs";
 
 /** The guide as sentences: `text` leaves a space where a closing tag met punctuation. */
@@ -32,8 +33,6 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Moderate", HOST_ROOM],
   ["Audience view", HOST_ROOM],
   ["Answered", HOST_ROOM],
-  ["Unpin", MODERATED_QUESTIONS],
-  ["Up next", MODERATED_QUESTIONS],
   ["Comment", MODERATED_QUESTIONS],
   ["Edit comment", MODERATED_QUESTIONS],
   ["From the host", QUESTION_ANSWER],
@@ -74,11 +73,21 @@ describe("the Moderation guide quotes controls the product renders", () => {
 
   it.each(Object.keys(QUESTION_CONTROLS).filter(control => control !== "ask") as Array<keyof typeof QUESTION_CONTROLS>)("quotes the shared %s control", control => {
     expect(guide).toContain(QUESTION_CONTROLS[control]);
-    expect(MODERATED_QUESTIONS).toContain(`QUESTION_CONTROLS.${control}`);
+    const render = control === "pin" || control === "unpin"
+      ? 'QUESTION_CONTROLS[q.pinned ? "unpin" : "pin"]' : `QUESTION_CONTROLS.${control}`;
+    expect(MODERATED_QUESTIONS).toContain(render);
+  });
+
+  it("uses the same pin labels as the console and wall", () => {
+    expect(source("src/app/docs/moderation/page.tsx")).toContain("QUESTION_PIN_LABELS.top");
+    expect(source("src/app/docs/moderation/page.tsx")).toContain("QUESTION_PIN_LABELS.pinned");
+    expect(MODERATED_QUESTIONS).toContain("questionPinLabel(q, upNextId, !closed)");
+    expect(source("src/components/screens/ProjectorScreen.tsx")).toContain('questionPinLabel(q, upNextId, room.status === "open")');
   });
 
   it("pins every bold phrase", () => {
-    const pinned = new Set([...QUOTED.map(([quoted]) => quoted), ...VENDOR, ...EMPHASIS, ...Object.values(QUESTION_CONTROLS)]);
+    const pinned = new Set([...QUOTED.map(([quoted]) => quoted), ...VENDOR, ...EMPHASIS,
+      ...Object.values(QUESTION_CONTROLS), ...Object.values(QUESTION_PIN_LABELS)]);
     expect(bolded(html).filter(phrase => !pinned.has(phrase))).toEqual([]);
   });
 

@@ -73,12 +73,13 @@
    vertically; never clip the content to pretend an arbitrary room fits 16:9. */
 .screen--embed { min-height: 0; }
 .screen--embed .projector { min-height: 0; gap: var(--s-5); padding: var(--s-5); grid-template-columns: minmax(0, 1fr) 208px; }
-.screen--embed .projector__main, .screen--embed .projector__list { gap: var(--s-5); }
+.screen--embed .projector__main { gap: var(--s-5); }
+.screen--embed .projector__list { gap: var(--s-4); }
 .screen--embed .projector__title { font-size: var(--fs-display-m); }
-.screen--embed .projector__q, .screen--embed .projector__colhead { grid-template-columns: 36px minmax(0, 1fr) 52px; gap: var(--s-3); padding-bottom: var(--s-3); }
+.screen--embed .projector__q, .screen--embed .projector__colhead { grid-template-columns: 36px minmax(0, 1fr) minmax(var(--wall-embed-votes), max-content); gap: var(--s-3); padding-bottom: var(--s-2); }
 .screen--embed .projector__text, .screen--embed .projector__note, .screen--embed .projector__comment p { font-size: var(--fs-display-s); }
 .screen--embed .projector__rank, .screen--embed .projector__votes { font-size: var(--fs-numeral-m); }
-.screen--embed .projector__by { font-size: var(--fs-caption); }
+.screen--embed .projector__by { font-size: var(--fs-caption); margin-top: var(--s-1); }
 .screen--embed .projector__empty { gap: var(--s-4); }
 .screen--embed .projector__empty-title { font-size: var(--fs-display-l); }
 .screen--embed .projector__empty-lede, .screen--embed .projector__empty-cue { font-size: var(--fs-display-s); }
@@ -330,6 +331,7 @@
   white-space: nowrap;
 }
 .mono-action--btn:hover { background: var(--hover); }
+.mono-action--pin { inline-size: var(--question-pin-action); flex: none; justify-content: center; }
 
 /* Destructive on hover, one of the places --rose is allowed (`design/README.md`;
    `.btn--danger` above is the at-rest form). A ban reaches every room the workspace owns and takes the person's questions
@@ -656,7 +658,13 @@
 .qrow__comment-hint { display: inline-flex; align-items: baseline; gap: var(--s-2); }
 .qrow__comment-text { margin: var(--s-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--lh-body); }
 .qrow__meta { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
+.qrow__meta--pin { min-height: var(--question-pin-meta); flex-wrap: nowrap; }
+.qrow__meta--pin .chip { flex: none; }
 .qrow__by { font-family: var(--font-body); font-size: var(--fs-label); color: var(--mute); }
+.qrow__age { font-family: var(--font-body); font-size: var(--fs-label); color: var(--mute); white-space: nowrap; text-transform: none; font-variant-numeric: tabular-nums; flex: none; }
+.qrow__age:empty::before { content: "\00a0"; }
+.chip .qrow__age { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+.chip .qrow__age:empty::before { content: none; }
 /* The decisions a moderator can take on this question. Under the text rather
    than beside the vote: a moderator works down a column, and a control that
    moved with the length of the question is one they would have to hunt for. */
@@ -718,9 +726,12 @@
    browser's own menu alone in such a browser, and the logo files stay a link
    away. The footer provides the public navigation without the header menus.
    A More menu stays drawn, because its box is the only way to its
-   actions, such as Export (review gk-r2 #2). */
+   actions, such as Export (review gk-r2 #2). On the presenter's wall it would
+   lie over Pin and Mark answered and take their clicks (round 38 #1), so the
+   wall drops its More there: Send back stays on the console. */
 @supports not selector(:popover-open) {
-  .overlay--logo, .overlay--nav-panel, .site-nav__group { display: none; }
+  .overlay--logo, .overlay--nav-panel, .site-nav__group,
+  .projector__tools [popovertarget], .projector__tools .overlay--popover { display: none; }
 }
 .overlay--popover {
   width: max-content;
@@ -1492,11 +1503,11 @@ a.survey__promo:hover { color: var(--text); }
   font-size: var(--fs-caption);
   color: var(--mute);
 }
-.qr--lg .qr__code { width: 260px; height: 260px; }
+.qr--lg .qr__code { width: var(--wall-qr-size); height: var(--wall-qr-size); }
 
 /* ── 20. Projector — the room, read from the back of the hall ───────── */
-/* The public projector is read-only. The member wall reserves a wider vote
-   column for controls, so revealing them keeps the rank and count in place. */
+/* The public projector is read-only. The member wall reserves space for
+   controls, so revealing them keeps the question and count in place. */
 
 .projector {
   color: var(--text);
@@ -1544,7 +1555,13 @@ a.survey__promo:hover { color: var(--text); }
 .projector__note { margin: 0; font-size: 36px; line-height: 1.24; color: var(--mute); font-family: var(--font-display); }
 /* The asker's name: 20px is under the 24px at which 3:1 would do, so it takes
    --mute (6.0:1 on the wall's house) rather than --faint (3.0:1). */
-.projector__by { display: block; margin-top: var(--s-3); font-size: 20px; color: var(--mute); }
+.projector__by { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-3); font-size: 20px; color: var(--mute); }
+.projector__by-name, .qrow__meta--pin .qrow__by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.projector__by .qrow__age { font-size: inherit; }
+/* The pin is inline with the label's text, which supplies the byline baseline. */
+.projector__flag { flex: none; white-space: nowrap; font-family: var(--font-body); }
+.projector__flag .icon { margin-inline-end: var(--s-1); }
+.projector__q--held-space { border-color: transparent; }
 /* The open wall's empty state: the one instruction a whole room reads, so it
    is the largest type on the wall, then the lede in the reading face, then the
    cue pointing at the code in the accent. It fills the column so the base
@@ -1571,7 +1588,8 @@ a.survey__promo:hover { color: var(--text); }
 .presenting-bar--member[inert] { visibility: hidden; }
 .projector--present { min-height: 0; flex: 1; }
 .projector--present :is(.projector__q, .projector__colhead) {
-  grid-template-columns: 68px minmax(0, 1fr) var(--wall-present-votes);
+  grid-template-columns: var(--wall-present-rank) minmax(0, 1fr) var(--wall-present-votes);
+  gap: var(--s-4);
 }
 .projector--present .projector__text { overflow-wrap: anywhere; }
 /* The hover band fills a row from the rule above it to the rule below (owner,
@@ -1581,36 +1599,45 @@ a.survey__promo:hover { color: var(--text); }
    head's too, so the count stays under *Votes*. */
 .projector--present .projector__list { gap: 0; }
 .projector--present .projector__q { padding-top: var(--s-6); }
-.projector--present :is(.projector__q, .projector__colhead) { padding-inline: var(--s-5); }
-.projector__votecell { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-4); }
+.projector--present :is(.projector__q, .projector__colhead) { padding-inline: var(--s-3); }
+.projector__votecell { display: grid; justify-items: end; }
+.projector__votecell .projector__votes { grid-row: 1; }
 .projector__tools {
   display: flex;
+  flex: none;
   gap: var(--s-2);
-  min-height: var(--wall-present-tool);
+  min-height: var(--tap);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur) var(--ease);
 }
-.projector__tools > .mono-action--icon { width: var(--wall-present-tool); height: var(--wall-present-tool); }
+.projector__tools > .mono-action--icon { width: var(--tap); height: var(--tap); }
+/* `:popover-open` gets rules of its own: `:has()` refuses a selector it cannot
+   parse, and a browser without popovers (Safari before 17, Firefox before 125)
+   would drop the hover and focus reveal with it (round 37 #1). */
 .presenter[data-active] .projector__q:hover .projector__tools,
-.projector__tools:has(:focus-visible, :popover-open) { opacity: 1; pointer-events: auto; }
+.projector__tools:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.projector__tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
 .presenter[data-active] .projector__q:hover:has(.projector__tools button),
-.projector__q:has(.projector__tools :is(:focus-visible, :popover-open)) {
+.projector__q:has(.projector__tools :focus-visible) {
   background: var(--hover);
 }
-/* Between the phone layout and a full wall the main column is too narrow for
-   the 212px vote column: at 980px a question had 160px and broke inside its
-   words. Here the tools take the touch size and the rank a narrower column,
-   so a question keeps 236px at 980 and 280px at a 1024px projector. */
-@media (min-width: 721px) and (max-width: 1199px) {
-  .projector--present :is(.projector__q, .projector__colhead) {
-    grid-template-columns: 56px minmax(0, 1fr) var(--wall-present-votes-mid);
-    gap: var(--s-4);
-    padding-inline: var(--s-3);
+.projector__q:has(.projector__tools :popover-open) { background: var(--hover); }
+/* Above phone width, the three touch targets sit below the count in a 144px
+   rail. At 980px and 1024px the question gets 373px and 406px, up from
+   stage 1's 236px and 280px. At 1280px it gets 568px, up from 460px.
+   Keep that reading width even when all three tools and four digits are
+   shown, and reserve their space even when the tools are hidden. */
+@media (width > 720px) {
+  .projector--present {
+    grid-template-columns: minmax(0, 1fr) var(--wall-present-side);
+    column-gap: max(var(--s-7), var(--wall-present-gutter));
+    padding-inline: var(--wall-present-gutter);
   }
-  .projector--present .projector__tools { min-height: var(--tap); }
-  .projector--present .projector__tools > .mono-action--icon { width: var(--tap); height: var(--tap); }
-  .projector--present .projector__votecell { gap: var(--s-2); }
+  /* The tools can use part of the row's lower inset. The 9px still leaves
+     clearance above a host comment (13px gap) or row rule (20px inset). */
+  .projector__votecell { margin-block-end: calc(-1 * var(--s-3)); }
+  .projector__votecell .projector__votes { line-height: var(--lh-tight); }
 }
 .projector .projector__q--answered .projector__rank { color: var(--mint); }
 .projector .projector__q--answered :is(.projector__text, .projector__votes) { color: var(--mute); }
@@ -1642,6 +1669,7 @@ a.survey__promo:hover { color: var(--text); }
   color: var(--amber-text);
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .projector__comment {
   grid-column: 2 / 4;
@@ -2033,6 +2061,7 @@ main.reading {
   padding-bottom: var(--s-2);
 }
 .shot__wall .projector__text { font-size: var(--fs-body); }
+.shot__wall .projector__by { font-size: var(--fs-label); }
 .shot__wall :is(.projector__votes, .projector__rank, .projector__votes-label) { font-size: var(--fs-caption); }
 .shot__person {
   display: grid;
@@ -2223,13 +2252,6 @@ main.reading {
   .projector { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); padding: var(--s-6) var(--s-5); }
   .projector__title { font-size: var(--fs-display-m); }
   .projector__q, .projector__colhead { grid-template-columns: 34px minmax(0, 1fr) 56px; gap: var(--s-4); }
-  .projector--present :is(.projector__q, .projector__colhead) {
-    grid-template-columns: 34px minmax(0, 1fr) var(--wall-present-votes-small);
-    padding-inline: var(--s-3);
-  }
-  .projector__tools { min-height: var(--tap); }
-  .projector__tools > .mono-action--icon { width: var(--tap); height: var(--tap); }
-  .projector__votecell { gap: var(--s-2); }
   .projector__rank { font-size: 20px; }
   .projector__text { font-size: 19px; }
   .projector__note { font-size: 19px; }
@@ -2277,6 +2299,16 @@ main.reading {
   .prose { padding: var(--s-6) var(--s-5) var(--s-8); }
   .foot__inner { padding: var(--s-5); }
   .foot__fine { margin-left: 0; flex: 1 0 100%; }
+}
+@media (max-width: 720px) {
+  .projector--present :is(.projector__q, .projector__colhead) {
+    grid-template-columns: var(--tap) minmax(0, 1fr) var(--wall-present-votes-narrow);
+    gap: var(--s-2);
+    padding-inline: var(--s-3);
+  }
+  .projector--present .projector__votecell { display: contents; }
+  .projector--present .projector__tools { grid-column: 2 / 4; grid-row: 2; justify-self: end; }
+  .projector--present .projector__votes { grid-column: 3; grid-row: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2328,6 +2360,7 @@ main.reading {
    added after everything, so nothing already on screen moves. */
 .screen:has(.feed-new > .btn) { padding-bottom: calc(var(--tap) + var(--s-6) * 2 + env(safe-area-inset-bottom, 0px)); }
 .feed-start { height: 0; outline: none; }
+.feed-rows { display: contents; }
 .feed-end { margin: 0; padding: var(--s-5) var(--s-6); border-top: 1px solid var(--line); color: var(--mute); font-family: var(--font-body); font-size: var(--fs-body-s); }
 /* The pager under a question list takes the rows' own inset, so its button lines
    up with their numbers; bare, it sat on the panel's edge and touched the last
@@ -2650,6 +2683,7 @@ main.reading {
 }
 .brand-preview .survey--large .survey__label,
 .brand-preview .projector__text { font-size: var(--fs-body); }
+.brand-preview .projector__by { font-size: var(--fs-label); }
 .brand-preview .survey--large .survey__foot,
 .brand-preview .projector__rank, .brand-preview .projector__votes-label { font-size: var(--fs-caption); }
 /* Phase 015 stage 2 */

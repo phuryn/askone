@@ -8,6 +8,8 @@ import { docsEntry } from "@/lib/docs";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { MAX_QUESTION_ANSWER } from "@/lib/limits";
 import { MODERATION_CHOICES, NAME_MODERATION_REFUSAL, NAME_MODERATION_SANCTION } from "@/lib/moderation-copy";
+import { QUESTION_CONTROLS } from "@/lib/question-controls";
+import { QUESTION_PIN_LABELS } from "@/lib/question-order";
 
 const GUIDE = docsEntry("/docs/moderation");
 const sections = {
@@ -125,8 +127,10 @@ export default function ModerationPage() {
               The row stays in place and offers <strong>Undo</strong> for eight seconds.
             </li>
             <li>
-              <strong>Pin</strong> marks an approved question <strong>Up next</strong> for the whole
-              room; <strong>Unpin</strong> clears it.
+              Use <strong>{QUESTION_CONTROLS.pin}</strong> on an approved question to bring it to the front.
+              The top pin reads <strong>{QUESTION_PIN_LABELS.top}</strong> in an open room. Other pins,
+              including every pin in a closed room, read <strong>{QUESTION_PIN_LABELS.pinned}</strong>.
+              Use <strong>{QUESTION_CONTROLS.unpin}</strong> to clear the pin.
             </li>
             <li>
               <strong>Mark answered</strong> moves a question to the Answered view, for everyone;{" "}
@@ -152,9 +156,11 @@ export default function ModerationPage() {
           </ul>
           <p>
             To moderate from the wall, choose <strong>Open projector</strong>. Hover over a question or
-            Tab to its controls. Use the check for <strong>Mark answered</strong> or the return arrow
+            Tab to its controls. Use <strong>{QUESTION_CONTROLS.pin}</strong> or <strong>{QUESTION_CONTROLS.unpin}</strong>{" "}
+            beside the check for <strong>Mark answered</strong>. Use the return arrow
             for <strong>Mark unanswered</strong>. On an open question, the <strong>&hellip;</strong> menu
-            offers <strong>Send back</strong>. You have eight seconds to choose <strong>Undo</strong>.
+            offers <strong>Send back</strong> (in Safari 16 and older, send a question back from the
+            console). You have eight seconds to choose <strong>Undo</strong>.
             Answered questions give up their rank and fill spare spaces below the open ones.
           </p>
         </GuideStep>

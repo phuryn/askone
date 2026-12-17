@@ -34,7 +34,7 @@ export type ZoomStartResult = z.infer<typeof rpcStartSchema>;
 export type ZoomRoomSummary = z.infer<typeof summarySchema>;
 const panelSchema = z.object({ room: summarySchema, waitingCount: z.number().int().nonnegative(),
   waiting: z.array(z.object({ id: z.uuid(), text: z.string().max(MAX_QUESTION),
-    byName: z.string().max(MAX_DISPLAY_NAME).nullable() })).max(ZOOM_WAITING_PAGE_SIZE) });
+    byName: z.string().max(MAX_DISPLAY_NAME).nullable(), createdAt: z.iso.datetime({ offset: true }).optional() })).max(ZOOM_WAITING_PAGE_SIZE) });
 export type ZoomHostPanel = z.infer<typeof panelSchema>;
 
 /** Internal server credential. No caller, token, Zoom uid, profile or meeting

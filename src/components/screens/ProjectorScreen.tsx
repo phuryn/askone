@@ -14,6 +14,7 @@ import {
   ProjectorList,
   ProjectorMain,
   ProjectorQuestion,
+  ProjectorQuestionSpace,
   ProjectorSide,
   ProjectorTitle,
   ProjectorUrl,
@@ -23,7 +24,9 @@ import {
 } from "@/components/kit";
 import type { JoinCode } from "@/lib/qr";
 import type { Question, PublicRoom } from "@/lib/rooms";
+import { questionPinLabel, rankQuestions } from "@/lib/question-order";
 import { publicSurveyDisplay, type PublicSurvey } from "@/lib/surveys";
+import { QuestionAge, QuestionAgeClock } from "./QuestionAge";
 
 /** Screen 3 · the projector. The room as the back row reads it: the top
  *  questions, the join code, and nothing to touch.
@@ -33,18 +36,18 @@ import { publicSurveyDisplay, type PublicSurvey } from "@/lib/surveys";
  *  the phones. */
 const SHOWN = 8;
 
+export function projectorSlots(compact: boolean, hasSurveys: boolean) {
+  return compact ? (hasSurveys ? 1 : 3) : hasSurveys ? 5 : SHOWN;
+}
+
+export type ProjectorRow = { id: string; question?: Question; minHeight?: number };
+
 /** Host comments stay beneath their question. An open question's two-line wall
  * preview always costs two slots; an answered question shows the full text and
  * keeps the length-based cost. With no comment every item still costs one,
  * preserving the shipped order and occupancy exactly. */
 export function projectorQuestions(questions: Question[], slots: number): Question[] {
-  const ordered = [...questions].sort((a, b) => {
-    const aDone = a.status === "answered";
-    const bDone = b.status === "answered";
-    if (aDone !== bDone) return aDone ? 1 : -1;
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return b.votes - a.votes;
-  });
+  const ordered = rankQuestions(questions, "top");
   const shown: Question[] = [];
   let occupied = 0;
   for (const question of ordered) {
@@ -67,6 +70,7 @@ export function projectorQuestions(questions: Question[], slots: number): Questi
 export function ProjectorScreen({
   room,
   questions,
+  upNextId = null,
   surveys,
   code,
   compact = false,
@@ -74,24 +78,23 @@ export function ProjectorScreen({
 }: {
   room: PublicRoom;
   questions: Question[];
+  upNextId?: string | null;
   surveys: PublicSurvey[];
   code: JoinCode;
   compact?: boolean;
-  presenter?: { bar: ReactNode; toast: ReactNode; controls: (question: Question) => ReactNode };
+  presenter?: { rows: ProjectorRow[]; bar: ReactNode; toast: ReactNode; controls: (question: Question) => ReactNode };
 }) {
   // A call's 16:9 stage is read at arm's length. Keep the same ranked prefix
   // and every survey; spend fewer Q&A slots instead of clipping question text.
-  const ranked = projectorQuestions(questions, compact ? (surveys.length > 0 ? 1 : 3) : surveys.length > 0 ? 5 : SHOWN);
+  const ranked: ProjectorRow[] = presenter?.rows ?? projectorQuestions(questions, projectorSlots(compact, surveys.length > 0))
+    .map(question => ({ id: question.id, question }));
 
   let rank = 0;
   const ended = room.status === "closed";
 
   return (
     <Screen projector compact={compact}>
-      {presenter ? <div className="presenting-strip">
-        <div className="presenting-strip__ground" data-theme="dark" aria-hidden="true" />
-        {presenter.bar}
-      </div> : null}
+      {presenter?.bar}
       <Projector ended={ended} present={Boolean(presenter)}>
         <ProjectorMain>
           {/* Letterhead, above the name, in every state (owner decision,
@@ -104,11 +107,11 @@ export function ProjectorScreen({
           {room.branded && <RoomLogo wall logoKey={room.logoKey} />}
           <ProjectorTitle tabIndex={presenter ? -1 : undefined}>{room.name}</ProjectorTitle>
           {/* Closed says so first, in the main column (owner, `2026-11-07`).
-              "The questions stay readable" only where some are on the wall;
+              "The questions stay readable" only where the public snapshot has some;
               with none, the line the closed wall already said, because this
               feed is filtered and cannot say whether any were asked
               (`tests/support/claims.ts`). */}
-          {ended && <ProjectorEnded>{ranked.length > 0
+          {ended && <ProjectorEnded>{questions.length > 0
             ? "The questions stay readable at the address under the code."
             : "The queue is empty."}</ProjectorEnded>}
           {surveys.map(survey => <Survey key={survey.id} id={survey.id} question={survey.question} status={survey.status}
@@ -155,16 +158,22 @@ export function ProjectorScreen({
                   : "Scan the code to ask from your phone. No account, no app. Vote for the ones you want answered, and the top questions rise."}
               </ProjectorEmpty>
           ) : (
-            <ProjectorList>
-              {ranked.map((q) => {
+            <QuestionAgeClock><ProjectorList>
+              {ranked.map(({ id, question: q, minHeight }) => {
+                if (!q) return <ProjectorQuestionSpace key={id} minHeight={minHeight} />;
                 const answered = q.status === "answered";
+                const ageAt = answered ? q.answeredAt : q.createdAt;
                 if (!answered) rank += 1;
                 return (
                   <ProjectorQuestion
                     key={q.id}
+                    id={presenter ? q.id : undefined}
+                    minHeight={minHeight}
                     rank={answered ? <Icon glyph={Check} size={26} /> : pad(rank)}
                     text={q.text}
                     by={q.byName ?? undefined}
+                    age={ageAt ? <QuestionAge at={ageAt} kind={answered ? "answered" : "asked"} /> : undefined}
+                    pinLabel={questionPinLabel(q, upNextId, room.status === "open")}
                     votes={q.votes}
                     answer={q.answer}
                     answered={answered}
@@ -173,7 +182,7 @@ export function ProjectorScreen({
                   />
                 );
               })}
-            </ProjectorList>
+            </ProjectorList></QuestionAgeClock>
           ))}
           {/* The offer and, in a moderated room, why a question is not on the
               wall the moment it is asked. Footer, not under the name (L2). */}

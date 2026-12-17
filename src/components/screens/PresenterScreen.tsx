@@ -1,27 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Check, Copy, MoreHorizontal, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy, MoreHorizontal, Pin, PinOff, Undo2 } from "lucide-react";
 import { Btn, Icon, MonoAction, Overlay, type OverlayHandle } from "@/components/kit";
 import { Toast } from "@/components/kit/Toast";
 import { brandCss } from "@/lib/brand-scale";
 import {
-  PRESENTER_POLL_MS, PRESENTER_TRANSITIONS, PRESENTER_UNDO_MS, QUESTION_MOVED_ON,
+  PRESENTER_ACTIONS, PRESENTER_POLL_MS, PRESENTER_UNDO_MS, QUESTION_MOVED_ON,
   type PresenterAction, type PresenterChange, type PresenterUndo,
 } from "@/lib/presenter-controls";
 import type { JoinCode } from "@/lib/qr";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
 import type { ProjectorView, Question } from "@/lib/rooms";
 import { THEME_COLORS } from "@/lib/theme";
-import { ProjectorScreen } from "./ProjectorScreen";
+import { projectorQuestions, projectorSlots, ProjectorScreen, type ProjectorRow } from "./ProjectorScreen";
 import { createPresenterPointerGuard } from "./presenter-pointer";
 import { PRESENTING_IDLE_MS, usePresentingActivity } from "./usePresentingActivity";
+import { useQuestionListActivity } from "./useQuestionListActivity";
 
 type Feed = { view: ProjectorView; undo?: PresenterUndo };
 type Notice = { text: string; undo?: PresenterUndo };
-type WriteRender = { view: ProjectorView; focus?: "undo" | { questionId: string } };
+type WriteRender = { view: ProjectorView; focus?: "undo" | { questionId: string; pin: boolean } };
 type PollFocus = { view: ProjectorView; control: HTMLButtonElement; primary?: HTMLButtonElement | null };
 const REQUEST_TIMEOUT = 10_000;
+const BAR_HIDE_DELAY_MS = 500;
 const ROW_FOCUS = ".projector__tools button:focus-visible";
 const TOAST_FOCUS = ".toast :focus-visible";
 
@@ -31,8 +33,13 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   const [notice, setNotice] = useState<Notice | null>(null);
   const [copied, setCopied] = useState(false);
   const [pointer] = useState(createPresenterPointerGuard);
-  const visible = usePresentingActivity({ pointerOnly: true });
+  const rowToolsActive = usePresentingActivity({ pointerOnly: true });
   const shell = useRef<HTMLDivElement>(null);
+  const { listActive, preserveFocusOnReorder } = useQuestionListActivity(shell, ".projector__list");
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<Pick<ProjectorRow, "id" | "minHeight">[] | null>(null);
+  const displayed = useRef<Pick<ProjectorRow, "id" | "minHeight">[]>([]);
+  const lastOrder = useRef<string | undefined>(undefined);
   const writeRender = useRef<WriteRender | null>(null);
   const pollFocus = useRef<PollFocus | null>(null);
   const poll = useRef<AbortController | null>(null);
@@ -41,6 +48,12 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   const path = `/rooms/${initial.room.code}`;
   const url = `${path}/present/state`;
   const themeColor = view.room.brand?.dark.tokens["--house"] ?? THEME_COLORS.dark;
+  const acting = listActive || busy || Boolean(notice?.undo);
+  const latest = new Map([...(view.heldQuestions ?? []), ...view.questions].map(q => [q.id, q]));
+  const rows: ProjectorRow[] = held
+    ? held.map(row => ({ ...row, question: latest.get(row.id) }))
+    : projectorQuestions(view.questions, projectorSlots(false, view.surveys.length > 0))
+      .map(question => ({ id: question.id, question }));
 
   const focusWall = useCallback(() => {
     shell.current?.querySelector<HTMLElement>(".projector__title")?.focus();
@@ -58,6 +71,26 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   }, [focusWall]);
 
   useLayoutEffect(() => {
+    if (acting && !held) {
+      setHeld(displayed.current);
+      return;
+    }
+    if (!acting && held) {
+      preserveFocusOnReorder(focusWall);
+      setHeld(null);
+      return;
+    }
+    const order = rows.map(({ id, question }) => `${id}:${question?.status ?? ""}`).join(",");
+    if (lastOrder.current !== undefined && lastOrder.current !== order) pointer.hold();
+    lastOrder.current = order;
+    const elements = new Map(Array.from(shell.current?.querySelectorAll<HTMLElement>("[data-wall-question]") ?? [])
+      .map(node => [node.dataset.wallQuestion, node]));
+    displayed.current = rows.map(({ id, minHeight }) => ({
+      id, minHeight: elements.get(id)?.getBoundingClientRect().height ?? minHeight,
+    }));
+  });
+
+  useLayoutEffect(() => {
     const focused = pollFocus.current;
     if (focused?.view === view) {
       pollFocus.current = null;
@@ -73,21 +106,32 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     const write = writeRender.current;
     if (write?.view !== view) return;
     writeRender.current = null;
-    // The rows have just moved. A click at the old coordinates may now hit
-    // a different question, even though no pointer movement aimed it there.
-    pointer.hold();
     if (write.focus) {
       const selector = write.focus === "undo" ? ".toast button"
-        : `button[data-presenter-question="${CSS.escape(write.focus.questionId)}"]`;
+        : `button[${write.focus.pin ? "data-presenter-pin" : "data-presenter-question"}="${CSS.escape(write.focus.questionId)}"]`;
       const control = shell.current?.querySelector<HTMLButtonElement>(selector);
       if (control) control.focus();
       else focusWall();
     }
-  }, [view, pointer, focusWall]);
+  }, [view, focusWall]);
 
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor);
   }, [themeColor]);
+
+  useEffect(() => {
+    let width = window.innerWidth;
+    const resize = () => {
+      if (width === window.innerWidth) return;
+      width = window.innerWidth;
+      // Keep the held order while the wall reflows. Heights from the old
+      // width would otherwise keep shorter rows open until the tools fade.
+      displayed.current = displayed.current.map(({ id }) => ({ id }));
+      setHeld(current => current?.map(({ id }) => ({ id })) ?? null);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -102,28 +146,20 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   }, [copied]);
 
   useEffect(() => {
-    let keyboardActiveUntil = 0;
-    const keyPressed = () => { keyboardActiveUntil = performance.now() + PRESENTING_IDLE_MS; };
-    const controlsHeld = () => {
-      const wall = shell.current;
-      return wall?.querySelector(".projector__tools button:hover, .projector__tools :popover-open, .toast button:hover")
-        || (wall?.hasAttribute("data-active") && wall.querySelector(".projector:hover"))
-        || (performance.now() < keyboardActiveUntil && wall?.querySelector(`${ROW_FOCUS}, ${TOAST_FOCUS}`));
-    };
     async function refresh() {
-      if (!navigator.onLine || document.visibilityState !== "visible" || writing.current || poll.current || controlsHeld()
+      if (!navigator.onLine || document.visibilityState !== "visible" || writing.current || poll.current
         || Date.now() < retryAt.current) return;
       const request = new AbortController();
       poll.current = request;
       const timeout = setTimeout(() => request.abort("timeout"), REQUEST_TIMEOUT);
       try {
-        const response = await fetch(url, {
+        const query = new URLSearchParams(displayed.current.map(row => ["held", row.id]));
+        const response = await fetch(`${url}?${query}`, {
           cache: "no-store", redirect: "error", signal: request.signal, headers: { Accept: "application/json" },
         });
         if (response.status === 429) retryAt.current = Date.now() + Number(response.headers.get("Retry-After")) * 1000;
         const { view: next } = await readFeed(response);
-        // The host may have started interacting while the request was in flight.
-        if (!request.signal.aborted && !writing.current && !controlsHeld()) {
+        if (!request.signal.aborted && !writing.current) {
           const control = shell.current?.querySelector<HTMLButtonElement>(ROW_FOCUS);
           const primary = control?.closest(".projector__tools")?.querySelector<HTMLButtonElement>("[data-presenter-question]");
           if (control) pollFocus.current = { view: next, control, primary };
@@ -143,13 +179,11 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
       poll.current?.abort();
       hideControls();
     };
-    window.addEventListener("keydown", keyPressed, true);
     window.addEventListener("offline", disconnected);
     return () => {
       clearInterval(timer);
       poll.current?.abort();
       document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("keydown", keyPressed, true);
       window.removeEventListener("offline", disconnected);
     };
   }, [url, hideControls]);
@@ -157,6 +191,7 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   async function change(input: PresenterChange | PresenterUndo, text?: string, from?: HTMLButtonElement) {
     if (!available || writing.current) return;
     writing.current = true;
+    setBusy(true);
     poll.current?.abort();
     const undoing = "wasPinned" in input;
     // Leave keyboard focus on Undo while its request settles or the toast expires.
@@ -164,25 +199,29 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     try {
       const response = await fetch(url, {
         method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, held: displayed.current.map(row => row.id) }),
       });
       if (!response.ok) {
-        hideControls(response.status === 409 && undoing ? { text: QUESTION_MOVED_ON } : null);
+        hideControls(response.status === 409 || response.status === 404 ? { text: QUESTION_MOVED_ON } : null);
         return;
       }
       const next = await readFeed(response);
       if (!navigator.onLine) return;
       writeRender.current = { view: next.view };
       if (from === document.activeElement) {
-        writeRender.current.focus = !undoing && input.action === "sendBack" ? "undo" : { questionId: input.questionId };
+        writeRender.current.focus = !undoing && input.action === "sendBack" ? "undo" : {
+          questionId: input.questionId, pin: input.action === "pin" || input.action === "unpin",
+        };
       }
       setView(next.view);
       setAvailable(true);
-      setNotice(next.undo && text ? { text: `${PRESENTER_TRANSITIONS[input.action].notice} “${text}”`, undo: next.undo } : null);
+      setNotice(next.undo && text ? { text: `${PRESENTER_ACTIONS[input.action].notice} “${text}”`, undo: next.undo } : null);
     } catch {
       hideControls();
     } finally {
       writing.current = false;
+      setBusy(false);
     }
   }
 
@@ -195,7 +234,7 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     }
   }
 
-  return <div ref={shell} className="presenter" data-active={visible || undefined}
+  return <div ref={shell} className="presenter" data-active={rowToolsActive || undefined}
     onPointerMoveCapture={pointer.move}
     onClickCapture={event => {
       if (!pointer.allowsClick(event) && (event.target as Element).closest(".projector__tools button, .toast button")) {
@@ -205,14 +244,14 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     }}>
     {view.room.brand && <style nonce={nonce} data-room-brand="">{brandCss(view.room.brand)}</style>}
     <ProjectorScreen {...view} code={code} presenter={{
-      bar: <div className="presenting-bar presenting-bar--member" role="toolbar" aria-label="Presenting"
-        data-visible={available && visible || undefined} inert={!available}>
+      rows,
+      bar: <PresenterBar available={available}>
         <Btn variant="primary" size="sm" tap href={path} fullLoad>Back to the console</Btn>
         <Btn variant="ghost" size="sm" tap type="button" onClick={() => void copyWallLink()}>
           <Icon glyph={copied ? Check : Copy} size={15} />
           <span aria-live="polite">{copied ? "Public wall link copied" : "Copy the public wall link"}</span>
         </Btn>
-      </div>,
+      </PresenterBar>,
       controls: question => available && <PresenterRowControls question={question}
         onAction={(action, from) => void change({ action, questionId: question.id }, question.text, from)} />,
       toast: notice && <Toast action={notice.undo && available && <Btn variant="ghost" size="sm" tap type="button"
@@ -220,6 +259,53 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
         Undo
       </Btn>}>{notice.text}</Toast>,
     }} />
+  </div>;
+}
+
+function PresenterBar({ available, children }: { available: boolean; children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const touchTap = useRef(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [visibility, setVisibility] = useState<"visible" | "touch" | "hidden">("visible");
+  const hideAfter = useCallback((delay: number) => {
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setVisibility("hidden"), delay);
+  }, []);
+
+  useEffect(() => {
+    hideAfter(PRESENTING_IDLE_MS);
+    // A touch reveal stays available for the next tap on either button.
+    const dismissOnOutsideTouch = (event: PointerEvent) => {
+      if (event.pointerType === "touch" && !strip.current?.contains(event.target as Node)) {
+        setVisibility(current => current === "touch" ? "hidden" : current);
+      }
+    };
+    window.addEventListener("pointerdown", dismissOnOutsideTouch, true);
+    return () => {
+      window.removeEventListener("pointerdown", dismissOnOutsideTouch, true);
+      clearTimeout(hideTimer.current);
+    };
+  }, [hideAfter]);
+
+  function reveal(mode: "visible" | "touch") {
+    clearTimeout(hideTimer.current);
+    setVisibility(mode);
+  }
+
+  return <div ref={strip} className="presenting-strip"
+    onPointerEnter={event => { if (event.pointerType !== "touch") reveal("visible"); }}
+    onPointerLeave={event => { if (event.pointerType !== "touch") hideAfter(BAR_HIDE_DELAY_MS); }}
+    onPointerDown={event => { touchTap.current = event.pointerType === "touch"; }}
+    onClick={event => {
+      // Reveal after the browser has picked this tap's target. Revealing on
+      // pointerup can send the synthesized click to a previously hidden link.
+      if (!touchTap.current || event.detail === 0) return;
+      touchTap.current = false;
+      reveal("touch");
+    }}>
+    <div className="presenting-strip__ground" data-theme="dark" aria-hidden="true" />
+    <div className="presenting-bar presenting-bar--member" role="toolbar" aria-label="Presenting"
+      data-visible={available && visibility !== "hidden" || undefined} inert={!available}>{children}</div>
   </div>;
 }
 
@@ -242,6 +328,7 @@ function PresenterRowControls({ question, onAction }: {
   const [open, setOpen] = useState(false);
   const answered = question.status === "answered";
   const action = answered ? "markUnanswered" : "markAnswered";
+  const pin = question.pinned ? "unpin" : "pin";
   return <>
     <MonoAction type="button" icon title={QUESTION_CONTROLS[action]} aria-label={QUESTION_CONTROLS[action]}
       data-presenter-question={question.id}
@@ -249,6 +336,11 @@ function PresenterRowControls({ question, onAction }: {
       <Icon glyph={answered ? Undo2 : Check} size={20} />
     </MonoAction>
     {!answered && <>
+      <MonoAction type="button" icon title={QUESTION_CONTROLS[pin]} aria-label={QUESTION_CONTROLS[pin]}
+        data-presenter-pin={question.id}
+        onClick={event => onAction(pin, event.currentTarget)}>
+        <Icon glyph={question.pinned ? PinOff : Pin} size={20} />
+      </MonoAction>
       <MonoAction ref={more} type="button" icon aria-label="More actions" aria-expanded={open} aria-controls={menuId} popoverTarget={menuId}>
         <Icon glyph={MoreHorizontal} size={20} />
       </MonoAction>

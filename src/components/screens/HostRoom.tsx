@@ -74,6 +74,7 @@ export function HostRoom({
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
   questionSnapshot = null,
+  upNextId = null,
   aiReviewProgress = null,
   aiModerationPaused = false,
   surveys,
@@ -89,6 +90,7 @@ export function HostRoom({
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
   questionSnapshot?: string | null;
+  upNextId?: string | null;
   aiReviewProgress?: AiReviewProgress | null;
   aiModerationPaused?: boolean;
   surveys: Survey[];
@@ -227,7 +229,7 @@ export function HostRoom({
                 every row known rather than holding them all as arrivals. */}
             <ModeratedQuestions key={`${view}:${options.sort}:${options.cursor ?? ""}`}
               code={room.code} questions={questions} aiRejectedQuestions={aiRejectedQuestions}
-              aiRejectedCount={aiRejectedCount} snapshot={questionSnapshot} canModerate={canModerate} canBan={canBan} closed={closed}
+              aiRejectedCount={aiRejectedCount} snapshot={questionSnapshot} upNextId={upNextId} canModerate={canModerate} canBan={canBan} closed={closed}
               sort={options.sort} view={view} atEnd={!nextCursor} rankFrom={rankBefore(options.cursor)} />
             <FeedPages base={`/rooms/${room.code}`} cursor={options.cursor} nextCursor={nextCursor} sort={options.sort} view={view} />
           </Panel></div>}

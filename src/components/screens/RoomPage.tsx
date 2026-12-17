@@ -43,7 +43,8 @@ import { LiveRoomBrand } from "./LiveRoomBrand";
 import { FeedPages } from "./FeedPages";
 import { questionFeedHref, rankBefore, takesRank, type FeedOptions, type PublicFeedView } from "@/lib/feed";
 import { banTimeLeft } from "@/lib/ban";
-import { rankQuestions } from "@/lib/question-order";
+import { questionPinLabel, rankQuestions } from "@/lib/question-order";
+import { AnsweredQuestion, QuestionAge, QuestionAgeClock } from "./QuestionAge";
 import { actionsInFlight, attempt } from "@/lib/action-call";
 import { MAX_DISPLAY_NAME, MAX_QUESTION } from "@/lib/limits";
 import type { Question, PublicRoom } from "@/lib/rooms";
@@ -528,7 +529,7 @@ export function RoomPage(props: {
         </Tabs>
       )}
 
-      <Feed>
+      <QuestionAgeClock><Feed>
         {ranked.length === 0 ? (
           <Empty center>
                 {/* The same title in both states, because this screen cannot tell the
@@ -571,6 +572,7 @@ export function RoomPage(props: {
           ranked.map((q) => {
             const waiting = q.status === "pending";
             const answered = q.status === "answered";
+            const pinLabel = questionPinLabel(q, current?.upNextId ?? null, open);
             const rejected = q.status === "hidden" && q.moderationSource === "ai" && q.mine;
             if (takesRank(q.status)) rank += 1;
 
@@ -585,14 +587,12 @@ export function RoomPage(props: {
                 answer={q.answer ? <QuestionAnswer body={q.answer} answered={answered} /> : undefined}
                 meta={
                   <>
-                    {/* Pinned is a state, so its chip is neutral; and nothing is
-                        "up next" in a room that has closed (`2026-11-07`). */}
-                    {q.pinned && (
+                    {pinLabel && (
                       <Chip>
-                        <Icon glyph={Pin} size={10} /> {open ? "Up next" : "Pinned"}
+                        <Icon glyph={Pin} size={10} /> {pinLabel}
                       </Chip>
                     )}
-                    {answered && <Chip tone="answered">Answered</Chip>}
+                    {answered && <AnsweredQuestion at={q.answeredAt} />}
                     {waiting && (
                       <>
                         <Chip>Waiting for the host</Chip>
@@ -607,6 +607,7 @@ export function RoomPage(props: {
                     )}
                     {q.byName && <By>{q.byName}</By>}
                     {q.mine && <By>you asked this</By>}
+                    {!answered && <QuestionAge at={q.createdAt} />}
                   </>
                 }
                 vote={
@@ -622,7 +623,7 @@ export function RoomPage(props: {
             );
           })
         )}
-      </Feed>
+      </Feed></QuestionAgeClock>
       <FeedPages base={base} cursor={options.cursor} nextCursor={nextCursor} sort={tab} view={view} />
 
       {!open ? (

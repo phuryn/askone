@@ -13,10 +13,11 @@ export const SAMPLE_ROOM = {
   name: "Workshop Q&A",
   code: "TEAM45",
   questions: [
-    { text: "Can we see a worked example?", votes: 8 },
-    { text: "Will you share the slides afterwards?", votes: 5 },
+    { text: "Can we see a worked example?", votes: 8, age: "18 min ago" },
+    { text: "Will you share the slides afterwards?", votes: 5, age: "3 min ago" },
   ],
   waiting: "Where should I start if I missed the first session?",
+  waitingAge: " · 7 min",
   upcoming: { name: "Practice Q&A", code: "DRAFT0" },
   report: { approved: 1, answered: 1, waiting: 1 },
 } as const;

@@ -1,9 +1,9 @@
 import { Hourglass, ShieldCheck, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-  Btn, By, Chip, Choice, Choices, Cluster, Field, FieldGroup, FieldInput, FieldLine, FieldSend, Icon, Label,
+  Btn, Chip, Choice, Choices, Cluster, Field, FieldGroup, FieldInput, FieldLine, FieldSend, Icon, Label,
   Marquee, MarqueeFoot, Meter, Meters, MonoAction, Panel, PanelHead, PanelPane, PanelTitle,
-  ProjectorList, ProjectorQuestion, Qr, QRow, RoomHead, Stack, Vote, VoteCount,
+  ProjectorList, ProjectorQuestion, Qr, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
 } from "@/components/kit";
 import { Shot, type ShotFrame } from "@/components/kit/Shot";
 import { MEET_PRESENT_WALL } from "@/lib/embed";
@@ -22,8 +22,8 @@ function Audience() {
   return <Stack gap="var(--s-3)">
     <RoomHead as="div" name={room.name} live showTheme={false} stats={[]} />
     <div className="shot__questions">
-      {room.questions.map(({ text, votes }, index) =>
-        <QRow key={text} gutter={rank(index)} text={text} vote={<Vote type="button" count={votes} on={index === 0} />} />,
+      {room.questions.map(({ text, votes, age }, index) =>
+        <QRow key={text} gutter={rank(index)} text={text} meta={<QuestionAgeText>{age}</QuestionAgeText>} vote={<Vote type="button" count={votes} on={index === 0} />} />,
       )}
     </div>
     <Field input={<FieldInput aria-label="Ask a question" placeholder="Ask a question" />}
@@ -41,10 +41,11 @@ function Console() {
   const top = room.questions[0];
   return <Panel as="div">
     <PanelHead><PanelTitle as="p">Questions</PanelTitle><Chip tone="live"><Icon glyph={ShieldCheck} size={10} /> 1 waiting</Chip></PanelHead>
-    <QRow variant="pending" gutter={<Icon glyph={Hourglass} size={13} />} text={room.waiting} meta={<By>Waiting</By>} vote={<VoteCount count={0} />}
+    <QRow variant="pending" gutter={<Icon glyph={Hourglass} size={13} />} text={room.waiting}
+      meta={<Chip tone="live">Waiting for you<QuestionAgeText>{room.waitingAge}</QuestionAgeText></Chip>} vote={<VoteCount count={0} />}
       actions={<><Btn type="button" variant="primary" size="sm">{QUESTION_CONTROLS.approve}</Btn>
         <MonoAction type="button">{QUESTION_CONTROLS.reject}</MonoAction></>} />
-    <QRow gutter={rank(0)} text={top.text} vote={<VoteCount count={top.votes} />}
+    <QRow gutter={rank(0)} text={top.text} meta={<QuestionAgeText>{top.age}</QuestionAgeText>} vote={<VoteCount count={top.votes} />}
       actions={<><MonoAction type="button">{QUESTION_CONTROLS.pin}</MonoAction>
         <MonoAction type="button">{QUESTION_CONTROLS.markAnswered}</MonoAction></>} />
   </Panel>;
@@ -67,8 +68,8 @@ function Report() {
 function Wall({ join = false }: { join?: boolean }) {
   return <div className="shot__wall" data-theme="dark">
     <p>{room.name}</p>
-    <ProjectorList>{room.questions.map(({ text, votes }, index) =>
-      <ProjectorQuestion key={text} rank={rank(index)} text={text} votes={votes} answered={false} />,
+    <ProjectorList>{room.questions.map(({ text, votes, age }, index) =>
+      <ProjectorQuestion key={text} rank={rank(index)} text={text} votes={votes} answered={false} age={<QuestionAgeText>{age}</QuestionAgeText>} />,
     )}</ProjectorList>
     {join && <div className="shot__wall-join">
       <Qr code={joinCodePicture(sampleJoinUrl(room.code))} />
@@ -85,7 +86,7 @@ function AnonymousHost({ presentLabel }: { presentLabel?: string }) {
         <div className="shot__address"><Label>Join link</Label><p>{address(room.code)}</p></div>
       </Marquee>
       {presentLabel && <Btn type="button" variant="primary">{presentLabel}</Btn>}
-      <Label>Waiting for you</Label>
+      <Label>Waiting for you<QuestionAgeText>{room.waitingAge}</QuestionAgeText></Label>
       <p>{room.waiting}</p>
       <Cluster><Btn type="button" variant="ghost" size="sm">{QUESTION_CONTROLS.approve}</Btn>
         <Btn type="button" variant="ghost" size="sm">{HIDE_WAITING_QUESTION}</Btn></Cluster>

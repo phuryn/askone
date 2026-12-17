@@ -18,6 +18,7 @@ import { dayLabel, elapsedLabel, purgeLabel } from "./format";
 import { MAX_PREPARED_ROOMS } from "./limits";
 import { listSurveys } from "./member-surveys";
 import { roomReportForRoom } from "./member-room-report";
+import { topPinId } from "./question-order";
 import type { RoomReport } from "./room-report";
 import { toPublicSurvey, toSharedSurvey, type PublicSurvey, type Survey } from "./surveys";
 import { ROOM_PAGE_SIZE, type AudienceRoomView, type FeedKey, type FeedRead, type ParticipantWaitingState, type SharedFeedRow } from "./room-feed";
@@ -125,6 +126,8 @@ export type PublicRoom = Pick<Room, "code" | "name" | "status" | "here" | "cap" 
 export type ProjectorView = {
   room: PublicRoom;
   questions: Question[];
+  upNextId: string | null;
+  heldQuestions?: Question[];
   /** Compatibility projection of the legacy singular snapshot key. */
   survey: PublicSurvey | null;
   /** Every live survey, or the existing latest-public-close fallback. */
@@ -168,6 +171,7 @@ export type HostRoomView = {
   aiRejectedQuestions: Question[];
   aiRejectedCount: number;
   questionSnapshot: string | null;
+  upNextId: string | null;
   aiReviewProgress: import("./moderation-copy").AiReviewProgress | null;
   aiModerationPaused: boolean;
   /** The close email's receipt, read only for an administrator's closed console. */
@@ -444,13 +448,29 @@ export async function projectorView(code: string): Promise<ProjectorView | null>
 
 /** The presenter authorizes the room before calling this. The same wall feed
  * and slot budget apply, but its poll never runs the demo's lazy reset. */
-export async function presenterSnapshot(code: string): Promise<ProjectorView | null> {
-  return wallSnapshot(code, false);
+export async function presenterSnapshot(code: string, roomId: string, held: string[] = []): Promise<ProjectorView | null> {
+  const view = await wallSnapshot(code, false);
+  if (!view) return null;
+  const missing = held.filter(id => !view.questions.some(q => q.id === id));
+  if (missing.length === 0 || view.room.status === "prepared") return view;
+  // A row can fall off the prefix after a vote or a new pin. Read only the
+  // requested public rows in the authorized room before dropping its slot.
+  const { data, error } = await db().from("questions")
+    .select("id,body,status,pinned,vote_count,created_at,answer_body,marked_answered_at,participants!questions_participant_id_fkey(display_name)")
+    .eq("room_id", roomId).in("id", missing).in("status", ["approved", "answered"]);
+  if (error) throw error;
+  return { ...view, heldQuestions: data.map(q => ({
+    id: q.id, text: q.body, status: q.status as QuestionStatus,
+    pinned: q.pinned, votes: q.vote_count, createdAt: q.created_at,
+    answer: q.answer_body, answeredAt: q.status === "answered" ? q.marked_answered_at : null,
+    byName: q.participants?.display_name ?? null, mine: false, voted: false, participantId: null,
+  })) };
 }
 
 async function wallSnapshot(code: string, resetDemo: boolean): Promise<ProjectorView | null> {
   const snapshot = await publicSnapshot(code, null, { sort: "top", cursor: null }, 8, undefined, resetDemo);
   return snapshot ? { room: snapshot.room,
+    upNextId: topPinId(snapshot.questions[0]),
     questions: snapshot.surveys.length > 0 ? snapshot.questions.slice(0, 5) : snapshot.questions,
     survey: snapshot.survey, surveys: snapshot.surveys } : null;
 }
@@ -485,7 +505,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   // Everything below depends only on the resolved room and the caller, so it
   // is one parallel batch: each read is a database round trip, and a console
   // that waited for them in turn waited for all of them (`2026-09-25`).
-  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview] = await Promise.all([
+  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId] = await Promise.all([
     // A prepared room has never admitted an audience; the member console needs
     // only its settings. Opened rooms still read their current feed and counts.
     // Audience mode is still a member read, with public visibility applied in
@@ -516,6 +536,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     canModerate && room.moderation === "ai" && room.ai_review_batch
       ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
       : Promise.resolve(null),
+    prepared || closed || view === "answered" ? null : roomTopPin(room.code),
   ]);
   if (usage?.error) throw usage.error;
   if (aiReview?.error) throw aiReview.error;
@@ -530,6 +551,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     aiRejectedQuestions: feed.rejected,
     aiRejectedCount: feed.rejectedCount,
     questionSnapshot: feed.snapshot,
+    upNextId,
     aiReviewProgress: (aiReview?.data ?? null) as HostRoomView["aiReviewProgress"],
     aiModerationPaused: room.moderation === "ai" && room.ai_question_allowance !== null
       && (usage?.data?.count ?? 0) >= room.ai_question_allowance,
@@ -565,7 +587,7 @@ function workspaceView(
 type FeedRow = {
   id: string; body: string; status: QuestionStatus; pinned: boolean; vote_count: number;
   moderation_source: "person" | "ai";
-  answer_body: string | null; answered_at: string | null;
+  answer_body: string | null; marked_answered_at?: string | null;
   created_at: string; display_name: string | null; mine: boolean | null; voted: boolean;
   participant_id: string | null; cursor: FeedCursor;
 };
@@ -593,7 +615,7 @@ function pageFrom(rows: FeedRow[], limit: number, moderator: boolean, view: Memb
       ...(moderator || (row.mine === true && row.status === "hidden" && row.moderation_source === "ai")
         ? { moderationSource: row.moderation_source === "ai" ? "ai" : "person" }
         : {}),
-      answer: row.answer_body, answeredAt: row.answered_at,
+      answer: row.answer_body, answeredAt: row.marked_answered_at ?? null,
       pinned: row.pinned, byName: row.display_name, mine: row.mine === true,
       voted: row.voted, createdAt: row.created_at,
       participantId: moderator ? row.participant_id : null,
@@ -705,10 +727,10 @@ export async function audienceRoomView(
   code: string, options: FeedOptions, view: PublicFeedView, resetDemo = false,
 ): Promise<AudienceRoomView | null> {
   const hash = await visitorTokenHash();
-  const [{ data, error }, reset] = await Promise.all([db().rpc("participant_room_feed", {
+  const [{ data, error }, reset, upNextId] = await Promise.all([db().rpc("participant_room_feed", {
     p_code: code, p_token_hash: hash ?? undefined, p_sort: options.sort,
     p_after: parseCursor(options.cursor) ?? undefined, p_view: view === "audience" ? "active" : view,
-  }), resetDemo ? resetDemoForPage(code) : null]);
+  }), resetDemo ? resetDemoForPage(code) : null, view === "answered" ? null : roomTopPin(code)]);
   if (reset?.error) throw reset.error;
   if (error) throw error;
   if (!data) return null;
@@ -718,7 +740,19 @@ export async function audienceRoomView(
   const ownWaiting = snapshot.banned || snapshot.room.status === "prepared" ? [] : value.questions
     .filter(row => row.mine && (row.status === "pending" || (row.status === "hidden" && row.moderation_source === "ai")))
     .map(row => ({ question: pageFrom([row], 1, false).questions[0], cursor: row.cursor }));
-  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting };
+  return { ...snapshot, upNextId: snapshot.banned || snapshot.room.status !== "open" ? null : upNextId,
+    readAt, mine, voted, choices, clouds, ownWaiting };
+}
+
+/** Match the approved pinned Top cursor (votes, oldest ask, ID). The private
+ * page may start with a waiting row, be sorted by Recent, or be past page one. */
+async function roomTopPin(code: string): Promise<string | null> {
+  const { data, error } = await db().from("questions").select("id,rooms!inner()")
+    .eq("rooms.code", code.toUpperCase()).eq("rooms.status", "open")
+    .eq("status", "approved").eq("pinned", true)
+    .order("vote_count", { ascending: false }).order("created_at").order("id").limit(1).maybeSingle();
+  if (error) throw error;
+  return data?.id ?? null;
 }
 
 export async function participantWaitingState(code: string): Promise<ParticipantWaitingState | null> {
@@ -740,7 +774,7 @@ export function mapSharedRoomFeed(value: unknown): FeedRead {
       const { id, bucket, pin, score, time } = row.cursor;
       return [{ question: {
         id: row.id, text: row.body, status: row.status, votes: row.vote_count,
-        answer: row.answer_body, answeredAt: row.answered_at, pinned: row.pinned,
+        answer: row.answer_body, answeredAt: row.marked_answered_at ?? null, pinned: row.pinned,
         byName: row.display_name, createdAt: row.created_at,
       }, cursor: { id, bucket, pin, score, time } }];
     });

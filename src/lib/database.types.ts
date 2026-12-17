@@ -356,6 +356,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          marked_answered_at: string | null
           moderation_source: string
           moderation_undo: Json | null
           moderator_decided: boolean
@@ -380,6 +381,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          marked_answered_at?: string | null
           moderation_source?: string
           moderation_undo?: Json | null
           moderator_decided?: boolean
@@ -404,6 +406,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          marked_answered_at?: string | null
           moderation_source?: string
           moderation_undo?: Json | null
           moderator_decided?: boolean

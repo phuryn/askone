@@ -78,7 +78,8 @@ describe("the first product page and guide on the reading kit", () => {
     expect(PERMISSIONS_BY_ROLE.moderator).toEqual(expect.arrayContaining(["room:read", "question:moderate"]));
     expect(PERMISSIONS_BY_ROLE.moderator).not.toContain("room:manage");
     expect(source("src/components/screens/HostRoom.tsx")).toContain("closed && report");
-    expect(source("src/components/screens/ProjectorScreen.tsx")).toContain("return b.votes - a.votes");
+    expect(source("src/components/screens/ProjectorScreen.tsx")).toContain('rankQuestions(questions, "top")');
+    expect(source("src/lib/question-order.ts")).toContain("return b.votes - a.votes");
     expect(source("src/components/screens/RoomPage.tsx")).toContain("QUESTION_CONTROLS.ask");
   });
 

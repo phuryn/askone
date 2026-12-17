@@ -668,13 +668,13 @@ export async function readHeldConsoleQuestions(code: string, ids: string[]): Pro
   requireWorkspaceAccess(resolved.workspace, await currentCaller(), "question:moderate");
   const parsed = z.array(uuid).min(1).max(100).parse(ids);
   const { data, error } = await db().from("questions")
-    .select("id,status,pinned,vote_count,answer_body,answered_at,moderation_source")
+    .select("id,status,pinned,vote_count,answer_body,marked_answered_at,moderation_source")
     .eq("room_id", resolved.room.id).in("id", parsed);
   if (error) throw error;
   return data.map(row => ({
     id: row.id, status: row.status as QuestionStatus, pinned: row.pinned, votes: row.vote_count,
     answer: row.status === "hidden" ? null : row.answer_body,
-    answeredAt: row.status === "hidden" ? null : row.answered_at,
+    answeredAt: row.status === "answered" ? row.marked_answered_at : null,
     moderationSource: row.moderation_source === "ai" ? "ai" : "person",
   }));
 }
@@ -1172,7 +1172,7 @@ export async function setPinned(code: string, questionId: string, pinned: boolea
     p_room_id: resolved.room.id, p_question_id: uuid.parse(questionId), p_pinned: z.boolean().parse(pinned),
   });
   if (error) {
-    if (error.message.includes("question_not_moderatable")) return { error: "Only an approved question can be pinned." };
+    if (error.message.includes("question_not_moderatable")) return { error: QUESTION_MOVED_ON };
     throw error;
   }
   revalidateRoom(resolved.room.code);

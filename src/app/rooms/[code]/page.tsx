@@ -68,6 +68,7 @@ export default async function HostRoomPage(props: RoomProps) {
       aiRejectedQuestions={view.aiRejectedQuestions}
       aiRejectedCount={view.aiRejectedCount}
       questionSnapshot={view.questionSnapshot}
+      upNextId={view.upNextId}
       aiReviewProgress={view.aiReviewProgress}
       aiModerationPaused={view.aiModerationPaused}
       surveys={view.surveys}

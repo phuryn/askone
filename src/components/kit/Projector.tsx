@@ -1,10 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText, Pin } from "lucide-react";
 import { Icon } from "./Icon";
 
 /** The rank keeps its gutter and the count keeps its column, so a question
- *  that overtakes another visibly moves. The member wall reserves a wider
- *  count column for its controls. */
+ *  that overtakes another visibly moves. The member wall reserves room below
+ *  the count or question for its controls. */
 export function Projector({ ended = false, present = false, children }: { ended?: boolean; present?: boolean; children: ReactNode }) {
   const className = ["projector", ended && "projector--ended", present && "projector--present"].filter(Boolean).join(" ");
   return <div className={className} data-theme="dark">{children}</div>;
@@ -74,18 +74,26 @@ export function ProjectorBase({ children, note }: { children?: ReactNode; note?:
 }
 
 export function ProjectorQuestion({
+  id,
+  minHeight,
   rank,
   text,
   by,
+  age,
+  pinLabel,
   votes,
   answer,
   answered,
   present = false,
   controls,
 }: {
+  id?: string;
+  minHeight?: number;
   rank: ReactNode;
   text: string;
   by?: ReactNode;
+  age?: ReactNode;
+  pinLabel?: string | null;
   votes: number;
   answer?: string | null;
   answered: boolean;
@@ -94,11 +102,18 @@ export function ProjectorQuestion({
 }) {
   const count = <span className="projector__votes">{votes}</span>;
   return (
-    <article className={answered ? "projector__q projector__q--answered" : "projector__q"}>
+    <article data-wall-question={id} style={minHeight === undefined ? undefined : { minHeight }}
+      className={answered ? "projector__q projector__q--answered" : "projector__q"}>
       <span className="projector__rank">{answered && <span className="visually-hidden">Answered</span>}{rank}</span>
       <p className="projector__text">
-        {text}
-        {by && <span className="projector__by">{by}</span>}
+        <span>{text}</span>
+        {(by || age || pinLabel) && <span className="projector__by">
+          {pinLabel && <ProjectorPinLabel>{pinLabel}</ProjectorPinLabel>}
+          {pinLabel && (by || age) && <span aria-hidden="true">·</span>}
+          {by && <span className="projector__by-name">{by}</span>}
+          {by && age && <span aria-hidden="true">·</span>}
+          {age}
+        </span>}
       </p>
       {present ? <div className="projector__votecell"><div className="projector__tools">{controls}</div>{count}</div> : count}
       {answer && <div className={`projector__comment projector__comment--${answered ? "answered" : "open"}`}>
@@ -107,6 +122,14 @@ export function ProjectorQuestion({
       </div>}
     </article>
   );
+}
+
+function ProjectorPinLabel({ children }: { children: ReactNode }) {
+  return <span className="projector__flag"><Icon glyph={Pin} size={16} />{children}</span>;
+}
+
+export function ProjectorQuestionSpace({ minHeight }: { minHeight?: number }) {
+  return <div className="projector__q projector__q--held-space" style={{ minHeight }} aria-hidden="true" />;
 }
 
 export function ProjectorSide({ children }: { children: ReactNode }) {

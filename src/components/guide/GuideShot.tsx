@@ -1,8 +1,8 @@
 import { ArrowUpRight, Copy, Ellipsis, Hourglass, Monitor, ShieldCheck, Trash, UserX, X } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
-  Btn, By, Chip, Choice, Choices, Cluster, Field, FieldInput, FieldLine, FieldSend, Icon,
-  Label, MonoAction, Panel, PanelHead, PanelNote, PanelPane, PanelTitle, Qr, QRow, RoomHead, Stack, Vote, VoteCount,
+  Btn, Chip, Choice, Choices, Cluster, Field, FieldInput, FieldLine, FieldSend, Icon,
+  Label, MonoAction, Panel, PanelHead, PanelNote, PanelPane, PanelTitle, Qr, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
 } from "@/components/kit";
 import { Shot } from "@/components/kit/Shot";
 import { ProductShot } from "@/components/screens/ProductShot";
@@ -62,7 +62,7 @@ function Rejected() {
       <Btn type="button" variant="danger" size="sm"><Icon glyph={Trash} /> Delete 1…</Btn>
     </PanelPane>
     <QRow variant="pending" gutter={<Icon glyph={X} />} text="Is this session open to anyone?"
-      meta={<Chip>Rejected by AI</Chip>} vote={<VoteCount count={0} />}
+      meta={<><Chip>Rejected by AI</Chip><QuestionAgeText>3 min ago</QuestionAgeText></>} vote={<VoteCount count={0} />}
       actions={<MonoAction type="button" btn><Icon glyph={ShieldCheck} /> {question.approve}</MonoAction>} />
   </Panel>;
 }
@@ -71,10 +71,11 @@ function ModeratorQueue() {
   const top = room.questions[0];
   return <Panel as="div">
     <PanelHead><PanelTitle as="p">Questions</PanelTitle></PanelHead>
-    <QRow variant="pending" gutter={<Icon glyph={Hourglass} />} text={room.waiting} meta={<By>Waiting</By>} vote={<VoteCount count={0} />}
+    <QRow variant="pending" gutter={<Icon glyph={Hourglass} />} text={room.waiting}
+      meta={<Chip tone="live">Waiting for you<QuestionAgeText>{room.waitingAge}</QuestionAgeText></Chip>} vote={<VoteCount count={0} />}
       actions={<><Btn type="button" variant="primary" size="sm">{question.approve}</Btn>
         <MonoAction type="button">{question.reject}</MonoAction></>} />
-    <QRow gutter="01" text={top.text} vote={<VoteCount count={top.votes} />}
+    <QRow gutter="01" text={top.text} meta={<QuestionAgeText>{top.age}</QuestionAgeText>} vote={<VoteCount count={top.votes} />}
       actions={<><MonoAction type="button">{question.pin}</MonoAction>
         <MonoAction type="button">{question.markAnswered}</MonoAction></>} />
   </Panel>;
@@ -149,7 +150,7 @@ function BrandingPreview() {
         style={palette[theme].tokens as CSSProperties}>
         <div className="brand-preview__caption"><Label>{theme === "light" ? "Light phone" : "Dark phone"}</Label></div>
         <RoomHead as="div" name={room.name} live showTheme={false} stats={[]} />
-        <QRow gutter="01" text={top.text} vote={<Vote type="button" count={top.votes} on />} />
+        <QRow gutter="01" text={top.text} meta={<QuestionAgeText>{top.age}</QuestionAgeText>} vote={<Vote type="button" count={top.votes} on />} />
         <Field input={<FieldInput aria-label="Ask a question" placeholder="Ask a question" />}
           send={<FieldSend type="button">{question.ask}</FieldSend>} />
       </div>)}

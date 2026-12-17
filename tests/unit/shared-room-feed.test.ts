@@ -11,6 +11,7 @@ import { GET as GET_WALL } from "@/app/api/room-feed/[code]/wall/route";
 import { mapSharedRoomFeed, participantWaitingState } from "@/lib/rooms";
 import { mergeRoomFeed, mergeWaitingState, ROOM_FEED_READ_AT, wallFromFeed, type AudienceRoomView } from "@/lib/room-feed";
 import { roomFeedPath, roomFeedRedirect } from "@/lib/room-feed-path";
+import { questionPinLabel } from "@/lib/question-order";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const room = { code: "ABC123", name: "Shared room", status: "open", cap: 100, here: 3, questionCount: 2, moderated: true,
@@ -148,6 +149,23 @@ describe("the shared HTTP route", () => {
     expect(changed.status).toBe(200);
     expect(changed.headers.get("ETag")).not.toBe(etag);
   });
+  it("carries raw question timestamps across an age boundary without changing the validator", async () => {
+    const marked = "2026-12-13T10:03:30Z";
+    const snapshot = {
+      ...source,
+      room: { ...source.room, status: "closed", closed_at: "2026-12-13T10:03:50Z" },
+      feeds: { "answered:top": [{ ...row(5, "answered"), answered_at: "2026-12-13T10:02:00Z", marked_answered_at: marked }] },
+    };
+    mocks.rpc.mockResolvedValueOnce({ data: snapshot, error: null });
+    const first = await get();
+    expect(await first.json()).toMatchObject({ feeds: { "answered:top": [{
+      question: { createdAt: "2026-12-13T10:00:00Z", answeredAt: marked },
+    }] } });
+    mocks.rpc.mockResolvedValueOnce({ data: { ...snapshot, readAt: at + 60_000 }, error: null });
+    const next = await get(url, { "If-None-Match": first.headers.get("ETag")! });
+    expect(next.status).toBe(304);
+    expect(await next.text()).toBe("");
+  });
   it("does not cache missing rooms or database failures", async () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: null, error: new Error("offline") });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -184,6 +202,28 @@ describe("merging a shared poll with a private receipt", () => {
   };
   const top = { sort: "top", cursor: null } as const;
   const state = { readAt: at + 400, banExpiresAt: null, nameBlockedUntil: null };
+  it("uses the same room-wide pin for Top, Recent, a cursor page and the wall", () => {
+    const first = { ...row(31, "approved", 12), pinned: true };
+    const second = { ...row(32, "approved", 2), pinned: true };
+    const latest = mapSharedRoomFeed({ ...source, readAt: at + 500,
+      feeds: { "active:top": [first, second], "active:recent": [second] },
+    });
+    const wall = wallFromFeed(latest.feed);
+    const onLaterPage = { ...current, questions: [wall.questions[1]] };
+    const views = [
+      wall,
+      mergeRoomFeed(current, latest, top, "audience"),
+      mergeRoomFeed(current, latest, { ...top, sort: "recent" }, "audience"),
+      mergeRoomFeed(onLaterPage, latest, { ...top, cursor: "second-page" }, "audience"),
+    ];
+    for (const view of views) {
+      expect(view.upNextId).toBe(first.id);
+      expect(questionPinLabel(view.questions.find(q => q.id === second.id)!, view.upNextId, true)).toBe("Pinned");
+    }
+    expect(questionPinLabel(wall.questions[0], wall.upNextId, true)).toBe("Up next");
+    expect(questionPinLabel(wall.questions[0], wall.upNextId, false)).toBe("Pinned");
+    expect(questionPinLabel({ ...wall.questions[0], status: "answered" }, wall.upNextId, true)).toBeNull();
+  });
   it("updates approval, rejection and pending count from statuses alone", () => {
     const approved = mergeWaitingState(current, { ...state, questions: [{ id: id(2), status: "approved" }] }, "top");
     expect(approved.waitingOnModeration).toBe(0);

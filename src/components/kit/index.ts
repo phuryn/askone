@@ -44,7 +44,7 @@ export {
   ProseMeta,
   ProseBox,
 } from "./Lander";
-export { QRow, By, Vote, VoteCount } from "./Question";
+export { QRow, By, QuestionAgeText, Vote, VoteCount } from "./Question";
 export { More, type MoreActions, type MoreConfirmation } from "./More";
 export { Overlay, type OverlayHandle } from "./Overlay";
 export { Qr, QrActions, QrUrl } from "./Qr";
@@ -55,6 +55,7 @@ export {
   ProjectorList,
   ProjectorNote,
   ProjectorQuestion,
+  ProjectorQuestionSpace,
   ProjectorSide,
   ProjectorFoot,
   ProjectorUrl, ProjectorEmpty, ProjectorEnded, ProjectorBase } from "./Projector";

@@ -1,6 +1,6 @@
 import {
   Btn, By, Cluster, Icon, Label, Marquee, MarqueeFoot, MonoAction,
-  Panel, PanelCount, PanelHead, PanelTitle, ProjectorList, ProjectorQuestion, Qr, QRow, Stack,
+  Panel, PanelCount, PanelHead, PanelTitle, ProjectorList, ProjectorQuestion, Qr, QRow, QuestionAgeText, Stack,
 } from "@/components/kit";
 import { Shot } from "@/components/kit/Shot";
 import { MEET_PRESENT_WALL } from "@/lib/embed";
@@ -12,10 +12,10 @@ import { Copy, Hourglass } from "lucide-react";
 import { GuideJoinCode, ShotPanel } from "./GuidePictureParts";
 
 function ExampleWall() {
-  const { text, votes } = room.questions[0];
+  const { text, votes, age } = room.questions[0];
   return <div className="shot__wall" data-theme="dark">
     <p>{room.name}</p>
-    <ProjectorList><ProjectorQuestion rank="01" text={text} votes={votes} answered={false} /></ProjectorList>
+    <ProjectorList><ProjectorQuestion rank="01" text={text} votes={votes} answered={false} age={<QuestionAgeText>{age}</QuestionAgeText>} /></ProjectorList>
   </div>;
 }
 
@@ -35,7 +35,8 @@ function MeetingHostPanel({ meet }: { meet: boolean }) {
     </ShotPanel>
     {!meet && <Panel as="div">
       <PanelHead><PanelTitle as="p">Waiting for you</PanelTitle><PanelCount>1</PanelCount></PanelHead>
-      <QRow variant="pending" gutter={<Icon glyph={Hourglass} />} text={room.waiting} meta={<By>A participant</By>}
+      <QRow variant="pending" gutter={<Icon glyph={Hourglass} />} text={room.waiting}
+        meta={<By>A participant<QuestionAgeText>{room.waitingAge.replace(" · ", " · waiting ")}</QuestionAgeText></By>}
         vote={null} actions={<><Btn type="button" variant="primary" size="sm">{QUESTION_CONTROLS.approve}</Btn>
           <Btn type="button" variant="ghost" size="sm">Hide</Btn></>} />
     </Panel>}

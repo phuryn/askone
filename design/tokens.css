@@ -172,10 +172,18 @@
      --tap is the floor for anything a thumb hits in a dark room, and the
      height of every control; --h-bar is the member screen's instrument bar. */
   --tap: 44px;
-  --wall-present-votes: 212px;
-  --wall-present-votes-small: 136px;
-  --wall-present-votes-mid: 176px;  /* two --tap tools and a three-digit count at the wall's 40px */
-  --wall-present-tool: 52px;
+  --wall-qr-size: 260px;
+  --wall-present-gutter: clamp(var(--s-5), calc(8vw - var(--s-9)), var(--s-10));
+  --wall-present-side: clamp(var(--wall-qr-size), 25vw, 300px);
+  --wall-present-rank: 56px;
+  --wall-present-votes: calc(3 * var(--tap) + 2 * var(--s-2));
+  --wall-present-votes-narrow: 56px;
+  --wall-embed-votes: 52px;
+  --question-pin-action: 88px;
+  /* A `.chip`'s own height (one label line plus its 3 px padding above and
+     below), so a waiting row's chip and an approved row's pinned meta line
+     match: 25 px moved the rows below an approval by 0.875 px (Phase 017 A). */
+  --question-pin-meta: calc(var(--fs-label) * var(--lh-body) + 6px);
   --focus-ring: 2px;
   /* A link row's height where the main pointer is a mouse (the footer's
      columns): over WCAG 2.5.8's 24 px, without 44 px rows reading as gaps

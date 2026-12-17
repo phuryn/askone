@@ -29,6 +29,7 @@ import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { ZOOM_CLOSED_RETENTION_SECONDS, ZOOM_HANDOFF_MAX_AGE, ZOOM_KEEP_ACTION, ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 import type { EmbedVendor } from "@/lib/embed";
 import { ANONYMOUS_HOST_IDENTITY_NOTE, HOST_ADMIN_LINK_WARNING } from "@/lib/anonymous-host-copy";
+import { QuestionAge, QuestionAgeClock } from "./QuestionAge";
 
 const MEETING = { zoom: "Zoom", meet: "Google Meet" } as const;
 /** What the start screen says is kept, per meeting platform. */
@@ -240,14 +241,14 @@ export function ZoomHostPanel({ panel, surveys = [], vendor = "zoom", origin }: 
     <Panel>
       <PanelHead><PanelTitle>Waiting for you</PanelTitle><PanelCount>{panel.waitingCount}</PanelCount></PanelHead>
       {!panel.waitingCount ? <PanelPane><PanelNote>No questions are waiting. AI reviews new questions automatically.</PanelNote></PanelPane>
-        : <>{panel.waiting.map(q => <QRow key={q.id} variant="pending" gutter={<Icon glyph={Hourglass} size={13} />} text={q.text}
-          meta={<By>{q.byName ?? "A participant"}</By>} vote={null} actions={<>
+        : <QuestionAgeClock>{panel.waiting.map(q => <QRow key={q.id} variant="pending" gutter={<Icon glyph={Hourglass} size={13} />} text={q.text}
+          meta={<By>{q.byName ?? "A participant"}<QuestionAge at={q.createdAt ?? null} kind="waitingByline" /></By>} vote={null} actions={<>
             {/* The waiting row's one primary while the room is open (call 4); a
                 closed room's one primary is Start a new Q&A. */}
             <Btn variant={open ? "primary" : "ghost"} size="sm" disabled={busy} onClick={() => void decide(q.id, true)} aria-label={`Approve: ${q.text}`}>Approve</Btn>
             <Btn variant="ghost" size="sm" disabled={busy} onClick={() => void decide(q.id, false)} aria-label={`${HIDE_WAITING_QUESTION}: ${q.text}`}>{HIDE_WAITING_QUESTION}</Btn>
           </>} />)}<PanelPane><PanelNote>These questions need a person to review them. {panel.waitingCount > panel.waiting.length &&
-            `Showing the first ${panel.waiting.length}; more appear as you review them.`}</PanelNote></PanelPane></>}
+            `Showing the first ${panel.waiting.length}; more appear as you review them.`}</PanelNote></PanelPane></QuestionAgeClock>}
       {/* A refused Approve/Hide is reported where the decision was made, not
           at the foot of the keep panel where it shared Close room's line. */}
       {error && <PanelPane><div role="status"><FieldError>{error}</FieldError></div></PanelPane>}

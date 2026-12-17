@@ -4,6 +4,7 @@ export const QUESTION_CONTROLS = {
   approve: "Approve",
   reject: "Reject",
   pin: "Pin",
+  unpin: "Unpin",
   markAnswered: "Mark answered",
   markUnanswered: "Mark unanswered",
   sendBack: "Send back",

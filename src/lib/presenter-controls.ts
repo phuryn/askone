@@ -4,7 +4,13 @@ export const PRESENTER_TRANSITIONS = {
   sendBack: { from: "approved", to: "pending", notice: "Sent back" },
 } as const;
 
-export type PresenterAction = keyof typeof PRESENTER_TRANSITIONS;
+export const PRESENTER_PIN_TRANSITIONS = {
+  pin: { pinned: true, notice: "Pinned" },
+  unpin: { pinned: false, notice: "Unpinned" },
+} as const;
+
+export const PRESENTER_ACTIONS = { ...PRESENTER_TRANSITIONS, ...PRESENTER_PIN_TRANSITIONS };
+export type PresenterAction = keyof typeof PRESENTER_ACTIONS;
 export type PresenterChange = { action: PresenterAction; questionId: string };
 export type PresenterUndo = PresenterChange & { wasPinned: boolean };
 

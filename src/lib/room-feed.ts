@@ -1,6 +1,7 @@
 import { takesRank, type FeedCursor, type FeedOptions, type PublicFeedView } from "./feed";
 import type { ProjectorView, PublicRoom, Question, RoomView } from "./rooms";
 import type { PublicSurvey, SharedSurvey } from "./surveys";
+import { topPinId } from "./question-order";
 
 type Cursor = Pick<FeedCursor, "bucket" | "pin" | "score" | "time" | "id">;
 type SharedQuestion = Omit<Question, "mine" | "voted" | "participantId" | "moderationSource" | "status"> & {
@@ -16,6 +17,7 @@ export type SharedRoomFeed = {
 };
 export type FeedRead = { readAt: number; feed: SharedRoomFeed };
 export type AudienceRoomView = RoomView & {
+  upNextId: string | null;
   readAt: number;
   mine: string[];
   voted: string[];
@@ -53,9 +55,10 @@ function discloseSurvey(survey: SharedSurvey, choices: string[], answered: boole
 
 export function wallFromFeed(feed: SharedRoomFeed): ProjectorView {
   const surveys = feed.surveys.map(survey => discloseSurvey(survey, [], false));
-  const questions = [...(feed.feeds["active:top"] ?? []), ...(feed.feeds["answered:top"] ?? [])]
+  const active = feed.feeds["active:top"] ?? [];
+  const questions = [...active, ...(feed.feeds["answered:top"] ?? [])]
     .slice(0, surveys.length ? 5 : 8).map(row => question(row));
-  return { room: feed.room, questions, survey: surveys[0] ?? null, surveys };
+  return { room: feed.room, questions, upNextId: topPinId(active[0]?.question), survey: surveys[0] ?? null, surveys };
 }
 
 /** Match question_feed's keyset ordering, including the private rows which
@@ -73,7 +76,8 @@ export function mergeRoomFeed(current: AudienceRoomView, next: FeedRead, options
   if (current.banned) return { ...current, room, readAt: next.readAt };
   const surveys = next.feed.surveys.map(survey =>
     discloseSurvey(survey, current.choices[survey.id] ?? [], current.clouds.includes(survey.id)));
-  const updated = { ...current, readAt: next.readAt, room, surveys, answeredCount, survey: surveys[0] ?? null };
+  const upNextId = topPinId(feeds["active:top"]?.[0]?.question);
+  const updated = { ...current, readAt: next.readAt, room, upNextId, surveys, answeredCount, survey: surveys[0] ?? null };
   if (options.cursor) return updated;
 
   const mine = new Set(current.mine);

@@ -19,6 +19,11 @@ export type OverlayHandle = {
  *  the corner, where the logo is. */
 type ShowPopover = (options?: { source?: HTMLElement }) => void;
 
+/** Safari before 17 has no Popover API: `[popover]` is an ordinary box there. */
+function popoverApi(element: HTMLDivElement | null): element is HTMLDivElement {
+  return typeof element?.hidePopover === "function";
+}
+
 /** Focus left an open dialog. Put it back only when the control that last
  *  held it inside the dialog is gone (a preview swapped the dialog's
  *  children), was disabled under it (a confirmation's button while its write
@@ -82,16 +87,22 @@ export function Overlay(props: OverlayProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
+  /* The dialog this `open` already showed. Escape or the backdrop closes it
+   * natively, and `onClose` arrives a task later: a render in between (the
+   * console re-renders on focus changes) must not show it again, or focus lands
+   * on the page instead of the trigger (round 36 fix, host-session's ban). */
+  const shown = useRef<HTMLDialogElement | null>(null);
   const modalOpen = props.presentation === "dialog" && props.open;
 
   useImperativeHandle(props.ref, () => ({
     close() {
       if (dialog.current?.open) dialog.current.close();
-      if (popover.current?.matches(":popover-open")) popover.current.hidePopover();
+      // Safari before 17 throws on `:popover-open`; it draws no popover to close.
+      if (popoverApi(popover.current) && popover.current.matches(":popover-open")) popover.current.hidePopover();
     },
     open(source) {
       const element = popover.current;
-      if (element && !element.matches(":popover-open")) (element.showPopover as ShowPopover).call(element, { source });
+      if (popoverApi(element) && !element.matches(":popover-open")) (element.showPopover as ShowPopover).call(element, { source });
     },
   }), []);
 
@@ -132,12 +143,13 @@ export function Overlay(props: OverlayProps) {
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    if (modalOpen && !element.open) {
+    if (modalOpen && !element.open && shown.current !== element) {
       // React's autoFocus prop calls focus() on mount instead of emitting the
       // native attribute. A closed dialog cannot receive that focus. Declare
       // the platform's target before showModal runs its own focusing steps.
       element.querySelector<HTMLElement>("[data-overlay-autofocus]")?.setAttribute("autofocus", "");
       element.showModal();
+      shown.current = element;
     }
     else if (!modalOpen && element.open) { element.close(); lastFocus.current = null; }
     // showModal focuses once. When the preview resolves, React swaps the
@@ -151,6 +163,7 @@ export function Overlay(props: OverlayProps) {
       // instead of finding it usable and leaving focus on the page.
       if (!element.contains(document.activeElement)) lastFocus.current = null;
     }
+    if (!modalOpen) shown.current = null;
   });
 
   if (props.presentation === "dialog") {
@@ -163,7 +176,12 @@ export function Overlay(props: OverlayProps) {
       aria-label={props.label} aria-describedby={props.describedBy}
       closedby={props.undismissable ? "none" : "any"}
       onFocus={event => { lastFocus.current = event.target as HTMLElement; }}
-      onCancel={event => { if (props.undismissable) event.preventDefault(); }} onClose={props.onClose}>
+      onCancel={event => { if (props.undismissable) event.preventDefault(); }} onClose={() => {
+        // The native close has now reached React: if the parent keeps `open`
+        // (a refused dismissal), the next render may show the dialog again.
+        shown.current = null;
+        props.onClose();
+      }}>
       <div className="overlay__head">
         <div className="overlay__title">{props.title}</div>
         <MonoAction type="button" icon className="overlay__close" aria-label={props.closeLabel ?? "Close dialog"} disabled={props.closeDisabled}

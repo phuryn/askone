@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Field, FieldInput, FieldSend, Label, Marquee, ProjectorList, ProjectorQuestion, ProjectorTitle, QRow, RoomHead, Stack, Survey, Vote } from "@/components/kit";
+import { Field, FieldInput, FieldSend, Label, Marquee, ProjectorList, ProjectorQuestion, ProjectorTitle, QRow, QuestionAgeText, RoomHead, Stack, Survey, Vote } from "@/components/kit";
 import { RoomLogo } from "@/components/kit/RoomBrand";
 import { Shot } from "@/components/kit/Shot";
 import type { BrandScale } from "@/lib/brand-scale";
@@ -8,6 +8,7 @@ import { SAMPLE_ROOM } from "@/lib/shot-samples";
 
 const roomName = "Quarterly Q&A";
 const question = "Could we share the recording afterwards?";
+const age = <QuestionAgeText>3 min ago</QuestionAgeText>;
 const surveyQuestion = "What should we cover next?";
 const options = [
   { id: "examples", label: "More examples", position: 0 },
@@ -43,7 +44,7 @@ export function BrandPreview({ scale, logoKey, picture = false, only }: {
               <span>Answer on your phone. The results go up when the survey closes.</span>
             </Survey>
             <ProjectorList>
-              <ProjectorQuestion rank="01" text={question} votes={8} answered={false} />
+              <ProjectorQuestion rank="01" text={question} votes={8} answered={false} age={age} />
             </ProjectorList>
           </Stack> : <>
             <RoomHead as={picture ? "div" : undefined} name={roomName} live logoKey={logoKey} showTheme={false} stats={[
@@ -53,7 +54,7 @@ export function BrandPreview({ scale, logoKey, picture = false, only }: {
             ]} />
             <Survey id={`preview-${theme}-phone`} question={surveyQuestion}
               mode="single" status="live" options={phoneResults} respondents={12} mine={["examples"]} picture={picture} />
-            <QRow gutter="01" text={question} vote={<Vote count={8} on />} />
+            <QRow gutter="01" text={question} meta={age} vote={<Vote count={8} on />} />
             <Field input={<FieldInput aria-label="Ask a question" placeholder="Ask a question" />}
               send={<FieldSend type="button">{QUESTION_CONTROLS.ask}</FieldSend>} />
           </>}

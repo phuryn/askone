@@ -42,15 +42,27 @@ const nowrapExceptions: Record<string, string> = {
   ".field__count": "A characters-left readout is one machine token; broken across two lines `0/300` reads as a limit of thirty.",
   ".survey__count": "Votes and percentage are machine numbers in a fixed comparison column; a percentage must never break inside its digits.",
   ".survey__step-share": "A rating column's share is one machine number above its bar; `100%` broken after its digits reads as two values (call 3, `2026-11-07`).",
+  ".qrow__age": "Relative question age is a single generated label in the byline.",
+  ".projector__flag": "The wall pin indicator is one generated label on the byline's baseline.",
+  ".projector__votes": "A wall's vote count is one number, readable from the back of the room.",
+  ".projector__by-name": "The wall has one byline. Clip only its display name to leave the generated age readable.",
+  ".qrow__meta--pin .qrow__by": "The console's pin label, name and age stay on one line so a new pin leaves the actions in place.",
 };
 
 it("permits unwrapped text only for named exceptions and clamps only an open wall comment", () => {
   const observed = new Set<string>();
+  const clippedNames = [".projector__by-name", ".qrow__meta--pin .qrow__by"];
   kit.walkDecls(/^(white-space|text-wrap|text-wrap-mode|text-overflow|-webkit-line-clamp|line-clamp)$/, declaration => {
     const openWallComment = declaration.parent?.type === "rule"
       && declaration.parent.selector === ".projector__comment--open p";
     if (declaration.prop === "-webkit-line-clamp" && openWallComment) {
       expect(declaration.value, declaration.toString()).toBe("2");
+      return;
+    }
+    if (declaration.prop === "text-overflow" && declaration.parent?.type === "rule"
+      && declaration.parent.selectors.every(selector => clippedNames.includes(selector))) {
+      expect(declaration.value, declaration.toString()).toBe("ellipsis");
+      expect(declaration.parent.nodes).toContainEqual(expect.objectContaining({ prop: "overflow", value: "hidden" }));
       return;
     }
     if (declaration.prop === "white-space" && ["normal", "pre-wrap", "pre-line", "break-spaces"].includes(declaration.value)) return;
@@ -60,7 +72,7 @@ it("permits unwrapped text only for named exceptions and clamps only an open wal
     expect(declaration.parent?.type).toBe("rule");
     if (declaration.parent?.type !== "rule") return;
     for (const selector of declaration.parent.selectors) {
-      expect(nowrapExceptions[selector], `${selector} disables wrapping without a machine-only reason`).toBeTruthy();
+      expect(nowrapExceptions[selector], `${selector} disables wrapping without a documented reason`).toBeTruthy();
       observed.add(selector);
     }
   });

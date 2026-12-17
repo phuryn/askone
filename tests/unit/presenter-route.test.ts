@@ -58,7 +58,8 @@ describe("presenter wall authorization at each entry point", () => {
     mock.caller.mockResolvedValue(caller);
     mock.headers.mockResolvedValue(new Headers({ "sec-fetch-site": "same-origin", host: "askone.test", cookie }));
     await expect(PresentPage(ctx)).rejects.toThrow("not found");
-    for (const response of [await get(cookie), await post({ action: "markAnswered", questionId }, cookie)]) {
+    for (const response of [await get(cookie), await post({ action: "markAnswered", questionId }, cookie),
+      await post({ action: "pin", questionId }, cookie), await post({ action: "unpin", questionId }, cookie)]) {
       expect(response.status).toBe(404);
       expect(response.headers.has("location")).toBe(false);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -123,10 +124,31 @@ describe("presenter wall mutations", () => {
     expect(stale.headers.has("location")).toBe(false);
   });
 
+  it.each([["pin", false], ["unpin", true]] as const)(
+    "%s uses the console setter, returns an Undo and refuses when the question moves",
+    async (action, wasPinned) => {
+      mock.one.mockResolvedValue({ data: { pinned: wasPinned }, error: null });
+      const response = await post({ action, questionId, held: [questionId] });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ view, undo: { action, questionId, wasPinned } });
+      expect(mock.snapshot).toHaveBeenLastCalledWith(room.code, room.id, [questionId]);
+      expect(mock.eq.mock.calls).toEqual([["room_id", room.id], ["id", questionId], ["status", "approved"]]);
+      expect(mock.rpc).toHaveBeenLastCalledWith("set_question_pinned", { ...args, p_pinned: !wasPinned });
+      expect((await post({ action, questionId, wasPinned })).status).toBe(409);
+
+      mock.one.mockResolvedValue({ data: { pinned: !wasPinned }, error: null });
+      expect((await post({ action, questionId, wasPinned })).status).toBe(200);
+      expect(mock.rpc).toHaveBeenLastCalledWith("set_question_pinned", { ...args, p_pinned: wasPinned });
+
+      mock.rpc.mockResolvedValue({ error: { code: "P0002" } });
+      expect((await post({ action, questionId, wasPinned })).status).toBe(409);
+    },
+  );
+
   it("refuses an unknown question, cross-origin request, unsupported action and oversized body", async () => {
     mock.one.mockResolvedValue({ data: null, error: null });
     expect((await post({ action: "sendBack", questionId })).status).toBe(404);
-    expect((await post({ action: "pin", questionId })).status).toBe(400);
+    expect((await post({ action: "moveToTop", questionId })).status).toBe(400);
     expect((await post({ action: "sendBack", questionId, wasPinned: "yes" })).status).toBe(400);
     expect((await post(" ".repeat(16_385))).status).toBe(413);
     mock.headers.mockResolvedValue(new Headers({ "sec-fetch-site": "cross-site" }));

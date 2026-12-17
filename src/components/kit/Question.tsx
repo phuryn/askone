@@ -11,6 +11,7 @@ export function QRow({
   text,
   answer,
   meta,
+  pinMeta,
   actions,
   vote,
   menu,
@@ -23,6 +24,7 @@ export function QRow({
   /** A host comment belongs beneath the question, inside its reading column. */
   answer?: ReactNode;
   meta?: ReactNode;
+  pinMeta?: boolean;
   /** `.qrow__actions` — the decisions a moderator can take on this question.
    *  It sits under the meta line rather than beside the vote, because a
    *  moderator works down a column of questions and a control that moves with
@@ -47,7 +49,7 @@ export function QRow({
       <div className="qrow__main">
         <p className="qrow__text">{text}</p>
         {answer}
-        {meta && <div className="qrow__meta">{meta}</div>}
+        {meta && <div className={pinMeta ? "qrow__meta qrow__meta--pin" : "qrow__meta"}>{meta}</div>}
         {actions && <div className="qrow__actions">{actions}</div>}
       </div>
       {vote}
@@ -59,6 +61,12 @@ export function QRow({
 /** `.qrow__by` — a display name, or a line about who can see this. */
 export function By({ children }: { children: ReactNode }) {
   return <span className="qrow__by">{children}</span>;
+}
+
+export function QuestionAgeText({ children, dateTime }: { children: ReactNode; dateTime?: string }) {
+  return dateTime
+    ? <time className="qrow__age" dateTime={dateTime}>{children}</time>
+    : <span className="qrow__age">{children}</span>;
 }
 
 /** `.vote--count` — the same column on a member's screen, where nobody votes:

@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ code: string }> };
 const readWall = cache(async (code: string) => {
   const presenter = await resolvePresenter(code);
-  return presenter ? presenterSnapshot(presenter.room.code) : null;
+  return presenter ? presenterSnapshot(presenter.room.code, presenter.room.id) : null;
 });
 
 export async function generateViewport({ params }: Props) {
