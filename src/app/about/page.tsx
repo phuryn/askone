@@ -128,8 +128,8 @@ export default function AboutPage() {
           <h2>Privacy, moderation and transparency</h2>
           <ul>
             <li>
-              <strong>Essential cookies only and no audience accounts.</strong> Participants do not
-              sign up or log in to ask questions, upvote or answer surveys.
+              <strong>Essential cookies only.</strong> Participants can ask questions, upvote and answer
+              surveys without an account. Following questions by email is optional and requires a free account.
             </li>
             <li>
               <strong>Minimal data sent to AI moderation.</strong> On the AI setting, only the

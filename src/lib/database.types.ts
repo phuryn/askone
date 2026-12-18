@@ -80,6 +80,33 @@ export type Database = {
           },
         ]
       }
+      answer_sends: {
+        Row: { id: string; room_id: string; kind: string; started_at: string; result: string; message_id: string | null }
+        Insert: { id?: string; room_id: string; kind?: string; started_at?: string; result?: string; message_id?: string | null }
+        Update: { result?: string; message_id?: string | null }
+        Relationships: [{ foreignKeyName: "answer_sends_room_id_fkey"; columns: ["room_id"]; isOneToOne: false; referencedRelation: "rooms"; referencedColumns: ["id"] }]
+      }
+      answer_send_questions: {
+        Row: { question_id: string; send_id: string }
+        Insert: { question_id: string; send_id: string }
+        Update: never
+        Relationships: [
+          { foreignKeyName: "answer_send_questions_question_id_fkey"; columns: ["question_id"]; isOneToOne: true; referencedRelation: "questions"; referencedColumns: ["id"] },
+          { foreignKeyName: "answer_send_questions_send_id_fkey"; columns: ["send_id"]; isOneToOne: false; referencedRelation: "answer_sends"; referencedColumns: ["id"] },
+        ]
+      }
+      answer_follows: {
+        Row: { participant_id: string; room_id: string; clerk_user_id: string; group_id: string; stop_hash: string | null; created_at: string }
+        Insert: { participant_id: string; room_id: string; clerk_user_id: string; group_id: string; stop_hash?: string | null; created_at?: string }
+        Update: { participant_id?: string; room_id?: string; clerk_user_id?: string; group_id?: string; stop_hash?: string | null; created_at?: string }
+        Relationships: [{
+          foreignKeyName: "answer_follows_participant_id_room_id_fkey"
+          columns: ["participant_id", "room_id"]
+          isOneToOne: false
+          referencedRelation: "participants"
+          referencedColumns: ["id", "room_id"]
+        }]
+      }
       api_tokens: {
         Row: {
           created_at: string
@@ -222,6 +249,18 @@ export type Database = {
         Insert: { actor_hash: string; window_start: string; hits: number }
         Update: { actor_hash?: string; window_start?: string; hits?: number }
         Relationships: []
+      }
+      follow_tickets: {
+        Row: { participant_id: string; room_id: string; ticket_hash: string; issued_at: string }
+        Insert: { participant_id: string; room_id: string; ticket_hash: string; issued_at?: string }
+        Update: { participant_id?: string; room_id?: string; ticket_hash?: string; issued_at?: string }
+        Relationships: [{
+          foreignKeyName: "follow_tickets_participant_id_room_id_fkey"
+          columns: ["participant_id", "room_id"]
+          isOneToOne: true
+          referencedRelation: "participants"
+          referencedColumns: ["id", "room_id"]
+        }]
       }
       mcp_calls: {
         Row: { actor: string | null; auth: string; called_at: string; clerk_org_id: string | null; clerk_user_id: string | null; client: string | null; duration_ms: number; id: number; method: string; outcome: string; source: string; status: number; tool_name: string | null; workspace_id: string | null }
@@ -452,6 +491,7 @@ export type Database = {
           ai_question_allowance: number | null
           ai_review_batch: string | null
           ai_review_until: string | null
+          answers_by_email: boolean
           api_creation_payload: Json | null
           branding_enabled: boolean
           closed_at: string | null
@@ -476,6 +516,7 @@ export type Database = {
           ai_question_allowance?: number | null
           ai_review_batch?: string | null
           ai_review_until?: string | null
+          answers_by_email?: boolean
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -500,6 +541,7 @@ export type Database = {
           ai_question_allowance?: number | null
           ai_review_batch?: string | null
           ai_review_until?: string | null
+          answers_by_email?: boolean
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -858,6 +900,7 @@ export type Database = {
           creation_origin: string | null
           id: string
           kind: string
+          last_answers_by_email: boolean | null
           zoom_user_hash: string | null
         }
         Insert: {
@@ -867,6 +910,7 @@ export type Database = {
           creation_origin?: string | null
           id?: string
           kind: string
+          last_answers_by_email?: boolean | null
           zoom_user_hash?: string | null
         }
         Update: {
@@ -876,6 +920,7 @@ export type Database = {
           creation_origin?: string | null
           id?: string
           kind?: string
+          last_answers_by_email?: boolean | null
           zoom_user_hash?: string | null
         }
         Relationships: []
@@ -906,6 +951,10 @@ export type Database = {
       }
     }
     Views: {
+      email_waiting_questions: {
+        Row: { room_id: string | null; question_id: string | null; clerk_user_id: string | null }
+        Relationships: []
+      }
       room_stats: {
         Row: {
           answered_count: number | null
@@ -935,6 +984,42 @@ export type Database = {
       }
     }
     Functions: {
+      change_presenter_status: {
+        Args: { p_question_id: string; p_room_id: string; p_from: string[]; p_to: string }
+        Returns: undefined
+      }
+      close_member_room: {
+        Args: { p_workspace_id: string; p_room_id: string; p_recipient_hash: string }
+        Returns: { did_close: boolean; receipt: Database["public"]["Tables"]["close_emails"]["Row"] }[]
+      }
+      claim_closing_notice: {
+        Args: { p_workspace_id: string; p_room_id: string; p_closed_at: string; p_recipient_hash: string; p_demo_code?: string }
+        Returns: Json
+      }
+      answer_lease_cutoff: {
+        Args: { p_now: string }
+        Returns: string
+      }
+      outstanding_answer_questions: {
+        Args: { p_workspace_id: string; p_room_id: string; p_now: string }
+        Returns: { question_id: string; clerk_user_id: string; ready: boolean }[]
+      }
+      ready_answer_questions: {
+        Args: { p_workspace_id: string; p_room_id: string; p_now: string }
+        Returns: { question_id: string; clerk_user_id: string }[]
+      }
+      preview_answer_send: {
+        Args: { p_workspace_id: string; p_room_id: string; p_demo_code?: string }
+        Returns: Json
+      }
+      prepare_answer_send: {
+        Args: { p_workspace_id: string; p_room_id: string; p_reserve: boolean; p_demo_code?: string }
+        Returns: Json
+      }
+      finish_answer_send: {
+        Args: { p_room_id: string; p_send_id: string; p_result: string; p_message_id?: string; p_missing_account?: string }
+        Returns: boolean
+      }
       api_close_survey: {
         Args: { p_workspace_id: string; p_room_id: string; p_survey_id: string; p_public?: boolean }
         Returns: Database["public"]["Tables"]["surveys"]["Row"]
@@ -1236,6 +1321,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1348,6 +1434,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1377,6 +1464,7 @@ export type Database = {
       open_room: {
         Args: {
           p_ai_allowance?: number
+          p_answers_by_email?: boolean
           p_branding?: boolean
           p_code: string
           p_moderated: boolean
@@ -1389,6 +1477,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1418,6 +1507,7 @@ export type Database = {
       prepare_room: {
         Args: {
           p_ai_allowance?: number
+          p_answers_by_email?: boolean
           p_branding?: boolean
           p_code: string
           p_moderated: boolean
@@ -1431,6 +1521,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1542,6 +1633,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1642,6 +1734,37 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_room_answers_by_email: {
+        Args: { p_workspace_id: string; p_room_id: string; p_answers_by_email: boolean; p_demo_code?: string }
+        Returns: boolean
+      }
+      follow_eligible: {
+        Args: { p_room_id: string; p_participant_id: string; p_allow_closed: boolean; p_demo_code: string }
+        Returns: boolean
+      }
+      my_follow_state: {
+        Args: { p_room_id: string; p_token_hash: string; p_enabled: boolean; p_demo_code?: string }
+        Returns: string
+      }
+      issue_follow_ticket: {
+        Args: { p_room_id: string; p_token_hash: string; p_ticket_hash: string; p_enabled: boolean; p_demo_code?: string }
+        Returns: boolean
+      }
+      review_follow_ticket: {
+        Args: { p_ticket_hash: string; p_enabled: boolean; p_demo_code?: string }
+        Returns: Json
+      }
+      confirm_follow: {
+        Args: { p_ticket_hash: string; p_room_code: string; p_clerk_user_id: string; p_enabled: boolean; p_demo_code?: string }
+        Returns: Json
+      }
+      bind_answer_stop: {
+        Args: { p_room_id: string; p_send_id: string; p_group_id: string; p_stop_hash: string; p_count: number }
+        Returns: boolean
+      }
+      stop_answer_mail: { Args: { p_stop_hash: string }; Returns: boolean }
+      stop_follow: { Args: { p_room_id: string; p_token_hash: string }; Returns: boolean }
+      prune_follow_tickets: { Args: { p_now: string; p_room_id?: string }; Returns: number }
       set_room_moderation: {
         Args: {
           p_ai_allowance?: number
@@ -1709,6 +1832,7 @@ export type Database = {
         }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string
@@ -1739,6 +1863,7 @@ export type Database = {
         Args: { p_name: string; p_room_id: string }
         Returns: {
           ai_question_allowance: number | null
+          answers_by_email: boolean
           branding_enabled: boolean
           closed_at: string | null
           code: string

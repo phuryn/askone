@@ -62,7 +62,7 @@ export async function changePresenterQuestion(presenter: Presenter, change: Pres
   if (readError) throw readError;
   if (!question) return { status: 404 } as const;
   if (question.status !== from) return { status: 409 } as const;
-  const { error } = await db().rpc("set_question_status", {
+  const { error } = await db().rpc("change_presenter_status", {
     ...args, p_from: [from], p_to: to,
   });
   if (error?.message.includes("question_not_moderatable")) return { status: 409 } as const;

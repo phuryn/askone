@@ -31,6 +31,10 @@ const optional = {
   APP_ENVIRONMENT: "",
   INVOICE_SERVICE_KEY: "",
   DEMO_ROOM_CODE: "DEMO23",
+  ANSWER_FOLLOWS: "on",
+  ANSWER_POSTMARK_SERVER_TOKEN: "",
+  ANSWER_EMAIL_FROM: "",
+  ANSWER_MAIL_TEST_ENABLED: "1",
   RESEND_API_KEY: "",
   EMAIL_FROM: "",
   NEXT_PUBLIC_CLARITY_PROJECT_ID: "abcd1234",
@@ -48,6 +52,37 @@ const optional = {
 };
 
 describe("the environment schema", () => {
+  it("requires a sending token and address together and limits fake mail to loopback", () => {
+    const pair = { ANSWER_POSTMARK_SERVER_TOKEN: "server-token", ANSWER_EMAIL_FROM: "sender@example.test" };
+    expect(parseServerEnv({ ...required, ...pair })).toMatchObject(pair);
+    for (const change of [{ ANSWER_POSTMARK_SERVER_TOKEN: "" }, { ANSWER_EMAIL_FROM: "" },
+      { ANSWER_EMAIL_FROM: "invalid" }, { ANSWER_POSTMARK_SERVER_TOKEN: " postmark_api_test " }]) {
+      expect(() => parseServerEnv({ ...required, ...pair, ...change })).toThrow(/ANSWER_/);
+    }
+    const local = { ...required, ANSWER_MAIL_TEST_ENABLED: "1" };
+    expect(parseServerEnv(local).ANSWER_MAIL_TEST_ENABLED).toBe("1");
+    for (const APP_ENVIRONMENT of ["", "development"]) {
+      expect(() => parseServerEnv({ ...local, APP_ENVIRONMENT, APP_URL: "https://example.test", INVOICE_SERVICE_URL: "off" }))
+        .toThrow(/ANSWER_MAIL_TEST_ENABLED/);
+    }
+  });
+
+  it("requires the Postmark pair on launch outside local and marked development", () => {
+    const site = { ...required, APP_URL: "https://example.test", INVOICE_SERVICE_URL: "off", ANSWER_FOLLOWS: "on" };
+    expect(() => parseServerEnv(site)).toThrow(/ANSWER_FOLLOWS/);
+    expect(parseServerEnv({ ...site, APP_ENVIRONMENT: "development" }).ANSWER_FOLLOWS).toBe("on");
+    expect(parseServerEnv({ ...site, ANSWER_FOLLOWS: "off" }).ANSWER_FOLLOWS).toBe("off");
+    expect(parseServerEnv({ ...site, ANSWER_POSTMARK_SERVER_TOKEN: "server-token",
+      ANSWER_EMAIL_FROM: "sender@example.test" }).ANSWER_FOLLOWS).toBe("on");
+  });
+
+  it("only enables Answers by email with an explicit on", () => {
+    for (const value of [undefined, "", "off", "on"]) {
+      expect(parseServerEnv({ ...required, ANSWER_FOLLOWS: value }).ANSWER_FOLLOWS).toBe(value || "off");
+    }
+    expect(() => parseServerEnv({ ...required, ANSWER_FOLLOWS: "true" })).toThrow(/ANSWER_FOLLOWS/);
+  });
+
   it("recognizes only the build marker as Netlify", () => {
     const deployed = { ...required, APP_URL: "https://questions.example.test", INVOICE_SERVICE_URL: "off" };
     const unrelated = { ...deployed, NETLIFY: "", SITE_ID: "another-service" };

@@ -18,9 +18,11 @@ export function Empty({
   return <div className={cls}>{children}</div>;
 }
 
-export function EmptyTitle({ small, children }: { small?: boolean; children: ReactNode }) {
+export function EmptyTitle({ small, as: Tag = "h2", id, children }: {
+  small?: boolean; as?: "h1" | "h2"; id?: string; children: ReactNode;
+}) {
   return (
-    <h2 className={small ? "empty__title empty__title--sm" : "empty__title"}>{children}</h2>
+    <Tag id={id} className={small ? "empty__title empty__title--sm" : "empty__title"}>{children}</Tag>
   );
 }
 

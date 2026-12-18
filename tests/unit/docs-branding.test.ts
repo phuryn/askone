@@ -29,7 +29,7 @@ const SWITCHER = source("src/components/screens/WorkspaceOrganizationSwitcher.ts
 
 const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Rooms", source("src/components/screens/HostRooms.tsx")],
-  ["New room", source("src/components/screens/OpenRoomForm.tsx")],
+  ["New room", source("src/lib/room-copy.ts")],
   ["Branding", SWITCHER],
   ["Try your branding", BANNER],
   ["Not now", BANNER],

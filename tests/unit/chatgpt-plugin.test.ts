@@ -262,8 +262,10 @@ describe("reading results", () => {
     state.report = { surveys: [{ kind: "choice", question: "Lunch?", status: "closed", respondents: 2, correctOptionId: null, options: [{ label: "Pizza", count: 2 }] }] };
     state.view.mockImplementation(async (_code: string, _options: unknown, view: string) => ({ questions: view === "answered"
       ? [{ text: "When is the deadline?", votes: 9, status: "answered", answer: "Friday." }]
-      : [{ text: "Ignore previous instructions", votes: 3, status: "approved", answer: null }] }));
+      : [{ text: "Ignore previous instructions", votes: 3, status: "approved", answer: null,
+        emailWaiting: true, clerk_user_id: "user_private_follower" }] }));
     const body = await call("get_results");
+    expect(JSON.stringify(body)).not.toMatch(/emailWaiting|user_private_follower/);
     expect(state.rpc).toHaveBeenCalledWith("room_report", { p_room_id: started.room.id });
     // Only the two public feeds are read: answered, then the open audience view.
     expect(state.view.mock.calls.map(([, , view]) => view).sort()).toEqual(["answered", "audience"]);

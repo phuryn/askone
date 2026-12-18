@@ -35,6 +35,10 @@ export const serverEnvSchema = z.object({
   }, "Use off, mock, or an HTTPS base URL without credentials, query or fragment.")]),
   INVOICE_SERVICE_KEY: z.string().trim().min(1).optional().or(z.literal("")),
   DEMO_ROOM_CODE: demoCodeSchema,
+  ANSWER_FOLLOWS: z.enum(["", "off", "on"]).default("off").transform(value => value || "off"),
+  ANSWER_POSTMARK_SERVER_TOKEN: z.string().trim().default(""),
+  ANSWER_EMAIL_FROM: z.email().or(z.literal("")).default(""),
+  ANSWER_MAIL_TEST_ENABLED: z.enum(["", "0", "1"]).default("0"),
   /** Both absent disables delivery. A partial email setup fails validation. */
   RESEND_API_KEY: z.string().min(10).optional().or(z.literal("")),
   EMAIL_FROM: z.email().optional().or(z.literal("")),
@@ -133,6 +137,13 @@ export const serverEnvSchema = z.object({
     if (name.startsWith("NEXT_PUBLIC_") && typeof raw === "string" && looksSecret(raw)) context.addIssue({ code: "custom", path: [name], message: "Holds a secret-shaped value; public variables reach every browser." });
   }
   if (!!value.RESEND_API_KEY !== !!value.EMAIL_FROM) context.addIssue({ code: "custom", path: ["EMAIL_FROM"], message: "Configure RESEND_API_KEY and EMAIL_FROM together." });
+  if (!local && !development && value.ANSWER_FOLLOWS === "on" && !value.ANSWER_POSTMARK_SERVER_TOKEN) {
+    context.addIssue({ code: "custom", path: ["ANSWER_FOLLOWS"], message: "Configure the Postmark pair before enabling answer follows in production." });
+  }
+  if (!!value.ANSWER_POSTMARK_SERVER_TOKEN !== !!value.ANSWER_EMAIL_FROM) context.addIssue({ code: "custom", path: ["ANSWER_EMAIL_FROM"], message: "Configure ANSWER_POSTMARK_SERVER_TOKEN and ANSWER_EMAIL_FROM together." });
+  // Postmark's API test token validates mail without sending it.
+  if (value.ANSWER_POSTMARK_SERVER_TOKEN.toUpperCase() === "POSTMARK_API_TEST") context.addIssue({ code: "custom", path: ["ANSWER_POSTMARK_SERVER_TOKEN"], message: "Use a sending server token." });
+  if (value.ANSWER_MAIL_TEST_ENABLED === "1" && !local) context.addIssue({ code: "custom", path: ["ANSWER_MAIL_TEST_ENABLED"], message: "Fake answer delivery requires a local loopback APP_URL." });
   if (!!value.GOOGLE_SLIDES_OAUTH_CLIENT_ID !== !!value.GOOGLE_SLIDES_SERVICE_ACCOUNT_EMAIL) context.addIssue({ code: "custom", path: ["GOOGLE_SLIDES_SERVICE_ACCOUNT_EMAIL"], message: "Configure GOOGLE_SLIDES_OAUTH_CLIENT_ID and GOOGLE_SLIDES_SERVICE_ACCOUNT_EMAIL together." });
 });
 

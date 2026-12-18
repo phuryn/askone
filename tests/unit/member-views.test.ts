@@ -16,6 +16,7 @@ vi.mock("@/app/actions", () => ({}));
 vi.mock("@/app/email-actions", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 import { HostRoom } from "@/components/screens/HostRoom";
+import { CloseEmailStatus } from "@/components/screens/CloseEmailStatus";
 import { HostRooms } from "@/components/screens/HostRooms";
 import { FeedPages } from "@/components/screens/FeedPages";
 import { ModeratedQuestions } from "@/components/screens/ModeratedQuestions";
@@ -46,6 +47,102 @@ const questions = [question("Answered", { status: "answered", votes: 50 }), ques
 const rows = (markup: string) => [...markup.matchAll(/class="qrow__text">([^<]+)</g)].map(match => match[1]);
 
 describe("member question views", () => {
+  it("reports only a closed admin’s reminder, independently of CSV, with no reminder retry", () => {
+    const room = { ...props.room, status: "closed" as const };
+    const workspace = { ...props.workspace, canManage: true };
+    expect(html({ room, workspace, reminder: "sent" })).toContain("We emailed you a reminder to send answers.");
+    const failed = html({ room, workspace, reminder: "unsent" });
+    expect(failed).toContain("Your reminder to send answers wasn’t emailed.");
+    expect(failed).not.toMatch(/Retry emailing|CSV copy/);
+    expect(html({ room, workspace })).not.toContain("reminder");
+    expect(html({ workspace, reminder: "sent" })).not.toContain("reminder");
+    expect(html({ room, reminder: "sent" })).not.toContain("reminder");
+  });
+
+  it("only reports the host’s CSV copy of the Q&A when configured, even with an old sent receipt", () => {
+    const status = (configured: boolean, sent: boolean, canRetry = true) =>
+      renderToStaticMarkup(createElement(CloseEmailStatus, { code: "ABC123", configured, sent, canRetry }))
+        .replaceAll("&amp;", "&");
+    expect(status(false, false)).toBe("");
+    expect(status(false, true)).toBe("");
+    expect(status(true, true)).toContain("The host’s CSV copy of the Q&A was emailed.");
+    expect(status(true, true)).not.toContain("<button");
+    expect(status(true, false)).toContain("Email delivery of the host’s CSV copy of the Q&A is unconfirmed.");
+    expect(status(true, false)).toContain("Retry emailing my CSV copy");
+    expect(status(true, false, false)).not.toContain("<button");
+  });
+
+  it("limits Send to Moderate and shows waiting in both moderation views with question:moderate", () => {
+    const workspace = { ...props.workspace, canModerate: true };
+    const room = { ...props.room, status: "closed" as const };
+    const marked = { ...question("Waiting"), emailWaiting: true };
+    const page = { room, workspace, answersByEmail: true, emailQueueEnabled: true, questions: [question("Popular", { votes: 10, answer: "Yes." }), marked] };
+    const moderator = html(page);
+    expect(rows(moderator)).toEqual(["Waiting", "Popular"]);
+    expect.soft(moderator).toContain("An admin sends written answers by email.");
+    expect(moderator).toContain("Waiting for an answer by email");
+    // B2 newcomer pass: in a closed room with every followed question approved, the
+    // approval note sent the host looking for an Approve button that wasn't there.
+    expect(moderator).not.toContain("Approve a waiting question");
+    const awaitingApproval = html({ ...page, questions: [...page.questions, { ...question("Held", { status: "pending" }), emailWaiting: true }] });
+    expect(awaitingApproval).toContain("Approve a waiting question before you comment.");
+    expect(moderator).toMatch(/Other questions[\s\S]*qrow__text">Popular[\s\S]*Yes\./);
+    expect(moderator).toContain("Wants an email answer");
+    const managed = { ...page, workspace: { ...workspace, canManage: true } };
+    const unavailable = html(managed);
+    expect(unavailable).toContain("Sending answers by email isn’t available on this site.");
+    expect(unavailable).not.toContain("Send 1 new answer");
+    const admin = html({ ...managed, readyAnswers: { answers: 0, people: 0 } });
+    expect(admin).toContain("choose Send answers by email. AskOne skips answers it has recorded as sent. You never see followers’ emails.");
+    expect(admin).not.toContain("An admin sends");
+    // B2 newcomer pass: with nothing ready, the instruction named a heading that had gone.
+    expect(admin).toMatch(/Send answers by email<\/[^>]+>[\s\S]*No new answers to send/);
+    expect(admin).not.toMatch(/Send \d+ new answer/);
+    const rollback = html({ ...managed, answersByEmail: undefined, readyAnswers: { answers: 1, people: 1 } });
+    expect(rollback).toContain("Send 1 new answer");
+    expect(rollback).not.toContain('name="answersByEmail"');
+    const history = { ...managed, view: "answered" as const, questions: [
+      question("Written", { status: "answered", answer: "Yes.", votes: 10 }),
+      { ...question("Spoken", { status: "answered", answer: " \t" }), emailWaiting: true },
+    ] };
+    const answered = html(history);
+    expect.soft(rows(answered)).toEqual(["Spoken", "Written"]);
+    expect(answered).toMatch(/Waiting for an answer by email[\s\S]*Spoken[\s\S]*Wants an email answer[\s\S]*Other questions/);
+    expect(answered).toMatch(/Spoken[\s\S]*?<\/svg> Comment<\/button>/);
+    expect(answered.match(/From the host/g)).toHaveLength(1);
+    expect(answered).not.toMatch(/Approve a waiting question|AskOne skips answers|Send \d+ new answer/);
+    expect(admin).toContain("Mark answered alone sends nothing.");
+    // The admin switch itself names Wants an email answer even while off.
+    const off = html({ ...history, emailQueueEnabled: false, answersByEmail: false });
+    expect(off).toContain("Turning this off stops new follows");
+    expect(off.split('data-section="settings"')[0]).not.toMatch(/Wants an email answer|qgroup/);
+    for (const hidden of [html({ ...history, workspace, emailQueueEnabled: false, answersByEmail: false }), html({ ...page, view: "audience" }),
+      html({ ...page, workspace: props.workspace }), html({ ...page, emailQueueEnabled: false, answersByEmail: false }),
+      html({ ...page, emailQueueEnabled: false, answersByEmail: undefined })]) {
+      expect(hidden).not.toMatch(/Wants an email answer|qgroup|An admin sends|AskOne skips answers/);
+    }
+    expect(html({ ...page, questions: [marked] })).not.toContain("Other questions");
+    expect(html({ ...page, questions: [question("Ordinary")] })).not.toContain("qgroup");
+    const open = html({ ...page, room: props.room });
+    expect(rows(open)).toEqual(["Popular", "Waiting"]);
+    expect(open).not.toContain("qgroup");
+  });
+
+  it("offers a switch only to a manager and gives a moderator the current state", () => {
+    const workspace = { ...props.workspace, canManage: true };
+    expect(html({ workspace })).not.toMatch(/answersByEmail|answers by email|answers-by-email/i);
+    for (const answersByEmail of [true, false]) {
+      const admin = html({ answersByEmail, workspace });
+      expect(admin).toContain('role="switch"');
+      expect(admin).toMatch(/People can follow their questions.*choose Send answers by email.*Turning this off stops new follows/);
+      expect(admin).toContain('href="/docs/answers-by-email"');
+      const moderator = html({ answersByEmail });
+      expect(moderator).toContain("Answers by email");
+      expect(moderator).toContain(answersByEmail ? ">On<" : ">Off<");
+      expect(moderator).not.toContain('name="answersByEmail"');
+    }
+  });
+
   it("renders rare settings in a closed native disclosure after the working queue", () => {
     const markup = html({ workspace: { ...props.workspace, canManage: true } });
     expect(markup).toMatch(/<details class="panel panel--disclosure">/);

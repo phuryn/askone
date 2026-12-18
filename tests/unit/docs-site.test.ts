@@ -14,6 +14,7 @@ import OpenARoom, { metadata as openARoomMetadata } from "@/app/docs/open-a-room
 import InviteParticipants, { metadata as inviteMetadata } from "@/app/docs/invite-participants/page";
 import PublishASurvey, { metadata as surveyMetadata } from "@/app/docs/publish-a-survey/page";
 import Moderation, { metadata as moderationMetadata } from "@/app/docs/moderation/page";
+import AnswersByEmail, { metadata as answersMetadata } from "@/app/docs/answers-by-email/page";
 import SurveyResults, { metadata as resultsMetadata } from "@/app/docs/survey-results/page";
 import CloseARoom, { metadata as closeMetadata } from "@/app/docs/close-a-room/page";
 import Branding, { metadata as brandingMetadata } from "@/app/docs/branding/page";
@@ -37,6 +38,7 @@ const GUIDES: Record<string, [ComponentType, Metadata]> = {
   "/docs/invite-participants": [InviteParticipants, inviteMetadata],
   "/docs/publish-a-survey": [PublishASurvey, surveyMetadata],
   "/docs/moderation": [Moderation, moderationMetadata],
+  "/docs/answers-by-email": [AnswersByEmail, answersMetadata],
   "/docs/survey-results": [SurveyResults, resultsMetadata],
   "/docs/close-a-room": [CloseARoom, closeMetadata],
   "/docs/branding": [Branding, brandingMetadata],
@@ -54,6 +56,7 @@ const PRODUCTS: Record<string, string> = {
   "/docs/invite-participants": "/live-qa",
   "/docs/publish-a-survey": "/polls",
   "/docs/moderation": "/ai-moderation",
+  "/docs/answers-by-email": "/live-qa",
   "/docs/survey-results": "/polls",
   "/docs/close-a-room": "/live-qa",
   "/docs/branding": "/custom-branding",

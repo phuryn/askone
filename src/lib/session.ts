@@ -22,7 +22,7 @@ export type SessionVerifier = {
 
 const clerkVerifier: SessionVerifier = {
   async current() {
-    const { userId, orgId, orgRole } = await auth();
+    const { userId, orgId, orgRole } = await auth({ treatPendingAsSignedOut: true });
     if (!userId) return null;
     return { userId, orgId: orgId ?? null, orgRole: orgRole ?? null };
   },

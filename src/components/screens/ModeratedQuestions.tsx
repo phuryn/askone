@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp, Check, Hourglass, MessageSquarePlus, MessageSquareText, Pin, ShieldCheck, Trash, Undo2, UserX, X } from "lucide-react";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
@@ -21,6 +21,7 @@ import {
   PanelPane,
   PanelTitle,
   QRow,
+  QuestionGroup,
   Stack,
   VoteCount,
   type OverlayHandle,
@@ -37,18 +38,19 @@ import {
   type ActionResult,
 } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
-import type { Question } from "@/lib/rooms";
+import type { ConsoleQuestion, Question } from "@/lib/rooms";
 import { takesRank, type FeedOptions, type MemberFeedView } from "@/lib/feed";
 import { questionPinLabel, rankQuestions } from "@/lib/question-order";
 import { AnsweredQuestion, QuestionAge, QuestionAgeClock, WaitingForYou } from "./QuestionAge";
 import { banTimeLeft } from "@/lib/ban";
 import { newQuestionsLabel, splitArrivals } from "@/lib/question-arrivals";
-import { inHeldOrder, reconcileDecision, snapshotIncludes, type ConsoleDecision, type HeldQuestionState, type HeldRow, type RowDecision } from "@/lib/console-moderation";
+import { inHeldOrder, queueOrder, reconcileDecision, snapshotIncludes, type ConsoleDecision, type HeldQuestionState, type HeldRow, type QueueOrder, type RowDecision } from "@/lib/console-moderation";
 import { PRESENTER_UNDO_MS } from "@/lib/presenter-controls";
+import { EmailWaitingGroup, EmailWaitingMark } from "./AnswerEmailControls";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { useQuestionListActivity } from "./useQuestionListActivity";
 
-type ConsoleOrder = { main: HeldRow[]; rejected: HeldRow[] };
+type ConsoleOrder = QueueOrder & { rejected: HeldRow[]; approving: boolean };
 
 /** The moderator's queue.
  *
@@ -65,6 +67,8 @@ type ConsoleOrder = { main: HeldRow[]; rejected: HeldRow[] };
 export function ModeratedQuestions({
   code,
   questions,
+  answersByEmail,
+  emailConfigured,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
   snapshot = null,
@@ -78,7 +82,9 @@ export function ModeratedQuestions({
   rankFrom = 0,
 }: {
   code: string;
-  questions: Question[];
+  questions: ConsoleQuestion[];
+  answersByEmail?: boolean;
+  emailConfigured?: boolean;
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
   snapshot?: string | null;
@@ -136,7 +142,17 @@ export function ModeratedQuestions({
   // component by view, sort and page, so each of those starts with all known.
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set(questions.map(q => q.id)));
   const { shown, held } = splitArrivals(visible, known, hold !== null);
-  const mainRows = inHeldOrder(hold?.main ?? null, rankQuestions(shown, sort, !audience && !answeredView));
+  const showEmail = answersByEmail && canModerate && !audience;
+  // Only current page data can assert a follow. A cached receipt or a held
+  // row that has dropped off this page must never bring the mark back.
+  const marked = new Set(showEmail ? questions.filter(q => q.emailWaiting).map(q => q.id) : []);
+  const waitingIds = new Set(shown.filter(q => marked.has(q.id) && !q.answer?.trim()).map(q => q.id));
+  const order = queueOrder(rankQuestions(shown, sort, !audience && !answeredView), waitingIds, closed, hold);
+  const mainRows = order.main;
+  const divider = closed && showEmail ? order.waiting.size : 0;
+  // The note sits above the held rows, so it holds with them; dropping it
+  // mid-Undo moved every row below (round 44, 2026-12-18).
+  const approving = hold ? hold.approving : shown.some(item => waitingIds.has(item.id) && item.status === "pending");
   const rejectedRows = inHeldOrder(hold?.rejected ?? null, rankQuestions(rejected, "recent"));
   const missingIds = hold && canModerate ? [...hold.main, ...hold.rejected].map(row => row.question.id)
     .filter(id => (!latest.has(id) || decisions[id]?.error) && !writing.current.has(id)).sort().join(",") : "";
@@ -235,7 +251,7 @@ export function ModeratedQuestions({
 
   function measureOrder(): ConsoleOrder {
     const measure = ({ question }: HeldRow) => ({ question, minHeight: rows.current.get(question.id)?.getBoundingClientRect().height });
-    return { main: mainRows.map(measure), rejected: rejectedRows.map(measure) };
+    return { main: mainRows.map(measure), waiting: order.waiting, rejected: rejectedRows.map(measure), approving };
   }
 
   function rowRef(id: string) {
@@ -443,7 +459,7 @@ export function ModeratedQuestions({
       {mainRows.length === 0 && <Empty>
         <EmptyTitle>{answeredView ? "No answered questions yet." : closed ? "No questions to show." : audience ? "No questions to show the room yet." : "The live queue is empty."}</EmptyTitle>
       </Empty>}
-      {mainRows.map(({ question: heldQuestion, minHeight }) => {
+      {mainRows.map(({ question: heldQuestion, minHeight }, index) => {
         const lookedUp = observed?.get(heldQuestion.id);
         const current = decisions[heldQuestion.id]?.error && observed
           ? (lookedUp && { ...heldQuestion, ...lookedUp }) : reconciled.get(heldQuestion.id);
@@ -460,11 +476,23 @@ export function ModeratedQuestions({
         const departed = currentStatus === "hidden" || currentStatus === "deleted";
         const ranked = currentStatus === "approved" && takesRank(q.status);
         const pinLabel = ranked ? questionPinLabel(q, upNextId, !closed) : null;
+        const emailWaiting = available && waitingIds.has(q.id);
+        const comment = q.answer?.trim() ? q.answer : null;
+        const commentFirst = showEmail && order.waiting.has(q.id);
+        const pin = !answered && <MonoAction btn className="mono-action--pin" aria-disabled={pending || undefined} onClick={() => {
+          if (pending) return;
+          holdOrder();
+          startMoving(async () => {
+            const result = await attempt(() => setPinned(code, q.id, !q.pinned));
+            setError("error" in result ? result.error : null);
+          });
+        }}><Icon glyph={Pin} size={12} /> {QUESTION_CONTROLS[q.pinned ? "unpin" : "pin"]}</MonoAction>;
         if (ranked) rank += 1;
 
-        return (
+        return <Fragment key={q.id}>
+          {divider > 0 && index === 0 && <EmailWaitingGroup count={waitingIds.size} approving={approving} />}
+          {divider > 0 && index === divider && <QuestionGroup secondary>Other questions</QuestionGroup>}
           <QRow
-            key={q.id}
             rowRef={rowRef(q.id)}
             minHeight={minHeight}
             variant={q.pinned && ranked ? "pinned" : answered ? "answered" : waiting ? "pending" : undefined}
@@ -472,8 +500,8 @@ export function ModeratedQuestions({
               : waiting ? <Icon glyph={Hourglass} size={13} /> : answered ? <Icon glyph={Check} size={13} />
               : ranked ? pad(rank) : null}
             text={q.text}
-            pinMeta={ranked}
-            answer={(q.answer || editing) ? <QuestionAnswer code={code} questionId={q.id} body={q.answer}
+            pinMeta={ranked && !emailWaiting}
+            answer={(comment || editing) ? <QuestionAnswer code={code} questionId={q.id} body={comment}
               answered={answered} editing={editing} currentStatus={currentStatus}
               startedAnswered={editingComment?.startedAnswered} onClose={() => closeComment(q.id)} /> : undefined}
             meta={
@@ -485,6 +513,7 @@ export function ModeratedQuestions({
                 )}
                 {answered && <AnsweredQuestion at={q.answeredAt} />}
                 {waiting && available && <WaitingForYou at={q.createdAt} />}
+                {emailWaiting && <EmailWaitingMark />}
                 {departed && !editing && !receipt && <Chip>{currentStatus === "deleted" ? "Deleted" : "Hidden"}</Chip>}
                 {q.byName && <By>{q.byName}</By>}
                 {!answered && !(waiting && available) && <QuestionAge at={q.createdAt} />}
@@ -515,14 +544,7 @@ export function ModeratedQuestions({
                       </MonoAction>
                     </>
                   ) : <>
-                    {!answered && <MonoAction btn className="mono-action--pin" aria-disabled={pending || undefined} onClick={() => {
-                      if (pending) return;
-                      holdOrder();
-                      startMoving(async () => {
-                        const result = await attempt(() => setPinned(code, q.id, !q.pinned));
-                        setError("error" in result ? result.error : null);
-                      });
-                    }}><Icon glyph={Pin} size={12} /> {QUESTION_CONTROLS[q.pinned ? "unpin" : "pin"]}</MonoAction>}
+                    {!commentFirst && pin}
                     <MonoAction ref={node => {
                       if (node) commentTriggers.current.set(q.id, node);
                       else commentTriggers.current.delete(q.id);
@@ -530,12 +552,13 @@ export function ModeratedQuestions({
                       holdOrder();
                       setEditingComment({ id: q.id, startedAnswered: answered });
                     }}>
-                      <Icon glyph={q.answer ? MessageSquareText : MessageSquarePlus} size={12} /> {q.answer ? "Edit comment" : "Comment"}
+                      <Icon glyph={comment ? MessageSquareText : MessageSquarePlus} size={12} /> {comment ? "Edit comment" : QUESTION_CONTROLS.comment}
                     </MonoAction>
                     <MonoAction btn disabled={pending} onClick={() => move(q.id, answered ? "approved" : "answered",
                       () => answered ? markUnanswered(code, q.id) : markAnswered(code, q.id))}>
                       <Icon glyph={answered ? Undo2 : Check} size={12} /> {answered ? QUESTION_CONTROLS.markUnanswered : QUESTION_CONTROLS.markAnswered}
                     </MonoAction>
+                    {commentFirst && pin}
                   </>)}
                 </>
               ) : undefined
@@ -543,7 +566,7 @@ export function ModeratedQuestions({
             vote={currentStatus === "deleted" ? null : <VoteCount count={q.votes} />}
             menu={available && !editing && !receipt ? questionMenu(q) : undefined}
           />
-        );
+        </Fragment>;
       })}
       {rejectedBlock}
       </div>
@@ -569,7 +592,7 @@ export function ModeratedQuestions({
                   {canBan && deletion.participantId && <PanelNote>Deleting doesn’t ban whoever asked it. To ban them, choose Ban participant first.</PanelNote>}
                   {deletion.status === "approved" && <PanelNote>To keep the question but take it off the wall, use {QUESTION_CONTROLS.sendBack}.</PanelNote>}
                 </>}
-              <PanelNote>Report and future exports count what remains. A close email already sent keeps its copy. Deletion is permanent.</PanelNote>
+              <PanelNote>Report and future exports count what remains. {emailConfigured && "A Q&A copy already emailed to the host stays unchanged. "}Deletion is permanent.</PanelNote>
             </Stack>
           </div>
           {deleteError && <FieldError>{deleteError}</FieldError>}

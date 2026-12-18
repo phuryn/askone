@@ -35,13 +35,17 @@ import {
   TabsNavigation,
 } from "@/components/kit";
 import type { JoinCode } from "@/lib/qr";
-import type { Question, Room, WorkspaceView } from "@/lib/rooms";
+import type { ConsoleQuestion, Question, Room, WorkspaceView } from "@/lib/rooms";
 import { CopyLink } from "./CopyLink";
 import { JoinQr } from "./JoinQr";
 import { ModeratedQuestions } from "./ModeratedQuestions";
 import { PreparedRoomEditor } from "./PreparedRoomEditor";
 import { RoomNameEditor } from "./RoomNameEditor";
 import { RoomModeration } from "./RoomModeration";
+import { CLOSING_REMINDER, MODERATOR_EMAIL, ROOM_LABELS } from "@/lib/room-copy";
+import { RoomAnswersByEmail } from "./RoomAnswersByEmail";
+import { SendAnswers } from "./SendAnswers";
+import type { AnswerCounts } from "@/lib/answer-mail/send";
 import { RoomAiReview } from "./RoomAiReview";
 import type { AiReviewProgress } from "@/lib/moderation-copy";
 import { RoomDescription } from "./RoomDescription";
@@ -70,6 +74,10 @@ function openForValue(openFor: string | null | undefined) {
 
 export function HostRoom({
   room,
+  answersByEmail,
+  emailQueueEnabled,
+  readyAnswers,
+  reminder,
   questions,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
@@ -83,10 +91,14 @@ export function HostRoom({
   code, options, view = "moderate", nextCursor, emailSent, emailConfigured, canRetryEmail,
 }: {
   room: Room;
+  answersByEmail?: boolean;
+  emailQueueEnabled?: boolean;
+  readyAnswers?: AnswerCounts;
+  reminder?: keyof typeof CLOSING_REMINDER;
   emailSent: boolean;
   canRetryEmail: boolean;
   emailConfigured: boolean;
-  questions: Question[];
+  questions: ConsoleQuestion[];
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
   questionSnapshot?: string | null;
@@ -108,6 +120,8 @@ export function HostRoom({
   const prepared = room.status === "prepared";
   const closed = room.status === "closed";
   const { canManage, canModerate, canBan } = workspace;
+  const showEmailQueue = emailQueueEnabled && canModerate && view !== "audience";
+  const showSendPanel = showEmailQueue && view === "moderate";
   const joinDetails = <Marquee code={room.code} className="panel__pane" label={<Label>Join code</Label>}>
     {/* Uniformity, not a repair — say so, or the next reader infers a bug here
         that never existed. This foot has one child and no sibling competing for
@@ -196,7 +210,10 @@ export function HostRoom({
         {/* The segments sit under the room's state: the live join panel stays
             on top of a phone's console, and a closed room's Report leads. */}
         <ConsoleSections sections={sections} before={closed
-          ? canManage && <CloseEmailStatus code={room.code} sent={emailSent} configured={emailConfigured} canRetry={canRetryEmail} />
+          ? canManage && <>
+            {reminder && <Label>{CLOSING_REMINDER[reminder]}</Label>}
+            <CloseEmailStatus code={room.code} sent={emailSent} configured={emailConfigured} canRetry={canRetryEmail} />
+          </>
           : status}>
 
           {closed && report && <div data-section="report"><RoomReport report={report} code={room.code} canSurvey={workspace.canSurvey} /></div>}
@@ -216,7 +233,7 @@ export function HostRoom({
                 <TabsNavigation label="Question view">
                   {(["moderate", "audience", "answered"] as const).map(mode => <TabLink key={mode} selected={view === mode}
                     href={questionFeedHref(`/rooms/${room.code}`, { ...options, cursor: mode === view ? options.cursor : null }, mode)}>
-                    {mode === "moderate" ? "Moderate" : mode === "audience" ? "Audience view" : `Answered (${room.answered})`}
+                    {mode === "moderate" ? ROOM_LABELS.moderate : mode === "audience" ? "Audience view" : `Answered (${room.answered})`}
                   </TabLink>)}
                 </TabsNavigation>
               </Cluster>}
@@ -225,10 +242,18 @@ export function HostRoom({
             {aiModerationPaused && <PanelPane><PanelNote>{canModerate
               ? "AI moderation is paused for today. New questions wait for you."
               : "AI moderation is paused for today. New questions wait for a moderator."}</PanelNote></PanelPane>}
+            {showSendPanel && canManage && readyAnswers ? <SendAnswers key={room.code}
+              code={room.code} name={room.name} counts={readyAnswers} /> : showSendPanel && <PanelPane divided>
+              <PanelNote>{canManage
+                ? "Sending answers by email isn’t available on this site."
+                : MODERATOR_EMAIL}</PanelNote>
+            </PanelPane>}
             {/* Keyed by what the list is, so a new view, sort or page starts with
                 every row known rather than holding them all as arrivals. */}
             <ModeratedQuestions key={`${view}:${options.sort}:${options.cursor ?? ""}`}
               code={room.code} questions={questions} aiRejectedQuestions={aiRejectedQuestions}
+              emailConfigured={emailConfigured}
+              {...(showEmailQueue && { answersByEmail: true })}
               aiRejectedCount={aiRejectedCount} snapshot={questionSnapshot} upNextId={upNextId} canModerate={canModerate} canBan={canBan} closed={closed}
               sort={options.sort} view={view} atEnd={!nextCursor} rankFrom={rankBefore(options.cursor)} />
             <FeedPages base={`/rooms/${room.code}`} cursor={options.cursor} nextCursor={nextCursor} sort={options.sort} view={view} />
@@ -240,13 +265,15 @@ export function HostRoom({
             ? audienceSurveys(surveys, room.status).map(survey => <SurveyPreview key={survey.id} survey={survey} />)
             : <SurveysPanel code={room.code} roomStatus={room.status} surveys={surveys} />}</div>}
 
-          <div data-section="settings"><PanelDisclosure title="Room settings" hint={canManage ? "Name, moderation, description" : "Moderation and room details"}>
+          <div data-section="settings"><PanelDisclosure title={ROOM_LABELS.settings} hint={!canManage ? "Moderation and room details"
+            : answersByEmail === undefined ? "Name, moderation, description" : "Name, moderation, answers by email, description"}>
             {canManage && <PanelPane divided>{prepared
               ? <PreparedRoomEditor code={room.code} name={room.name}
                   startsAt={room.startsAt && room.startsTz ? instantToWallTime(room.startsAt, room.startsTz) : ""} startsTz={room.startsTz} />
               : <RoomNameEditor code={room.code} name={room.name} />}</PanelPane>}
             <RoomModeration code={room.code} moderated={room.moderated} moderation={room.moderation}
               canManage={canManage} />
+            {answersByEmail !== undefined && <RoomAnswersByEmail code={room.code} enabled={answersByEmail} canManage={canManage} />}
             <RoomDescription code={room.code} description={room.description} canManage={canManage} />
           </PanelDisclosure></div>
         </ConsoleSections>

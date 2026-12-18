@@ -66,19 +66,20 @@ export default function PrivacyPage() {
         <h2>The people AskOne knows about</h2>
         <p>
           <strong>Administrators and moderators</strong> sign in and run rooms.{" "}
-          <strong>Participants</strong> do not: they open a link on a phone, ask and vote, and never
-          create an account. <strong>Hosts inside Zoom, Google Meet or Google Slides</strong>, and <strong>people using the
+          <strong>Participants</strong> can ask, vote and answer surveys without an account.
+          Following your questions by email is optional and requires an account.{" "}
+          <strong>Hosts inside Zoom, Google Meet or Google Slides</strong>, and <strong>people using the
           AskOne plugin in ChatGPT</strong>, can also start a room without an AskOne account. We hold
           different things about each.
         </p>
 
         <h2>If you are a participant</h2>
         <p>
-          We do not know who you are, and we have no way to find out. When you open a room that is
+          When you open a room that is
           accepting participation, your browser is given one cookie containing a random number.
           Nothing about you is written to our database at that moment. The first time you ask, vote,
           answer a survey or set a name, we store the <strong>SHA-256 hash</strong> of that number —
-          never the number itself — as the only handle we have on you.
+          never the number itself — to recognize this browser.
         </p>
         <ul>
           <li>
@@ -110,14 +111,11 @@ export default function PrivacyPage() {
           repeated spaces.
         </p>
         <p>
-          We do <strong>not</strong> store your email address, any name beyond the display name you
-          choose, your IP address, or any
-          identifier from your device. The hash cannot be reversed, so it connects you to no person
-          and to nothing you do outside AskOne — not for us, and not for anyone who obtained a copy
-          of our database.
+          Your participant record contains no email address, IP address or device identifier.
+          If you type a display name, it can appear beside your questions.
         </p>
         <p>
-          It is, though, the <strong>same hash in every room you act in from that browser</strong>:
+          We use the <strong>same hash in every room you act in from that browser</strong>:
           one cookie covers every room you open on AskOne directly. That is deliberate — it is what lets a ban reach every
           room owned by the workspace that issued it, instead of being shrugged off by opening the
           next room. It also means the rooms you have acted in can be linked to one another by
@@ -157,6 +155,44 @@ export default function PrivacyPage() {
           response only if it passes screening. If it is refused, you can edit it and try again.
         </p>
 
+        <h2>If you follow your questions by email</h2>
+        <p>
+          If you choose Follow by email, you can sign in or create a free account with Clerk.
+          Clerk creates an organization for a new account. You do not join the host’s organization.
+          We read your verified primary email address from Clerk when you confirm and again when we send answers.
+          Your host, moderators and their organization never receive your account details or email through following.
+        </p>
+        <p>
+          With your consent we store your Clerk user ID, the room and participant IDs, a random
+          identifier grouping your active follows and the time you confirmed. We use these to remember
+          your request for answers to every question you ask from this browser in this room, before or after you follow. We store
+          no copy of your address or profile with the follow. AskOne can link your account to your
+          questions and, through the shared browser hash, to activity such as votes and survey answers
+          in other rooms. Anyone using the same browser may be able to follow or stop following your questions.
+        </p>
+        <p>
+          With your consent (Art. 6(1)(a) GDPR), we email answers only when a room administrator
+          confirms Send answers by email. Each message covers your own questions in that room and
+          the host’s latest written reply to each one.
+          We include links to the room and a private link to stop following everywhere.
+          We store a hash of the Stop code with your active follows.
+        </p>
+        <p>
+          To withdraw consent for this browser in one room, choose Stop following in this room.
+          For all rooms on your account, choose Stop all answer emails in a message and confirm,
+          or use your inbox’s unsubscribe action if available. Anyone with the link can stop
+          those emails without signing in. Stopping removes the affected follows and keeps your
+          account, questions and votes. An email already on its way may still arrive.
+        </p>
+        <p>
+          If we find at send time that your account or verified primary address is missing, we end
+          your follows in that room. Otherwise, follows end when we delete the room, normally {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.
+          Reopening cancels that deadline. Until room deletion we keep send records, including the
+          outcome, time and any message ID. We also keep a record of which questions we counted as sent
+          or skipped for an inactive address until the questions are deleted.
+          To request deletion of your account or questions, contact us at the address above.
+        </p>
+
         <h2>If you are an administrator or a moderator</h2>
         <p>
           Your account — email address, name, password or social login, and your organization
@@ -166,6 +202,12 @@ export default function PrivacyPage() {
           the API usage log described under Analytics records the same identifiers. We read your
           name and email from Clerk when a page needs to show them; we never copy them into our
           database.
+        </p>
+        <p>
+          If you close a room in AskOne while people are waiting for answers or an email,
+          we try once to send you a reminder at your verified primary address. It includes the
+          room name, number of people waiting and links to the console and guide.
+          We use this information to provide the room service (Art. 6(1)(b) GDPR).
         </p>
         <p>
           When an administrator or a moderator bans a participant, we record who did it, as their
@@ -381,6 +423,12 @@ export default function PrivacyPage() {
             This is why an open room asks you to turn cookies on.
           </li>
           <li>
+            <strong><code>askone_follow</code></strong> holds a random, one-use code for up to ten minutes
+            while you sign in and confirm. It is HttpOnly, SameSite=Lax and limited to the follow pages.
+            We store its hash, time of issue, room and participant IDs. Confirmation consumes it.
+            Unused codes expire after ten minutes and scheduled cleanup removes expired records in batches.
+          </li>
+          <li>
             <strong><code>askone_embed_visitor</code></strong> serves the same purpose inside
             a meeting app. It is HttpOnly, Secure, SameSite=None and Partitioned, lasts
             {" "}{COOKIE_DAYS} days, and is restricted to our embedded pages. Its storage is
@@ -447,7 +495,8 @@ export default function PrivacyPage() {
             people use AskOne. It can record page layout, clicks and scrolling. It runs{" "}
             <strong>without cookies</strong>. We switch cookie storage off in Clarity
             and deny analytics and advertising storage before the recorder starts.
-            Our embedded meeting pages do not load the tag.
+            Our embedded meeting pages do not load the tag. We also exclude the pages where you
+            review and confirm following.
           </p>
           <p>
             Clarity masks the text you enter and the text displayed in the body of the page before
@@ -500,8 +549,16 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Supabase</strong> — the database holding rooms, questions, votes, survey answers,
-            participant hashes and the API usage log, and, in a separate project, billing details
+            participant hashes, follow records, ticket hashes and the API usage log, and, in a separate project, billing details
             and invoices.
+          </li>
+          <li>
+            <strong>Postmark (AC PM LLC)</strong> processes the recipient address, message, links and
+            send identifier in the United States to deliver answer emails and closing reminders.
+            Postmark suppresses an address after a hard bounce or reported spam complaint.
+            This can prevent delivery even while you still follow. Postmark’s{" "}
+            <a href="https://postmarkapp.com/support/article/how-long-are-inbound-and-outbound-messages-stored-in-activity">retention policy</a>{" "}
+            describes a default of 45 days for message content and activity. Suppression records can last longer.
           </li>
           <li>
             <strong>Our hosting provider</strong> — serves the application.
@@ -526,9 +583,11 @@ export default function PrivacyPage() {
         </ul>
         <p>
           {CLARITY_PROJECT_ID ? "Except Microsoft Clarity, each" : "Each"} is a processor acting on our
-          instructions under a data processing agreement. Where any of these processors processes
-          data outside the European Economic Area, that transfer relies on the
-          European Commission&rsquo;s Standard Contractual Clauses.
+          instructions under a data processing agreement. For transfers from the European Economic Area
+          to the United States, <a href="https://postmarkapp.com/dpa">Postmark’s data processing addendum</a>{" "}
+          describes its EU–US Data Privacy Framework certification and the European Commission’s
+          Standard Contractual Clauses where required. For our other processors we rely on those
+          clauses for transfers outside the European Economic Area. Contact us for a copy of the safeguards.
         </p>
         <p>
           VIES (the European Commission with the EU member states&rsquo; tax administrations) and
@@ -545,7 +604,7 @@ export default function PrivacyPage() {
             automatically, as described below.
           </li>
           <li>
-            <strong>Administrator and moderator accounts</strong> are kept until you ask us to delete
+            <strong>Accounts, including those created to follow questions,</strong> are kept until you ask us to delete
             the account.
           </li>
           <li>
@@ -610,11 +669,10 @@ export default function PrivacyPage() {
         </p>
         <ProseBox>
           <p>
-            <strong>A limit worth knowing about, if you are a participant.</strong> We identify you
-            only by a hash of a cookie we cannot read back. If you still have the cookie, tell us
-            which room and when, and we can find your rows. If you have cleared it, we genuinely
-            cannot — there is nothing linking those rows to you, which is the same property that
-            protects you the rest of the time.
+            <strong>Finding your activity as a participant.</strong> Tell us which room and when.
+            If you still have the room cookie, it can help us locate your activity. An active follow
+            can also connect your account to activity from that browser, even after you clear the cookie.
+            Without either, we may be unable to identify your records.
           </p>
         </ProseBox>
         <p>
@@ -637,9 +695,8 @@ export default function PrivacyPage() {
 
         <h2>Children</h2>
         <p>
-          AskOne is not directed at children under 16. Participants are never asked for personal
-          details, so a child joining a room shares no more than an adult does: a question, a vote,
-          a survey answer, and a name only if they type one.
+          AskOne is not directed at children under 16. Asking, voting and answering surveys
+          require no account. Following questions by email requires a separate account sign-in.
         </p>
 
         <h2>Changes</h2>

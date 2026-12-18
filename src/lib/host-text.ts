@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { env } from "./env";
-import { HOST_LINK_ERROR, preparedRoomInput, questionAnswer, roomName, surveyInput } from "./validation";
+import { HOST_LINK_ERROR, STOP_LINK_ERROR, preparedRoomInput, questionAnswer, roomName, surveyInput } from "./validation";
 
 /** Run after visible-text cleanup, at the server's audience-facing writes. */
 function hasNoPrivateLink(text: string | null): boolean {
@@ -17,14 +17,19 @@ function hasNoPrivateLink(text: string | null): boolean {
   return !privateLink.test(text);
 }
 
-export const publicHostText = z.string().nullable().refine(hasNoPrivateLink, HOST_LINK_ERROR);
+// Include relative URLs, alternate deployment aliases and pasted paths.
+const hasNoStopLink = (text: string | null) => !text || !/\/api\/answer-stop\//i.test(text);
+export const publicHostText = z.string().nullable().refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
 
-export const hostRoomName = roomName.refine(hasNoPrivateLink, HOST_LINK_ERROR);
+export const hostRoomName = roomName.refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
 export const hostPreparedRoomInput = preparedRoomInput.extend({ name: hostRoomName });
 export const hostQuestionAnswer = questionAnswer.pipe(publicHostText);
-export const hostSurveyInput = surveyInput.refine(draft => {
+function fields(draft: z.infer<typeof surveyInput>) {
   const text = [draft.question];
   if (draft.kind === "choice") text.push(...draft.options);
   if (draft.kind === "rating") text.push(draft.ratingMinLabel, draft.ratingMaxLabel);
-  return text.every(hasNoPrivateLink);
-}, HOST_LINK_ERROR);
+  return text;
+}
+export const hostSurveyInput = surveyInput
+  .refine(draft => fields(draft).every(hasNoStopLink), STOP_LINK_ERROR)
+  .refine(draft => fields(draft).every(hasNoPrivateLink), HOST_LINK_ERROR);

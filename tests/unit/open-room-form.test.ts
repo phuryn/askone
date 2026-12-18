@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 // exercises changing Starts, implicit submission and the persisted lifecycle.
 vi.mock("@/app/actions", () => ({ openRoom: vi.fn(), updatePreparedRoom: vi.fn() }));
 import { NewRoom, OpenRoomForm, enterSubmits, nextNewRoomBinding } from "@/components/screens/OpenRoomForm";
+import { HOST_INSTRUCTIONS } from "@/lib/room-copy";
 import { PreparedRoomEditor } from "@/components/screens/PreparedRoomEditor";
 
 function expectOptionalStartsName(markup: string) {
@@ -21,6 +22,22 @@ function expectOptionalStartsName(markup: string) {
 }
 
 describe("new room choices", () => {
+  it.each([undefined, false, true])("shows the saved email choice %s only when offered", lastAnswersByEmail => {
+    const markup = renderToStaticMarkup(createElement(NewRoom, { organization: "org-a", lastAnswersByEmail }));
+    const input = markup.match(/<input\b[^>]*name="answersByEmail"[^>]*>/)?.[0];
+    if (lastAnswersByEmail === undefined) {
+      expect(markup).not.toMatch(/answersByEmail|Answers by email|answers-by-email/);
+      return;
+    }
+    expect(input).toContain('type="checkbox"');
+    expect(input).toContain("aria-describedby");
+    expect(input!.includes('checked=""')).toBe(lastAnswersByEmail);
+    expect(markup).toContain('href="/docs/answers-by-email"');
+    expect(markup).toContain(`People can follow their questions to get your written answers by email. ${HOST_INSTRUCTIONS}`);
+    expect(markup).toContain("We remember your organization’s last email choice.");
+    expect(markup).not.toContain("Moderation always starts on AI");
+  });
+
   // A dialog since `2026-11-07` (owner: "this should be a popup"). The dialog
   // and its one form stay mounted while closed, so a draft and its request id
   // survive a close; the browser suite proves a created room closes it.

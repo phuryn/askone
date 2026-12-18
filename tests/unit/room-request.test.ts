@@ -10,6 +10,11 @@ import { roomRequestKey } from "@/lib/room-request";
 const base = { name: "Standup", moderated: true, startsAt: "", startsTz: "Europe/Warsaw" };
 
 describe("the key an uncertain attempt is retried under", () => {
+  it.each(["open", "prepare"] as const)("distinguishes hidden, off and on for %s", intent => {
+    const keys = [undefined, false, true].map(answersByEmail => roomRequestKey(intent, { ...base, answersByEmail }));
+    expect(new Set(keys).size).toBe(3);
+  });
+
   it("is unchanged by the fields the request actually repeats", () => {
     expect(roomRequestKey("open", base)).toBe(roomRequestKey("open", { ...base }));
     expect(roomRequestKey("prepare", base)).toBe(roomRequestKey("prepare", { ...base }));

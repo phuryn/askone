@@ -9,6 +9,7 @@ if (netlifyPreview && !deployPrimeUrl?.startsWith("https://")) {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  logging: { incomingRequests: { ignore: [/^\/api\/answer-stop(?:\/|$)/i] } },
   // Netlify only guarantees these values at build time. They identify the
   // platform and its exact preview origin in our server bundle.
   env: { NETLIFY: netlify ? "true" : "", DEPLOY_PRIME_URL: deployPrimeUrl ?? "" },
@@ -35,6 +36,11 @@ const nextConfig: NextConfig = {
       { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
       { key: "X-XSS-Protection", value: "0" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ] },
+    // A site-wide header can override the Route Handler in next start.
+    { source: "/api/answer-stop/:path*", headers: [
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ] },
     { source: "/r/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
   },

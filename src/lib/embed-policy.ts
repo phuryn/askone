@@ -1,6 +1,24 @@
 /** Routing/presentation only. This header is overwritten by proxy on every
  * matched request; neither it nor a vendor message grants a permission. */
 export const EMBED_HEADER = "x-askone-surface";
+export const FOLLOW_PRIVACY_HEADER = "x-askone-follow-privacy";
+
+// Clerk expands the fixed return to an absolute URL when switching forms.
+// Accept only the same configured destination. Never redirect to user input.
+export function isFollowReturn(target: string | null | undefined) {
+  if (target === "/follow") return true;
+  const base = process.env.DEPLOY_PRIME_URL || process.env.APP_URL;
+  return !!base && target === new URL("/follow", base).href;
+}
+
+// The review, confirmation and sign-in-to-follow pages show the account's
+// address, so no recorder starts there. The room page keeps Clarity: its body
+// is masked (`layout.tsx`), so its Following card and Stop record no text
+// (coordinator, 2026-12-17, keeping the room offer's recordings).
+export function privateFollowSurface(path: string, redirect: string | null) {
+  return /^\/follow(?:\/|$)/.test(path)
+    || (/^\/sign-(?:up|in)(?:\/|$)/.test(path) && isFollowReturn(redirect));
+}
 export const EMBED_ANCESTORS = ["https://meet.google.com", "https://zoom.us", "https://*.zoom.us"] as const;
 export const isEmbedPath = (path: string) => path === "/embed" || path.startsWith("/embed/");
 

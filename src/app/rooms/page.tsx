@@ -28,8 +28,9 @@ const SIGN_IN = "/sign-in?redirect_url=%2Frooms";
  *
  *  A moderator lands here too — `room:read` is the permission, and the controls
  *  that open and close rooms are gated separately on `room:manage`. */
-export default async function RoomsPage({ searchParams }: { searchParams: Promise<{ after?: string }> }) {
-  const cursor = (await searchParams).after ?? null;
+export default async function RoomsPage({ searchParams }: { searchParams: Promise<{ after?: string; new?: string }> }) {
+  const query = await searchParams;
+  const cursor = query.after ?? null;
   const current = await currentWorkspace();
   if (!current) redirect(SIGN_IN);
   const maySeeBanner = showBrandBanner(current.view.canManage, current.entitlements.branding, null, null);
@@ -43,6 +44,8 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
   return <>
     <RoomBrandStyle brand={brand} />
     <HostRooms
+      startNew={current.view.canManage && query.new === "1"}
+      lastAnswersByEmail={rooms.lastAnswersByEmail}
       open={rooms.open}
       prepared={rooms.prepared}
       closed={rooms.closed}

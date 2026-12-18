@@ -12,6 +12,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refres
 
 import { ProjectorScreen } from "@/components/screens/ProjectorScreen";
 import { RoomPage } from "@/components/screens/RoomPage";
+import { ANSWER_EMAIL, FOLLOW_DELIVERY, FOLLOW_PRIVACY } from "@/lib/room-copy";
+import { RoomFollow } from "@/components/screens/RoomFollow";
 import { isPublicRoomPath } from "@/lib/embed-policy";
 import type { PublicRoom, Question } from "@/lib/rooms";
 import type { PublicSurvey } from "@/lib/surveys";
@@ -55,6 +57,12 @@ function staysSafe({ href, newTab }: { href: string; newTab: boolean }) {
 
 describe("links on the audience's Clerk-free surfaces", () => {
   const surfaces = {
+    offer: renderToStaticMarkup(createElement(RoomFollow, {
+      code: room.code, following: false, busy: false, failed: false, stop: vi.fn(),
+    })),
+    following: renderToStaticMarkup(createElement(RoomFollow, {
+      code: room.code, following: true, busy: false, failed: false, stop: vi.fn(),
+    })),
     "open room": renderToStaticMarkup(createElement(RoomPage, { code: room.code, room, questions: [question],
       view: "audience", answeredCount: 0, surveys: [poll], visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       waitingOnModeration: 0, options: { sort: "top", cursor: null }, nextCursor: null })),
@@ -63,6 +71,20 @@ describe("links on the audience's Clerk-free surfaces", () => {
       banExpiresAt: null, waitingOnModeration: 0, options: { sort: "top", cursor: "x" }, nextCursor: "y" })),
     wall: renderToStaticMarkup(createElement(ProjectorScreen, { room, questions: [question], surveys: [], code })),
   };
+
+  it("opens the new-tab POST and the guide without giving the new tab an opener", () => {
+    const form = surfaces.offer.match(/<form\b[^>]*>/)?.[0];
+    for (const attr of ['action="/r/ABC123/follow"', 'method="post"', 'target="_blank"', 'rel="noopener"']) {
+      expect(form).toContain(attr);
+    }
+    for (const [html, label] of [[surfaces.offer, ANSWER_EMAIL.follow], [surfaces.following, ANSWER_EMAIL.stopRoom]]) {
+      expect(links(html)).toEqual([{ href: "/docs/answers-by-email", newTab: true }]);
+      expect(html).toContain('rel="noopener noreferrer"');
+      expect(html).toContain(FOLLOW_PRIVACY);
+      expect(html).toContain(FOLLOW_DELIVERY);
+      expect(html).toContain(label);
+    }
+  });
 
   it("finds the footer's links, so the check below is not vacuous", () => {
     const hrefs = links(surfaces["open room"]).map(link => link.href);

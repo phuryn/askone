@@ -87,6 +87,11 @@ export function Feed({ children }: { children: ReactNode }) {
   return <div className="feed">{children}</div>;
 }
 
+/** An inset panel between feed rows, outside the question ranking. */
+export function FeedInset({ children }: { children: ReactNode }) {
+  return <div className="feed__inset">{children}</div>;
+}
+
 /** `.field` — the ask box. The only text input in Phase 1. */
 export function Field({
   input,

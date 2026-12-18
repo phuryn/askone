@@ -102,6 +102,8 @@
 /* Layout helpers — the only two the screens needed. */
 .stack   { display: flex; flex-direction: column; gap: var(--gap, var(--s-5)); }
 .cluster { display: flex; align-items: center; gap: var(--gap, var(--s-3)); flex-wrap: wrap; }
+.cluster--summary > .stack { flex: 1 1 19rem; min-width: 0; }
+.cluster--summary > .btn { max-width: 100%; white-space: normal; text-align: center; }
 .push    { margin-left: auto; }
 
 /* ── 1. Label — a sentence-case caption above every number and field ─────── */
@@ -657,6 +659,10 @@
 .qrow__comment-form textarea.field__input { height: auto; min-height: 88px; resize: vertical; }
 .qrow__comment-hint { display: inline-flex; align-items: baseline; gap: var(--s-2); }
 .qrow__comment-text { margin: var(--s-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--lh-body); }
+.qgroup { display: grid; gap: var(--s-2); padding: var(--s-5) var(--s-5) var(--s-3); }
+.qgroup .panel__subtitle { display: flex; align-items: center; gap: var(--s-2); }
+.qgroup .panel__count { flex: none; }
+.qgroup--rest { background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .qrow__meta { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
 .qrow__meta--pin { min-height: var(--question-pin-meta); flex-wrap: nowrap; }
 .qrow__meta--pin .chip { flex: none; }
@@ -783,6 +789,7 @@
    icon control and sits at the head's top edge. */
 .overlay__head { display: flex; align-items: flex-start; gap: var(--s-4); }
 .overlay__title { flex: 1; min-width: 0; align-self: center; }
+.overlay__body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .overlay__close { flex: none; }
 .overlay--dialog::backdrop { background: var(--overlay-backdrop); }
 .overlay--dialog .cluster > :is(.btn, .mono-action) {
@@ -1046,6 +1053,9 @@
 .field--stacked .field__row, .field--stacked .field__meta { flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .field--stacked .field__input { width: 100%; max-width: 100%; flex: 0 1 auto; }
 .field__group { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.field__group--check { gap: var(--s-1); max-width: 100%; }
+.field__group--check .check__label { min-width: 0; }
+.field__group--check .field__hint { margin: 0; }
 .field__group--action { flex-direction: row; align-items: flex-end; }
 .field__group--action > .field__group { flex: 1; }
 .field--stacked .field__meta { text-transform: none; letter-spacing: 0; }
@@ -1469,6 +1479,15 @@ a.survey__promo:hover { color: var(--text); }
 /* ── 17. Scroll region — the list between a fixed head and a fixed field ── */
 
 .feed { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.feed__inset { flex: none; margin: var(--s-4) var(--s-5); }
+.feed__inset .panel__pane { padding: var(--s-5); }
+.page.page--narrow { max-width: var(--measure-dialog); padding: var(--s-5); gap: var(--s-5); overflow-wrap: anywhere; }
+.page--narrow .panel__pane { padding: var(--s-6); }
+.page--narrow .empty__title { margin: 0; }
+.page--narrow .panel__note { font-size: var(--fs-body); }
+:is(.page--narrow, .feed__inset) :is(.btn, .mono-action--btn, .chip) {
+  max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere;
+}
 
 @media (max-width: 1400px) {
   .meters { --meter-cols: 2; }

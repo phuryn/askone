@@ -52,6 +52,25 @@ export async function prepareParticipation(code: string): Promise<boolean> {
   return true;
 }
 
+export type FollowState = "hidden" | "available" | "following";
+
+/** Never include this response in the public feed, its cache or an embed. */
+export async function readFollowing(code: string, signal: AbortSignal): Promise<FollowState> {
+  const response = await fetch(`/r/${code}/following`, { credentials: "same-origin", cache: "no-store", signal });
+  if (response.status === 404) return "hidden";
+  if (!response.ok) throw new Error("unconfirmed");
+  const { state } = await response.json();
+  if (state !== "hidden" && state !== "available" && state !== "following") throw new Error("unconfirmed");
+  return state;
+}
+
+export async function stopFollowing(code: string) {
+  const response = await fetch(`/r/${code}/following`, {
+    method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status !== 204) throw new Error("unconfirmed");
+}
+
 export async function prepareEmbedParticipation(): Promise<boolean> {
   for (const suffix of ["", "?check=1"]) {
     const response = await fetch(`/embed/visitor${suffix}`, { method: "POST", credentials: "same-origin" });

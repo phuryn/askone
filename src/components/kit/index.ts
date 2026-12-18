@@ -14,7 +14,7 @@ export { Meter, Meters } from "./Meter";
 export { Table, TableHead, TableRow, TableName, TableCode, TableNum, TableMeta, TableStat } from "./Table";
 export { InvoiceTable, InvoiceRow } from "./Table";
 export { Empty, EmptyTitle, EmptyBody, EmptyFine } from "./Empty";
-export { Check } from "./Check";
+export { Check, CheckField } from "./Check";
 export { Choices, Choice, ChoiceMore } from "./Choice";
 export { RadioChoices, RadioChoice } from "./Choice";
 export { Survey } from "./Survey";
@@ -44,7 +44,7 @@ export {
   ProseMeta,
   ProseBox,
 } from "./Lander";
-export { QRow, By, QuestionAgeText, Vote, VoteCount } from "./Question";
+export { QRow, QuestionGroup, By, QuestionAgeText, Vote, VoteCount } from "./Question";
 export { More, type MoreActions, type MoreConfirmation } from "./More";
 export { Overlay, type OverlayHandle } from "./Overlay";
 export { Qr, QrActions, QrUrl } from "./Qr";
@@ -69,6 +69,7 @@ export {
   TabChoice,
   RoomViews,
   Feed,
+  FeedInset,
   Field,
   FieldGroup,
   FieldHint,

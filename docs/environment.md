@@ -4,6 +4,10 @@ Generated from the runtime schema, environment examples, and reviewed descriptio
 
 | Variable | Requirement | Use |
 | --- | --- | --- |
+| `ANSWER_EMAIL_FROM` | Optional pair with ANSWER_POSTMARK_SERVER_TOKEN | Verified sender address for answer emails. |
+| `ANSWER_FOLLOWS` | Optional | Set to on to show Answers by email in organization room creation and settings. Defaults to off. |
+| `ANSWER_MAIL_TEST_ENABLED` | Optional | Fake answer delivery for local loopback tests only. |
+| `ANSWER_POSTMARK_SERVER_TOKEN` | Optional pair with ANSWER_EMAIL_FROM | Postmark server token for answer emails. |
 | `API_TOKEN_PEPPER` | Required | Generate an independent HMAC secret for workspace tokens and anonymous host identities. |
 | `APP_ENVIRONMENT` | Optional | Marks a hosted development deployment. Allows mock invoices and the opt-in Zoom test host, and sends noindex headers. |
 | `APP_URL` | Required | Public HTTPS origin for deployed sites, without credentials, path, query, or fragment. Used for room links, cookies, origin checks, and OAuth discovery. |

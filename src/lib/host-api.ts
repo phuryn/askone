@@ -5,7 +5,7 @@ import { ApiError, apiCode, apiPageInput, decodeApiCursor, encodeApiCursor, apiC
   apiCloseSurveyInput, apiModerateQuestionInput, apiAnswerQuestionInput, apiOpenRoomInput } from "./api-contract";
 import { requireApiWrite, type ApiPrincipal } from "./api-tokens";
 import { db } from "./db";
-import { roomBrandingStamp } from "./demo-config";
+import { demoRoomCode, roomBrandingStamp } from "./demo-config";
 import { parseCursor } from "./feed";
 import { memberSurvey } from "./surveys";
 import { MAX_PREPARED_ROOMS, MAX_SURVEYS_PER_ROOM } from "./limits";
@@ -155,6 +155,7 @@ export async function apiCreateRoom(principal: ApiPrincipal, input: unknown) {
   const requestId = args.request_id ?? randomUUID();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
+    if (code === demoRoomCode()) continue;
     const { data, error } = await db().rpc("api_create_room", {
       p_workspace_id: principal.workspaceId, p_code: code, p_name: name,
       p_description: args.description ?? undefined, p_moderation: args.moderation === "human" ? "manual" : args.moderation,

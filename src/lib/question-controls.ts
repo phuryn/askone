@@ -2,6 +2,7 @@
 export const QUESTION_CONTROLS = {
   ask: "Ask",
   approve: "Approve",
+  comment: "Comment",
   reject: "Reject",
   pin: "Pin",
   unpin: "Unpin",

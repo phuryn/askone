@@ -73,6 +73,8 @@ export const moderationConfirmation = z.object({
   aiToken: z.string().regex(/^[0-9a-f]{32}$/).optional(),
 }).transform(value => ({ ...value, moderation: value.moderation ?? (value.moderated ? "manual" as const : "none" as const) }));
 export type ModerationConfirmation = z.infer<typeof moderationConfirmation>;
+export const answersByEmailInput = z.boolean();
+
 export const roomModerationInput = z.object({
   moderation: roomModerationMode.optional(),
   moderated: z.boolean().optional(),
@@ -170,6 +172,8 @@ export class ValidationError extends Error {}
 
 export const HOST_LINK_ERROR = "Remove the AskOne host controls or Keep link and try again.";
 
+export const STOP_LINK_ERROR = "Remove the private Stop link and try again.";
+
 export function hostTextError(error: z.ZodError): string | undefined {
-  return error.issues.find(issue => issue.code === "custom" && issue.message === HOST_LINK_ERROR)?.message;
+  return error.issues.find(issue => issue.code === "custom" && (issue.message === HOST_LINK_ERROR || issue.message === STOP_LINK_ERROR))?.message;
 }

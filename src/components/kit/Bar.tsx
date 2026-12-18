@@ -34,8 +34,8 @@ export function Bar({ live, plan, account }: {
 }
 
 /** `.page` — the member screen's content column. */
-export function Page({ children }: { children: ReactNode }) {
-  return <main className="page">{children}</main>;
+export function Page({ narrow, children }: { narrow?: boolean; children: ReactNode }) {
+  return <main className={narrow ? "page page--narrow" : "page"}>{children}</main>;
 }
 
 /** Navigation out of a detail screen, before its title and room actions. */

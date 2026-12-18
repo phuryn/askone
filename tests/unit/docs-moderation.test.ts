@@ -26,14 +26,13 @@ const MODERATED_QUESTIONS = source("src/components/screens/ModeratedQuestions.ts
 const QUESTION_ANSWER = source("src/components/screens/QuestionAnswer.tsx");
 
 const QUOTED: ReadonlyArray<readonly [string, string]> = [
-  ["Room settings", HOST_ROOM],
+  ["Room settings", source("src/lib/room-copy.ts")],
   ["Settings", HOST_ROOM],
   ["Moderation", ROOM_MODERATION],
   ["Questions", HOST_ROOM],
-  ["Moderate", HOST_ROOM],
+  ["Moderate", source("src/lib/room-copy.ts")],
   ["Audience view", HOST_ROOM],
   ["Answered", HOST_ROOM],
-  ["Comment", MODERATED_QUESTIONS],
   ["Edit comment", MODERATED_QUESTIONS],
   ["From the host", QUESTION_ANSWER],
   ["Save comment", QUESTION_ANSWER],

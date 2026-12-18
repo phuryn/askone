@@ -45,7 +45,7 @@ export default function LiveQaPage() {
     <LanderSection>
       <LanderHead>Guides for your session</LanderHead>
       <GuideCards>
-        {[openingGuide, docsEntry("/docs/invite-participants"), docsEntry("/docs/close-a-room")].map(guide =>
+        {[openingGuide, docsEntry("/docs/invite-participants"), docsEntry("/docs/answers-by-email"), docsEntry("/docs/close-a-room")].map(guide =>
           <GuideCard key={guide.href} {...guide} />,
         )}
       </GuideCards>

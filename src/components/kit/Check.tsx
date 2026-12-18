@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { Check as Tick } from "lucide-react";
 import { Icon } from "./Icon";
 
@@ -21,4 +21,16 @@ export function Check({
       <span className="check__label">{label}</span>
     </label>
   );
+}
+
+/** Help and its links describe the input without becoming part of its label. */
+export function CheckField({ help, detail, ...props }: ComponentProps<typeof Check> & {
+  help: ReactNode; detail: ReactNode;
+}) {
+  const id = useId();
+  return <div className="field__group field__group--check">
+    <Check {...props} aria-describedby={`${id}-help ${id}-detail`} />
+    <p className="field__hint" id={`${id}-help`}>{help}</p>
+    <p className="field__hint" id={`${id}-detail`}>{detail}</p>
+  </div>;
 }

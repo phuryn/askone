@@ -61,3 +61,9 @@ it("prunes OAuth admission windows through the same scheduled expiry function", 
   expect(body).toMatch(/^\s*perform public\.prune_mcp_oauth_admission\(v_now\);$/m);
   expect(read(name)).not.toMatch(/cron\.schedule/i);
 });
+
+it("prunes follow tickets once per expiry slot after the room purge", () => {
+  const { name, body } = latestExpiryBody();
+  expect(body).toMatch(/v_org := public\.run_organization_purge\(\);\s+perform public\.prune_follow_tickets\(v_now\);\s+return v_rooms/);
+  expect(read(name)).not.toMatch(/cron\.schedule/i);
+});

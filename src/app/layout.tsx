@@ -8,7 +8,7 @@ import { PITCH, SHARE, SITE_NAME, TAGLINE } from "@/lib/metadata";
 import { siteUrl } from "@/lib/site-url";
 import { THEME_COOKIE, EMBED_THEME_COOKIE, THEME_COLORS, themePreference } from "@/lib/theme";
 import { ThemeProvider } from "@/components/ThemeSwitch";
-import { EMBED_HEADER } from "@/lib/embed-policy";
+import { EMBED_HEADER, FOLLOW_PRIVACY_HEADER } from "@/lib/embed-policy";
 import "./globals.css";
 
 const reading = Figtree({
@@ -84,7 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const document = (
       <html lang="en" data-theme={theme === "system" ? undefined : theme} className={`${reading.variable} ${display.variable}`}>
         <head>
-          {!embed && <Clarity projectId={CLARITY_PROJECT_ID} nonce={nonce} />}
+          {!embed && requestHeaders.get(FOLLOW_PRIVACY_HEADER) !== "1" && <Clarity projectId={CLARITY_PROJECT_ID} nonce={nonce} />}
         </head>
         {/* Mask the body so portals appended by Clerk inherit it as well. */}
         <body data-clarity-mask="True"><ThemeProvider theme={theme} embed={embed}>{children}</ThemeProvider></body>

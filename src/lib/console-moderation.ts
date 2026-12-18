@@ -31,6 +31,17 @@ export function reconcileDecision(row: RowDecision, current: Question | undefine
 }
 
 export type HeldRow = { question: Question; minHeight?: number };
+export type QueueOrder = { main: HeldRow[]; waiting: ReadonlySet<string> };
+
+/** Partition the already ranked page, never the cursor. Hold the divider and
+ * action order with the rows, while the chips reflect the latest page. */
+export function queueOrder(ranked: Question[], waiting: ReadonlySet<string>, closed: boolean, hold: QueueOrder | null): QueueOrder {
+  if (hold) return { main: inHeldOrder(hold.main, ranked), waiting: hold.waiting };
+  const rows = closed && waiting.size
+    ? [...ranked.filter(q => waiting.has(q.id)), ...ranked.filter(q => !waiting.has(q.id))]
+    : ranked;
+  return { main: inHeldOrder(null, rows), waiting };
+}
 export type HeldQuestionState = Pick<Question, "id" | "status" | "pinned" | "votes" | "answer" | "answeredAt" | "moderationSource">;
 
 export function commentAvailability(status: Question["status"] | "deleted" | "checking", startedAnswered: boolean) {

@@ -47,7 +47,21 @@ export default function TermsPage() {
             you open and moderate your own temporary rooms without an AskOne account, where the
             feature is available. You can also start temporary rooms with your Google account in
             Google Meet or Google Slides, or with the AskOne plugin in ChatGPT. You do not need an
-            account to take part in any room.
+            account to ask, vote or answer surveys. If you choose to follow your questions by
+            email, you need a free account. Following connects the questions you ask from this browser
+            in that room to your account without showing the account or email address to the host,
+            moderators or their organization.
+          </li>
+          <li>
+            Only an administrator can send answers by email. Closing a room can trigger a reminder
+            to the member who closes it. We aim to email each question’s written answer once.
+            If we lose confirmation that our email provider accepted a message, another send can repeat it.
+            Changes to an answer cannot recall an email. We cannot promise an answer, delivery or a delivery time.
+          </li>
+          <li>
+            Stop following in this room ends emails for this browser in that room.
+            To stop across rooms, confirm Stop all answer emails from a message or use your inbox’s
+            unsubscribe action. Either way, your account, questions and votes remain.
           </li>
           <li>
             Keep your sign-in credentials to yourself. You are responsible for what happens under

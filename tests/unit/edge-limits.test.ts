@@ -12,13 +12,13 @@ describe("edge flood limits", () => {
     expect(audience.method).toEqual(["POST"]);
   });
 
-  it("the host rule covers everything except the public room, the embeds and the API", () => {
+  it("the host rule covers everything except the public room, the embeds, following and the API", () => {
     expect(host.path).toBe("/*");
-    expect(host.excludedPath).toEqual(["/r/*", "/embed/*", "/api/*"]);
+    expect(host.excludedPath).toEqual(["/r/*", "/embed/*", "/follow/*", "/api/*"]);
   });
 
-  it("the audience rule sits on the public room only", () => {
-    expect(audience.path).toEqual(["/r/*", "/embed/*"]);
+  it("the audience rule sits on the public room, the embeds and both follow confirmation and email Stop", () => {
+    expect(audience.path).toEqual(["/r/*", "/embed/*", "/follow/*", "/api/answer-stop/*"]);
     expect(audience.excludedPath).toBeUndefined();
   });
 

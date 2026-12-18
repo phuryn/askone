@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { RoomPage } from "@/components/screens/RoomPage";
-import { audienceRoomView } from "@/lib/rooms";
+import { audienceRoomPage } from "@/lib/rooms";
 import { demoRoomCode } from "@/lib/demo-config";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
 import { roomOfferEligible } from "@/lib/room-offer";
@@ -37,8 +37,8 @@ export const dynamic = "force-dynamic";
 type RoomProps = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const readRoom = cache(async (code: string, sort: string | undefined, cursor: string | undefined, feedView: "answered" | "audience") => {
   const options = feedOptions({ sort, cursor }, feedView);
-  const view = /^[A-Za-z0-9]{6}$/.test(code) ? await audienceRoomView(code, options, feedView, true) : null;
-  return { view, options, feedView };
+  const page = /^[A-Za-z0-9]{6}$/.test(code) ? await audienceRoomPage(code, options, feedView) : null;
+  return { view: page?.feed, follow: page?.follow, options, feedView };
 });
 
 async function requestRoom({ params, searchParams }: RoomProps) {
@@ -56,7 +56,7 @@ export async function generateViewport(props: RoomProps) {
 /** The public room page. No account, no sign-in, nothing to install.
  *  An unknown code and a closed one look the same from outside (`§ 1.1`). */
 export default async function Room(props: RoomProps) {
-  const { view, options, feedView } = await requestRoom(props);
+  const { view, follow, options, feedView } = await requestRoom(props);
   if (!view) notFound();
 
   /* Compared against the room's canonical code from the view, never the one in
@@ -83,6 +83,7 @@ export default async function Room(props: RoomProps) {
       nameBlockedUntil={view.nameBlockedUntil}
       waitingOnModeration={view.waitingOnModeration}
       initialFeed={view}
+      followMode={follow}
       brandNonce={(await headers()).get("x-nonce") ?? undefined}
       demo={demo}
       offer={offer}

@@ -7,26 +7,27 @@ import { emailConfigured, sendMail, type Mail } from "./mail";
 import { rateLimit } from "./rate-limit";
 import { qaCsv, type ExportQuestion } from "./export";
 import { roomExportFile } from "./export-name";
+import { CLOSE_COPY } from "./room-copy";
 import type { Database } from "./database.types";
 export type CloseReceipt = Database["public"]["Tables"]["close_emails"]["Row"];
 export function recipientHash(userId: string): string {
   return createHmac("sha256", env().PARTICIPANT_COOKIE_SECRET).update(`close-email:${userId}`).digest("hex");
 }
-export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, workspaceId: string, code: string): Promise<string> {
+export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, workspaceId: string, code: string): Promise<string | null> {
   // Delivery can fail independently; nothing after a committed close may make
   // the action claim that closure failed or prevent its page revalidation.
   try {
-    if (receipt.recipient_hash !== recipientHash(userId)) return "Only the host who closed the room can retry its email.";
-    if (receipt.status === "sent") return "Q&A email sent.";
-    if (!emailConfigured()) return "Email delivery is not configured. You can export the Q&A here.";
+    if (!emailConfigured()) return null;
+    if (receipt.recipient_hash !== recipientHash(userId)) return CLOSE_COPY.onlyCloser;
+    if (receipt.status === "sent") return CLOSE_COPY.sent;
     const limited = await rateLimit(workspaceId, userId, "email", 5);
-    if (limited) return limited.error;
-    if (receipt.lease_until && Date.parse(receipt.lease_until) > Date.now()) return "Email is already being sent.";
+    if (limited) return CLOSE_COPY.limited(limited.retryAfter);
+    if (receipt.lease_until && Date.parse(receipt.lease_until) > Date.now()) return CLOSE_COPY.sending;
     if (receipt.first_attempt_at && Date.now() - Date.parse(receipt.first_attempt_at) >= 23 * 3600_000) {
-      return "The email retry window has ended. Export the Q&A to avoid sending a possible duplicate.";
+      return CLOSE_COPY.expired;
     }
     const to = await verifiedEmail(userId);
-    if (!to) return "Add and verify a primary email in your account, then retry the Q&A email.";
+    if (!to) return CLOSE_COPY.verify;
     const mail: Mail = {
       to, key: `close-room/${receipt.id}`, subject: `Q&A: ${receipt.room_name}`,
       text: `Your room is closed. The Q&A at close is attached as a CSV file.\n\nOpen your room: ${new URL(`/rooms/${code}`, env().APP_URL)}\n\nShare the current answered Q&A with anyone, no account needed: ${new URL(`/r/${code}?view=answered`, env().APP_URL)}`,
@@ -41,13 +42,13 @@ export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, w
       p_snapshot_revision: receipt.snapshot_revision,
     });
     if (claimed.error?.message === "email_snapshot_changed") {
-      return "The Q&A changed before the email was sent. Retry to send the latest copy.";
+      return CLOSE_COPY.updated;
     }
     if (claimed.error?.message.includes("email_payload_changed")) {
-      return "The email address, sender, or message changed after the first attempt. Export the Q&A; retrying could duplicate an earlier delivery.";
+      return CLOSE_COPY.changed;
     }
     if (claimed.error) throw claimed.error;
-    if (!claimed.data?.id) return "Email is already sent, being sent, or outside its retry window.";
+    if (!claimed.data?.id) return CLOSE_COPY.cannotRetry;
     try {
       const providerId = await sendMail(mail);
       const sent = { status: "sent", provider_id: providerId, lease_until: null };
@@ -61,12 +62,12 @@ export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, w
           .eq("id", receipt.id).neq("status", "sent");
         if (recorded.error) throw recorded.error;
       }
-      return "Q&A email sent.";
+      return CLOSE_COPY.sent;
     } catch {
       await db().from("close_emails").update({ status: "pending", lease_until: null }).eq("id", receipt.id).neq("status", "sent");
-      return "Could not confirm email delivery. Retry within 23 hours of the first attempt, or export the Q&A.";
+      return CLOSE_COPY.unconfirmed;
     }
   } catch {
-    return "The room is closed. Email could not be prepared; retry here or export the Q&A.";
+    return CLOSE_COPY.failed;
   }
 }

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Real actions, validation and permissions. Database, Origin, session, rate
 // limiter, cache and mail adapters are mocked; integration proves SQL effects.
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), resolve: vi.fn(), current: vi.fn(),
   limit: vi.fn(), origin: vi.fn(), revalidate: vi.fn(), visitor: vi.fn() }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/env", () => ({ env: () => ({ ANSWER_FOLLOWS: process.env.ANSWER_FOLLOWS }) }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not-found"); }, redirect: () => { throw new Error("redirect"); } }));
 vi.mock("@/lib/request", () => ({ assertSameOrigin: mocks.origin }));
@@ -16,7 +17,7 @@ vi.mock("@/lib/visitor", () => ({ requireVisitor: mocks.visitor, prepareVisitor:
   CookiesRequired: class extends Error {}, ParticipantBanned: class extends Error {},
   RoomFull: class extends Error {}, RoomNotOpen: class extends Error {} }));
 
-import { previewRoomModeration, updateRoomModeration, updateRoomName } from "@/app/actions";
+import { previewRoomModeration, updateRoomAnswersByEmail, updateRoomModeration, updateRoomName } from "@/app/actions";
 import { moderationConfirmation, roomModerationInput } from "@/lib/validation";
 
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
@@ -25,12 +26,16 @@ const room = { id: "room-a", code: "ABC123", status: "open", moderated: true };
 const snapshot = { moderated: true, pendingCount: 4, pendingToken: "a".repeat(32), aiCount: 2, aiToken: "c".repeat(32) };
 const input = { moderation: "none" as const, pendingToken: snapshot.pendingToken };
 const operations = [
+  ["answers by email", () => updateRoomAnswersByEmail("ABC123", true)],
   ["rename", () => updateRoomName("ABC123", "Renamed")],
   ["preview", () => previewRoomModeration("ABC123")],
   ["moderation", () => updateRoomModeration("ABC123", input)],
 ] as const;
 
+afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
+  vi.stubEnv("ANSWER_FOLLOWS", "on");
+  vi.stubEnv("DEMO_ROOM_CODE", "DEM123");
   vi.clearAllMocks();
   mocks.resolve.mockResolvedValue({ workspace, room });
   mocks.current.mockResolvedValue({ workspace, caller });
@@ -63,6 +68,23 @@ describe("room settings authorization", () => {
 });
 
 describe("room settings contracts", () => {
+  it("binds the write to the resolved owner and room and excludes the configured demo", async () => {
+    for (const choice of [true, false]) {
+      expect(await updateRoomAnswersByEmail(room.code, choice)).toEqual({ ok: true });
+      expect(mocks.rpc).toHaveBeenLastCalledWith("set_room_answers_by_email", {
+        p_workspace_id: workspace.id, p_room_id: room.id, p_answers_by_email: choice, p_demo_code: "DEM123",
+      });
+    }
+    mocks.rpc.mockClear();
+    expect(await updateRoomAnswersByEmail(room.code, "false" as unknown as boolean)).toHaveProperty("error");
+    vi.stubEnv("DEMO_ROOM_CODE", room.code);
+    await expect(updateRoomAnswersByEmail(room.code, true)).rejects.toThrow("not-found");
+    vi.stubEnv("DEMO_ROOM_CODE", "");
+    vi.stubEnv("ANSWER_FOLLOWS", "off");
+    await expect(updateRoomAnswersByEmail(room.code, true)).rejects.toThrow("not-found");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it.each(["prepared", "open", "closed"])("renames a %s room with no lifecycle or moderation write", async status => {
     mocks.resolve.mockResolvedValue({ workspace, room: { ...room, status } });
     expect(await updateRoomName("abc123", " <script>plain text</script> ")).toEqual({ ok: true });

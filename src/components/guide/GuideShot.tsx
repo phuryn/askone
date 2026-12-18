@@ -1,10 +1,11 @@
-import { ArrowUpRight, Copy, Ellipsis, Hourglass, Monitor, ShieldCheck, Trash, UserX, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Ellipsis, Hourglass, MessageSquarePlus, Monitor, Pin, ShieldCheck, Trash, UserX, X } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
   Btn, Chip, Choice, Choices, Cluster, Field, FieldInput, FieldLine, FieldSend, Icon,
   Label, MonoAction, Panel, PanelHead, PanelNote, PanelPane, PanelTitle, Qr, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
 } from "@/components/kit";
 import { Shot } from "@/components/kit/Shot";
+import { AnswersByEmailCheck, EmailWaitingGroup, EmailWaitingMark, FollowOffer } from "@/components/screens/AnswerEmailControls";
 import { ProductShot } from "@/components/screens/ProductShot";
 import { ROOM_ACTIONS, roomClosePrompt } from "@/components/screens/room-actions";
 import { BRAND_PRESETS, brandScale } from "@/lib/brand-scale";
@@ -13,6 +14,7 @@ import { BRAND_OPTIONS } from "@/lib/branding";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { joinCodePicture } from "@/lib/qr-picture";
 import { QUESTION_CONTROLS as question } from "@/lib/question-controls";
+import { ROOM_LABELS } from "@/lib/room-copy";
 import { SAMPLE_ROOM as room, sampleJoinUrl } from "@/lib/shot-samples";
 import { GuideJoinCode, ShotPanel } from "./GuidePictureParts";
 import { SurveyGuideShot } from "./SurveyGuideShot";
@@ -78,6 +80,20 @@ function ModeratorQueue() {
     <QRow gutter="01" text={top.text} meta={<QuestionAgeText>{top.age}</QuestionAgeText>} vote={<VoteCount count={top.votes} />}
       actions={<><MonoAction type="button">{question.pin}</MonoAction>
         <MonoAction type="button">{question.markAnswered}</MonoAction></>} />
+  </Panel>;
+}
+
+function EmailWaiting() {
+  const sample = room.questions[1];
+  return <Panel as="div">
+    <EmailWaitingGroup count={1} picture />
+    <QRow gutter="01" text={sample.text} vote={<VoteCount count={sample.votes} />}
+      meta={<><EmailWaitingMark /><QuestionAgeText>{sample.age}</QuestionAgeText></>}
+      actions={<>
+        <MonoAction type="button" btn><Icon glyph={MessageSquarePlus} size={12} /> {question.comment}</MonoAction>
+        <MonoAction type="button" btn><Icon glyph={Check} size={12} /> {question.markAnswered}</MonoAction>
+        <MonoAction type="button" btn><Icon glyph={Pin} size={12} /> {question.pin}</MonoAction>
+      </>} />
   </Panel>;
 }
 
@@ -159,6 +175,21 @@ function BrandingPreview() {
 }
 
 const scenes = {
+  "answer-setting": {
+    label: `${ROOM_LABELS.settings} · Admin`,
+    caption: "The switch saves your choice for this room as soon as you change it.",
+    content: <Panel as="div"><PanelPane><AnswersByEmailCheck picture /></PanelPane></Panel>,
+  },
+  "email-waiting": {
+    label: `${ROOM_LABELS.moderate} · Closed room`,
+    caption: "One question on this page still needs a written answer. The mark disappears when you save a public comment.",
+    content: <EmailWaiting />,
+  },
+  "follow-offer": {
+    label: "After asking · Phone",
+    caption: "Your room stays open while you sign up or sign in.",
+    content: <Panel as="div"><PanelPane><Stack gap="var(--s-3)"><FollowOffer /></Stack></PanelPane></Panel>,
+  },
   join: { label: "Console · join details", caption: "The join code and link with the QR code expanded for download.", content: <Join /> },
   "display-name": { label: "Phone · audience", caption: "The audience’s question box switches to a display name field with a Save button.", content: <DisplayName /> },
   "moderation-settings": { label: "Room settings · administrator", caption: "The administrator’s room settings show AI moderation selected and the two other choices.", content: <ModerationSettings /> },
@@ -188,7 +219,8 @@ export function GuideShot({ scene }: { scene: Scene }) {
       return <SurveyGuideShot scene={scene} />;
     default: {
       const { label, caption, content } = scenes[scene];
-      return <Shot frame={scene === "display-name" ? "phone" : "window"} label={label} caption={caption}>{content}</Shot>;
+      const phone = scene === "display-name" || scene === "follow-offer";
+      return <Shot frame={phone ? "phone" : "window"} label={label} caption={caption}>{content}</Shot>;
     }
   }
 }

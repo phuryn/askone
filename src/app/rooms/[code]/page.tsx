@@ -57,12 +57,16 @@ export default async function HostRoomPage(props: RoomProps) {
   // The close-email receipt arrives with the view, read in the same parallel
   // batch rather than after it.
   const receipt = view.closeReceipt;
+  const isCloser = receipt?.recipient_hash === recipientHash(caller.userId);
   const origin = await requestOrigin();
   const join = await joinCode(`${origin}/r/${view.room.code}`);
 
   return <>
     <RoomBrandStyle brand={view.brand} />
     <HostRoom
+      answersByEmail={view.answersByEmail}
+      emailQueueEnabled={view.emailQueueEnabled}
+      readyAnswers={view.readyAnswers}
       room={view.room}
       questions={view.questions}
       aiRejectedQuestions={view.aiRejectedQuestions}
@@ -79,7 +83,8 @@ export default async function HostRoomPage(props: RoomProps) {
       workspace={view.workspace}
       code={join}
       emailSent={receipt?.status === "sent"}
-      canRetryEmail={receipt?.recipient_hash === recipientHash(caller.userId)}
+      canRetryEmail={isCloser}
+      reminder={isCloser ? view.reminder : undefined}
       emailConfigured={emailConfigured()}
     />
   </>;

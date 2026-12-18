@@ -1,6 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { demoRoomCode } from "./demo-config";
+import { answerTransport } from "./answer-mail/transport";
+import { answerCounts, type AnswerCounts } from "./answer-mail/send";
 import { storedBrandScale, type BrandScale } from "./brand-scale";
 import {
   hasPermission,
@@ -162,12 +164,16 @@ export type RoomView = {
 /** The member's own view of one room — no visitor, no votes of their own, and
  *  it works whether the room is open or closed. */
 export type HostRoomView = {
+  readyAnswers?: AnswerCounts;
+  /** Omitted entirely when unavailable. Never part of a phone or wall DTO. */
+  answersByEmail?: boolean;
+  emailQueueEnabled: boolean;
   brand: BrandScale | null;
   room: Room;
   surveys: Survey[];
   report: RoomReport | null;
   nextCursor: string | null;
-  questions: Question[];
+  questions: ConsoleQuestion[];
   aiRejectedQuestions: Question[];
   aiRejectedCount: number;
   questionSnapshot: string | null;
@@ -176,6 +182,7 @@ export type HostRoomView = {
   aiModerationPaused: boolean;
   /** The close email's receipt, read only for an administrator's closed console. */
   closeReceipt: { status: string; recipient_hash: string } | null;
+  reminder?: "sent" | "unsent";
   /** Described from the workspace that owns *this room* — not from whichever
    *  one the caller has active, which may be a different one entirely. It
    *  carries what this caller may do here: an admin closes and reopens, a
@@ -324,6 +331,7 @@ export const currentWorkspace = cache(async (): Promise<{
  *  is the permission, and the query is scoped to the workspace it was checked
  *  against (`prompts/007`). */
 export async function listRooms(after: string | null = null, resolved?: NonNullable<Awaited<ReturnType<typeof currentWorkspace>>>): Promise<{
+  lastAnswersByEmail?: boolean;
   nextCursor: string | null;
   open: Room[];
   prepared: Room[];
@@ -350,7 +358,13 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
   if (cursor) closedQuery = closedQuery.or(`closed_at.lt.${cursor.closedAt},and(closed_at.eq.${cursor.closedAt},id.lt.${cursor.id})`);
   const closedCountQuery = db().from("rooms").select("id", { count: "exact", head: true })
     .eq("workspace_id", current.workspace.id).eq("status", "closed");
-  const [opened, upcoming, history, closedTotal] = await Promise.all([openQuery, preparedQuery, closedQuery, closedCountQuery]);
+  const [opened, upcoming, history, closedTotal, preference] = await Promise.all([
+    openQuery, preparedQuery, closedQuery, closedCountQuery,
+    current.view.canManage && env().ANSWER_FOLLOWS === "on"
+      ? db().from("workspaces").select("last_answers_by_email").eq("id", current.workspace.id).single()
+      : null,
+  ]);
+  if (preference?.error) throw preference.error;
   if (opened.error) throw opened.error;
   if (upcoming.error) throw upcoming.error;
   if (history.error) throw history.error;
@@ -367,7 +381,8 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
     .filter((r) => r.status === "closed")
     .map((r) => toRoom(r, stats.get(r.id), now));
 
-  return { open, prepared, closed, closedCount: closedTotal.count ?? 0, nextCursor, workspace: current.view };
+  return { open, prepared, closed, closedCount: closedTotal.count ?? 0, nextCursor, workspace: current.view,
+    ...(preference && { lastAnswersByEmail: preference.data.last_answers_by_email ?? false }) };
 }
 
 /* ── the public room page ───────────────────────────────────────────────── */
@@ -502,10 +517,9 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   // Only the explicit audience view narrows that data before pagination.
   const moderate = view !== "audience";
   const canModerate = hasPermission(resolved.workspace, caller, "question:moderate");
-  // Everything below depends only on the resolved room and the caller, so it
-  // is one parallel batch: each read is a database round trip, and a console
-  // that waited for them in turn waited for all of them (`2026-09-25`).
-  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId] = await Promise.all([
+  // Batch independent reads. Only the optional follow lookup needs both the
+  // selected page and the room setting before it can run.
+  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId, email] = await Promise.all([
     // A prepared room has never admitted an audience; the member console needs
     // only its settings. Opened rooms still read their current feed and counts.
     // Audience mode is still a member read, with public visibility applied in
@@ -537,15 +551,37 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
       : Promise.resolve(null),
     prepared || closed || view === "answered" ? null : roomTopPin(room.code),
+    resolved.workspace.kind === "organization" && room.code !== demoRoomCode()
+      ? db().from("rooms").select("answers_by_email,demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id)")
+        .eq("workspace_id", resolved.workspace.id).eq("id", room.id).maybeSingle()
+      : null,
   ]);
+  if (email?.error) throw email.error;
   if (usage?.error) throw usage.error;
   if (aiReview?.error) throw aiReview.error;
 
+  const answersByEmail = email?.data && !email.data.demo ? email.data.answers_by_email : undefined;
+  const showWaiting = canModerate && moderate && answersByEmail && resolved.workspace.kind === "organization";
+  const [questions, readyAnswers, reminder] = await Promise.all([
+    showWaiting ? markEmailWaiting(room.id, feed.questions) : feed.questions,
+    showWaiting && view === "moderate" && hasPermission(resolved.workspace, caller, "room:manage") && answerTransport()
+      ? answerCounts(resolved.workspace.id, room.id) : null,
+    closeReceipt?.data && room.closed_at
+      ? db().from("answer_sends").select("result").eq("room_id", room.id)
+        .eq("kind", "reminder").eq("started_at", room.closed_at).maybeSingle()
+      : null,
+  ]);
   return {
     brand,
     closeReceipt: closeReceipt?.data ?? null,
+    ...(reminder?.data && reminder.data.result !== "reserved" && {
+      reminder: reminder.data.result === "accepted" ? "sent" as const : "unsent" as const,
+    }),
+    ...(env().ANSWER_FOLLOWS === "on" && answersByEmail !== undefined && { answersByEmail }),
+    emailQueueEnabled: !!showWaiting,
+    ...(readyAnswers && { readyAnswers }),
     room: toRoom(room, stats.get(room.id), new Date()),
-    questions: feed.questions,
+    questions,
     nextCursor: feed.nextCursor,
     ...aggregates,
     aiRejectedQuestions: feed.rejected,
@@ -621,6 +657,22 @@ function pageFrom(rows: FeedRow[], limit: number, moderator: boolean, view: Memb
       participantId: moderator ? row.participant_id : null,
     })),
   };
+}
+
+/** Only the authorized Moderate or Answered page can carry this bit. Shared feeds derive
+ * their contracts from Question, so keep the extension local to the console. */
+export type ConsoleQuestion = Question & { emailWaiting?: boolean };
+
+async function markEmailWaiting(roomId: string, page: Question[]): Promise<ConsoleQuestion[]> {
+  // Only a row without a written answer can wait. An Answered page is often all
+  // written, and the console refreshes every five seconds (round 44, 2026-12-18).
+  const candidates = page.filter(q => !q.answer?.trim()).map(q => q.id);
+  if (!candidates.length) return page;
+  const { data, error } = await db().from("email_waiting_questions").select("question_id")
+    .eq("room_id", roomId).in("question_id", candidates);
+  if (error) throw error;
+  const waiting = new Set(data.map(row => row.question_id));
+  return page.map(q => ({ ...q, emailWaiting: waiting.has(q.id) }));
 }
 
 async function consoleQuestionPage(roomId: string, options: FeedOptions, view: MemberFeedView) {
@@ -727,10 +779,75 @@ export async function audienceRoomView(
   code: string, options: FeedOptions, view: PublicFeedView, resetDemo = false,
 ): Promise<AudienceRoomView | null> {
   const hash = await visitorTokenHash();
-  const [{ data, error }, reset, upNextId] = await Promise.all([db().rpc("participant_room_feed", {
+  const [snapshot, upNextId] = await Promise.all([
+    audienceSnapshot(code, options, view, hash, resetDemo),
+    view === "answered" ? null : roomTopPin(code),
+  ]);
+  return snapshot && { ...snapshot, upNextId: snapshot.banned || snapshot.room.status !== "open" ? null : upNextId };
+}
+
+export type RoomFollowMode = "off" | "after-ask" | "check" | "stop";
+
+/** Only the browser page needs this decision. Keep it out of embeds, action
+ * receipts and the shared feed. On Live, use the existing top-pin round trip. */
+export async function audienceRoomPage(code: string, options: FeedOptions, view: PublicFeedView) {
+  const hash = await visitorTokenHash();
+  const enabled = env().ANSWER_FOLLOWS === "on";
+  const canonical = code.toUpperCase();
+  const skip = canonical === demoRoomCode() || (!enabled && !hash);
+  const [snapshot, { details, pin }] = await Promise.all([
+    audienceSnapshot(code, options, view, hash, true),
+    skip ? pinOnly(code, view) : pageDetails(canonical, hash, view, enabled),
+  ]);
+  if (!snapshot) return null;
+  const { room, banned } = snapshot;
+  let follow: RoomFollowMode = "off";
+  if (details?.workspace.kind === "organization" && room.status !== "prepared") {
+    const visitor = details.visitor[0];
+    // PostgREST embeds the composite FK as a list, even though participant_id
+    // alone is unique. An empty list means the visitor is not following.
+    const following = !!visitor?.answer_follows.length;
+    // my_follow_state preserves Stop even after disablement, a ban or deletion
+    // of the last question. The visible mine list can also omit hidden asks.
+    if (enabled && details.answers_by_email && !details.demo) {
+      follow = following || visitor?.ask.length ? "check" : "after-ask";
+    } else if (following) follow = "stop";
+  }
+  const upNextId = banned || room.status !== "open" || view === "answered" ? null : pin;
+  return { feed: { ...snapshot, upNextId }, follow };
+}
+
+async function pinOnly(code: string, view: PublicFeedView) {
+  return { details: null, pin: view === "answered" ? null : await roomTopPin(code) };
+}
+
+async function pageDetails(code: string, hash: string | null, view: PublicFeedView, enabled: boolean) {
+  const pin = { referencedTable: "pin" };
+  const { data, error } = await db().from("rooms").select(`
+    answers_by_email,workspace:workspaces!rooms_workspace_id_fkey(kind),
+    demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id),
+    visitor:participants!participants_room_id_fkey(
+      answer_follows!answer_follows_participant_id_room_id_fkey(room_id),
+      ask:questions!questions_participant_id_fkey(id)
+    ),
+    pin:questions!questions_room_id_fkey(id)
+  `).eq("code", code)
+    // No signed cookie means no matching participant. Token hashes are 64 hex digits.
+    .eq("visitor.token_hash", hash ?? "")
+    .limit(enabled ? 1 : 0, { referencedTable: "visitor.ask" })
+    .eq("pin.status", "approved").eq("pin.pinned", true)
+    .order("vote_count", { ...pin, ascending: false }).order("created_at", pin).order("id", pin)
+    .limit(view === "answered" ? 0 : 1, pin).maybeSingle();
+  // A failure in the optional joins must not take asking or ranking down.
+  if (error) return pinOnly(code, view);
+  return { details: data, pin: data?.pin[0]?.id ?? null };
+}
+
+async function audienceSnapshot(code: string, options: FeedOptions, view: PublicFeedView, hash: string | null, resetDemo: boolean) {
+  const [{ data, error }, reset] = await Promise.all([db().rpc("participant_room_feed", {
     p_code: code, p_token_hash: hash ?? undefined, p_sort: options.sort,
     p_after: parseCursor(options.cursor) ?? undefined, p_view: view === "audience" ? "active" : view,
-  }), resetDemo ? resetDemoForPage(code) : null, view === "answered" ? null : roomTopPin(code)]);
+  }), resetDemo ? resetDemoForPage(code) : null]);
   if (reset?.error) throw reset.error;
   if (error) throw error;
   if (!data) return null;
@@ -740,8 +857,7 @@ export async function audienceRoomView(
   const ownWaiting = snapshot.banned || snapshot.room.status === "prepared" ? [] : value.questions
     .filter(row => row.mine && (row.status === "pending" || (row.status === "hidden" && row.moderation_source === "ai")))
     .map(row => ({ question: pageFrom([row], 1, false).questions[0], cursor: row.cursor }));
-  return { ...snapshot, upNextId: snapshot.banned || snapshot.room.status !== "open" ? null : upNextId,
-    readAt, mine, voted, choices, clouds, ownWaiting };
+  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting };
 }
 
 /** Match the approved pinned Top cursor (votes, oldest ask, ID). The private

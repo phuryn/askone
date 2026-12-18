@@ -1,6 +1,17 @@
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { ArrowUp } from "lucide-react";
 import { Icon } from "./Icon";
+import { PanelNote, PanelSubtitle } from "./Panel";
+
+/** A heading inside one ordered list. Rows keep their keys across group changes. */
+export function QuestionGroup({ children, note, secondary, as }: {
+  children: ReactNode; note?: ReactNode; secondary?: boolean; as?: "h3" | "p";
+}) {
+  return <div className={secondary ? "qgroup qgroup--rest" : "qgroup"}>
+    <PanelSubtitle as={as}>{children}</PanelSubtitle>
+    {note && <PanelNote>{note}</PanelNote>}
+  </div>;
+}
 
 /** `.qrow` — rank gutter, the question, its state.
  *  The gutter numeral is the question's position and moves when the room votes;

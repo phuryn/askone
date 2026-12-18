@@ -66,6 +66,10 @@ describe("public pictures", () => {
 });
 
 describe("the first product page and guide on the reading kit", () => {
+  it("links to Answers by email from Live Q&A", () => {
+    expect(links(markup(LiveQaPage))).toContain("/docs/answers-by-email");
+  });
+
   it("uses enforced question length and capacities and describes room permissions", () => {
     const page = text(markup(LiveQaPage));
     // Deliberately different fixture limits, to catch a number copied from the offer.

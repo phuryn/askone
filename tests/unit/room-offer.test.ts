@@ -97,6 +97,16 @@ describe("/go redirect", () => {
   });
 });
 
+it("explains how following connects an optional account to activity even after cookie loss", () => {
+  const policy = renderToStaticMarkup(createElement(PrivacyPage)).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  expect(policy).toContain("With your consent we store your Clerk user ID");
+  expect(policy).toContain("no copy of your address or profile with the follow");
+  expect(policy).toContain("askone_follow");
+  expect(policy).toContain("Stop following in this room");
+  expect(policy).toContain("even after you clear the cookie");
+  expect(policy).not.toContain("there is nothing linking those rows to you");
+});
+
 it("discloses variant copy and aggregate clicks in the participant policy", () => {
   const html = renderToStaticMarkup(createElement(PrivacyPage));
   const disclosure = /<p data-click-counts="true">([\s\S]*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
@@ -110,5 +120,5 @@ it("discloses variant copy and aggregate clicks in the participant policy", () =
   expect(totals?.trim().split("\n").map(line => line.trim().split(" ")[0])).toEqual(["day", "variant", "placement", "destination", "count"]);
   const room = readFileSync("src/components/screens/RoomPage.tsx", "utf8");
   expect(room).toContain('analytics.clarity?.("set", "offer", offer)');
-  expect(html).toContain("13 December 2026");
+  expect(html).toContain("18 December 2026");
 });

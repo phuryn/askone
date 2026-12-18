@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { commentAvailability, inHeldOrder, reconcileDecision, snapshotIncludes, type RowDecision } from "@/lib/console-moderation";
+import { commentAvailability, inHeldOrder, queueOrder, reconcileDecision, snapshotIncludes, type RowDecision } from "@/lib/console-moderation";
 import { aiReviewCopy, aiSwitchCopy } from "@/lib/moderation-copy";
 import { rankQuestions } from "@/lib/question-order";
 import type { Question } from "@/lib/rooms";
@@ -17,6 +17,25 @@ function question(id: string, status: Question["status"] = "pending", votes = 1)
 }
 
 describe("console holds and per-question receipts", () => {
+  it.each(["top", "recent"] as const)("partitions only closed %s, holding the boundary and actions through a change", sort => {
+    const ranked = rankQuestions([
+      question("pending"), { ...question("pin", "approved"), pinned: true },
+      { ...question("new", "approved", 9), createdAt: "2026-12-13T11:00:00Z" },
+      question("low", "approved"),
+    ], sort, true);
+    const waiting = new Set(["new", "low"]);
+    const ids = (order: ReturnType<typeof queueOrder>) => order.main.map(row => row.question.id);
+    expect(ids(queueOrder(ranked, waiting, false, null))).toEqual(ranked.map(q => q.id));
+    const closed = queueOrder(ranked, waiting, true, null);
+    expect(ids(closed)).toEqual(["new", "low", "pending", "pin"]);
+    const changed = new Set(["pin"]);
+    const polled = queueOrder(ranked, changed, true, closed);
+    expect(ids(polled)).toEqual(ids(closed));
+    expect(polled.waiting).toEqual(waiting);
+    expect(ids(queueOrder(ranked, changed, true, null))).toEqual(sort === "top"
+      ? ["pin", "pending", "new", "low"] : ["pin", "new", "pending", "low"]);
+  });
+
   it("holds the original positions through a pending approval or an open editor and releases to the current rank", () => {
     const a = question("first", "pending");
     const b = question("editor", "approved", 2);

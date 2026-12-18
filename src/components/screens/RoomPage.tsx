@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRoomFollow } from "./RoomFollow";
 import { useRouter } from "next/navigation";
 import { Check, CookieIcon, Hourglass, Pin, ShieldCheck, X } from "lucide-react";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
@@ -47,7 +48,7 @@ import { questionPinLabel, rankQuestions } from "@/lib/question-order";
 import { AnsweredQuestion, QuestionAge, QuestionAgeClock } from "./QuestionAge";
 import { actionsInFlight, attempt } from "@/lib/action-call";
 import { MAX_DISPLAY_NAME, MAX_QUESTION } from "@/lib/limits";
-import type { Question, PublicRoom } from "@/lib/rooms";
+import type { Question, PublicRoom, RoomFollowMode } from "@/lib/rooms";
 import { formatRoomStarts } from "@/lib/room-schedule";
 import type { PublicSurvey } from "@/lib/surveys";
 import { AudienceSurvey } from "./AudienceSurvey";
@@ -59,9 +60,8 @@ import { nameModerationBlockedMessage } from "@/lib/moderation-copy";
 /** Screen 2 · the participant's room page. Phone-first; the desktop rendering
  *  is a widened phone.
  *
- *  Everything here is anonymous: bootstrap sets only a signed cookie, and a
- *  later ask, vote, name or survey answer must return it before admission. The
- *  participant row is the only identity the database knows. Questions, votes
+ *  Participation uses a signed cookie. Following uses a separate tab and a
+ *  one-use ticket. Only that tab sees an account. Questions, votes
  *  and choices appear immediately, then settle to the server's result. */
 export function RoomPage(props: {
   code: string;
@@ -89,6 +89,7 @@ export function RoomPage(props: {
   /** How many of their own questions a moderator has not reached yet. */
   waitingOnModeration: number;
   initialFeed?: AudienceRoomView;
+  followMode?: RoomFollowMode;
   brandNonce?: string;
   meetingToolbar?: { vendor: EmbedVendor; origin: string };
 }) {
@@ -97,8 +98,7 @@ export function RoomPage(props: {
   const current = local?.initial === initialFeed ? local?.snapshot ?? initialFeed : initialFeed;
   const { room, questions, surveys, answeredCount, visitorName, hasVisitorCookie, banned, banExpiresAt,
     nameBlockedUntil, waitingOnModeration, nextCursor } = current ?? props;
-  // A closed room is still a room: everything is here to read, and nothing is
-  // here to do (`AGENTS.md § 2.8`, revised `2026-08-27`).
+  // Closed rooms remain readable and allow a returning follower to stop.
   const open = room.status === "open";
   const logoKey = room.branded ? room.logoKey : null;
   const showPromotions = !room.branded && !demo;
@@ -106,6 +106,7 @@ export function RoomPage(props: {
   const router = useRouter();
   const refreshMissingRoom = useRefreshMissingRoom(code);
   const [asking, startAsking] = useTransition();
+  const [asks, setAsks] = useState(0);
   const [voting, startVoting] = useTransition();
   const [namingPending, startNaming] = useTransition();
   const [answering, startAnswering] = useTransition();
@@ -136,6 +137,7 @@ export function RoomPage(props: {
         applyReceipt(result);
         return result;
       } catch (error) {
+        if (ask) setAsks(n => n + 1);
         recovery.current = { code, ask: ask || (recovery.current?.code === code && recovery.current.ask) };
         throw error;
       }
@@ -257,6 +259,9 @@ export function RoomPage(props: {
 
   const ranked = useMemo(() => rankQuestions(optimisticQuestions, tab), [optimisticQuestions, tab]);
 
+  const follow = useRoomFollow(code, cookiesOn ? props.followMode : undefined, open, asks);
+  const firstMine = ranked.find(q => q.mine && !q.id.startsWith("optimistic:"));
+
   function vote(q: Question) {
     // While a vote saves, a press is ignored rather than the button disabled:
     // disabling the focused button drops keyboard focus to the page, and a
@@ -314,6 +319,7 @@ export function RoomPage(props: {
         resolve(false);
         return;
       }
+      setAsks(n => n + 1);
       request.current = null;
       setError(null);
       resolve(true);
@@ -438,6 +444,7 @@ export function RoomPage(props: {
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
         <Empty center middle>
           <EmptyTitle small>You can&rsquo;t take part in this room right now.</EmptyTitle>
+          {follow}
           <EmptyBody small>
             A moderator paused your participation across this organization&rsquo;s rooms. You can take
             part here again {banExpiresAt ? banTimeLeft(banExpiresAt) : "after the 24-hour ban ends"}.
@@ -530,6 +537,7 @@ export function RoomPage(props: {
       )}
 
       <QuestionAgeClock><Feed>
+        {!firstMine && follow}
         {ranked.length === 0 ? (
           <Empty center>
                 {/* The same title in both states, because this screen cannot tell the
@@ -577,8 +585,7 @@ export function RoomPage(props: {
             if (takesRank(q.status)) rank += 1;
 
             return (
-              <QRow
-                key={q.id}
+              <Fragment key={q.id}><QRow
                 variant={
                   q.pinned ? "pinned" : answered ? "answered" : waiting || rejected ? "pending" : undefined
                 }
@@ -620,6 +627,7 @@ export function RoomPage(props: {
                   />
                 }
               />
+              {firstMine === q && follow}</Fragment>
             );
           })
         )}

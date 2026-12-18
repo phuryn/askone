@@ -20,9 +20,14 @@ import type { Config } from "@netlify/edge-functions";
    calls here let the agent 429 the console's Close and Approve. The API has
    its own per-token bucket in the app (`docs/architecture.md`); a third edge
    rule is not available, because two is the plan's whole budget
-   (`docs/integrations.md`). An unauthenticated `/api` POST therefore meets no
+   (`docs/integrations.md`). Except for email Stop under the audience rule, an unauthenticated `/api` POST meets no
    edge limit, which is the same exposure as every GET: one indexed read and a
    refusal.
+
+   `/follow/*` belongs to the audience too (Answers by email, `2026-12-17`): an
+   asker confirms following there, and at an all-hands behind one office address
+   thirty confirmations in a minute would otherwise refuse the host's Approve or
+   Close at the edge. The route keeps its own per-account limit in the app.
 
    When the Clerk webhook route arrives (Phase 4), add it to `excludedPath`:
    Svix retries in bursts, and a refused webhook is a lost event. */
@@ -33,7 +38,7 @@ export default async () => {};
 
 export const config: Config = {
   path: "/*",
-  excludedPath: ["/r/*", "/embed/*", "/api/*"],
+  excludedPath: ["/r/*", "/embed/*", "/follow/*", "/api/*"],
   method: ["POST"],
   onError: "bypass",
   rateLimit: { windowLimit: HOST_POSTS_PER_MINUTE, windowSize: 60, aggregateBy: ["ip", "domain"] },

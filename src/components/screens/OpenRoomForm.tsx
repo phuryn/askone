@@ -11,11 +11,13 @@ import { ORGANIZATION_FIELD } from "@/lib/organization-binding";
 import { roomRequestKey } from "@/lib/room-request";
 import { roomName, roomSchedule } from "@/lib/validation";
 import type { ModerationMode } from "@/lib/rooms";
+import { ROOM_LABELS } from "@/lib/room-copy";
+import { AnswersByEmailCheck } from "./AnswerEmailControls";
 
 /** The same attempt keeps its request id after an uncertain response. Changing
  * any field (including intent or organization) starts a fresh attempt; SQL owns
  * both quotas. */
-type OpenRoomFormProps = { organization: string; disabled?: boolean; preparedDisabled?: boolean; limit?: number };
+type OpenRoomFormProps = { organization: string; disabled?: boolean; preparedDisabled?: boolean; limit?: number; lastAnswersByEmail?: boolean };
 
 /** Keeps the form bound to the organization its draft and request id belong to
  *  across refreshes — whether the dialog is open or closed — so an A→B→A switch
@@ -34,6 +36,7 @@ export function nextNewRoomBinding(
     return current.disabled === incoming.disabled
       && current.preparedDisabled === incoming.preparedDisabled
       && current.limit === incoming.limit
+      && current.lastAnswersByEmail === incoming.lastAnswersByEmail
       ? current
       : incoming;
   }
@@ -50,14 +53,15 @@ export function nextNewRoomBinding(
  * clean; an already-open dialog stays mounted until closed even if `canManage`
  * flips behind it; while a create is in flight nothing but the form's own
  * outcome closes it. */
-export function NewRoom({ actions, fallback, canManage = true, organization, disabled, preparedDisabled, limit }: OpenRoomFormProps & {
+export function NewRoom({ actions, fallback, canManage = true, organization, disabled, preparedDisabled, limit, lastAnswersByEmail, startNew }: OpenRoomFormProps & {
+  startNew?: boolean;
   actions?: ReactNode;
   fallback?: ReactNode;
   canManage?: boolean;
 }) {
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(canManage && !!startNew);
   const [pending, setPending] = useState(false);
-  const incoming: OpenRoomFormProps = { organization, disabled, preparedDisabled, limit };
+  const incoming: OpenRoomFormProps = { organization, disabled, preparedDisabled, limit, lastAnswersByEmail };
   const mountForm = canManage || shown;
   const [bound, setBound] = useState<OpenRoomFormProps | null>(() => mountForm ? incoming : null);
   const next = mountForm ? nextNewRoomBinding(bound, incoming, false) : null;
@@ -72,9 +76,9 @@ export function NewRoom({ actions, fallback, canManage = true, organization, dis
         }
         setShown(true);
       }}>
-      <Icon glyph={Plus} /> New room</Btn></Cluster></PageHead> : fallback}
-    {next && <Overlay ref={dialog} id="new-room-form" presentation="dialog" label="New room" open={shown}
-      title={<PanelTitle>New room</PanelTitle>} undismissable={pending} closeDisabled={pending}
+      <Icon glyph={Plus} /> {ROOM_LABELS.newRoom}</Btn></Cluster></PageHead> : fallback}
+    {next && <Overlay ref={dialog} id="new-room-form" presentation="dialog" label={ROOM_LABELS.newRoom} open={shown}
+      title={<PanelTitle>{ROOM_LABELS.newRoom}</PanelTitle>} undismissable={pending} closeDisabled={pending}
       onClose={() => setShown(false)}>
       <OpenRoomForm key={next.organization} {...next} onClose={() => dialog.current?.close()} onCreated={() => setShown(false)}
         onPendingChange={setPending} />
@@ -91,7 +95,7 @@ export function enterSubmits(wanted: "open" | "prepare", defaultIntent: "open" |
   return !(wanted === "prepare" && defaultIntent === "open");
 }
 
-export function OpenRoomForm({ organization, disabled, preparedDisabled = false, limit = 1, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
+export function OpenRoomForm({ organization, disabled, preparedDisabled = false, limit = 1, lastAnswersByEmail, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
   onClose?: () => void;
   /** Runs after the server confirmed the room; the dialog closes on it. */
   onCreated?: () => void;
@@ -99,12 +103,14 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
 }) {
   const [boundOrganization] = useState(organization);
   const request = useRef<{ key: string; id: string } | null>(null);
+  const created = useRef(false);
   const intent = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   // AI is the default (owner, `2026-09-21`). It is the only one of the three
   // that protects a room without asking anyone to watch it, and a host who
   // wants neither protection nor work has to say so deliberately.
   const [moderation, setModeration] = useState<ModerationMode>("ai");
+  const [emailDraft, setEmailDraft] = useState<boolean>();
   const [startsAt, setStartsAt] = useState("");
   const reasonId = useId();
   // Supplying Starts makes saving the default; otherwise opening is. When the
@@ -134,7 +140,13 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
       // different room. Nothing else may reset it — a reset on every keystroke
       // would mint a fresh id for an edit the server never sees, which is how
       // an uncertain Open now plus a nudge of Starts opened a second room.
+      const answersByEmail = lastAnswersByEmail === undefined ? undefined : form.has("answersByEmail");
+      if (answersByEmail !== undefined) {
+        form.set("answersByEmail", answersByEmail ? "on" : "off");
+        setEmailDraft(answersByEmail);
+      }
       const key = roomRequestKey(mode === "prepare" ? "prepare" : "open", {
+        answersByEmail,
         organization: boundOrganization,
         name: String(form.get("name") ?? ""),
         moderation: String(form.get("moderation")) as ModerationMode,
@@ -149,12 +161,21 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
         setName("");
         setStartsAt("");
         setModeration("ai");
-        onCreated?.();
+        setEmailDraft(undefined);
+        created.current = true;
       }
       return result;
     }, {},
   );
   useEffect(() => { onPendingChange?.(pending); }, [pending, onPendingChange]);
+  // Closing inside the action lets the next dialog open with Name still
+  // disabled and the previous preference. Wait for the refreshed form.
+  useEffect(() => {
+    if (!pending && created.current) {
+      created.current = false;
+      onCreated?.();
+    }
+  }, [pending, state, onCreated]);
   useEffect(() => () => onPendingChange?.(false), [onPendingChange]);
   const openLimit = limit === 1
     ? "Close the open room first — Free is one room at a time"
@@ -169,7 +190,7 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
   </Btn>;
 
   return (
-    <Field as="form" id="open-room" aria-label="New room" action={formAction} inline stacked
+    <Field as="form" id="open-room" aria-label={ROOM_LABELS.newRoom} action={formAction} inline stacked
       onKeyDown={(event) => {
         if (enterBlocked && event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault();
       }}
@@ -210,6 +231,8 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
               onClick={() => setModeration(choice.mode)} />)}
           </Choices>
         </div>
+        {lastAnswersByEmail !== undefined && <AnswersByEmailCheck
+          checked={emailDraft ?? lastAnswersByEmail} disabled={pending} onChange={setEmailDraft} />}
       </>}
       send={<Cluster>
         {/* Native Enter submission follows the first button, so its order and

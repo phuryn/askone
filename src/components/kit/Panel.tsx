@@ -31,8 +31,8 @@ export function PanelDisclosure({ title, hint, children }: { title: string; hint
   </details>;
 }
 
-export function PanelSubtitle({ children }: { children: ReactNode }) {
-  return <h3 className="panel__subtitle">{children}</h3>;
+export function PanelSubtitle({ as: Tag = "h3", children }: { as?: "h3" | "p"; children: ReactNode }) {
+  return <Tag className="panel__subtitle">{children}</Tag>;
 }
 
 export function PanelNote({ id, children }: { id?: string; children: ReactNode }) {

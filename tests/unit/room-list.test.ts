@@ -4,11 +4,11 @@ import type { Tables } from "@/lib/database.types";
 // Real list construction and workspace authorization, with fake Supabase query
 // results/session. Query assertions pin SQL scope, bounds and ordering; the
 // integration suite owns transactional quota enforcement.
-const mocks = vi.hoisted(() => ({ from: vi.fn(), caller: vi.fn(), entitlements: vi.fn(), invoiceService: "mock" }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), caller: vi.fn(), entitlements: vi.fn(), invoiceService: "mock", follows: "off" }));
 vi.mock("server-only", () => ({}));
 // The workspace view reads INVOICE_SERVICE_URL. Faked here so the suite pins that
 // read instead of passing only where a full .env exists (the public export has none).
-vi.mock("@/lib/env", () => ({ env: () => ({ INVOICE_SERVICE_URL: mocks.invoiceService }) }));
+vi.mock("@/lib/env", () => ({ env: () => ({ INVOICE_SERVICE_URL: mocks.invoiceService, ANSWER_FOLLOWS: mocks.follows }) }));
 vi.mock("@/lib/db", () => ({ db: () => ({ from: mocks.from }) }));
 vi.mock("@/lib/session", () => ({ currentCaller: mocks.caller, currentEntitlements: mocks.entitlements }));
 vi.mock("@/lib/visitor", () => ({ visitorTokenHash: vi.fn() }));
@@ -21,7 +21,7 @@ type Row = Tables<"rooms">;
 function row(id: string, status: string, overrides: Partial<Row> = {}): Row {
   return {
     id, code: "ABC123", name: id, status, description: null, workspace_id: workspace.id,
-    duplicated_from: null, branding_enabled: false, participant_cap: 100, moderation: "manual",
+    duplicated_from: null, branding_enabled: false, answers_by_email: false, participant_cap: 100, moderation: "manual",
     ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true, request_id: null,
     created_at: "2026-09-16T10:00:00Z", opened_at: status === "prepared" ? null : "2026-09-16T11:00:00Z",
     closed_at: status === "closed" ? "2026-09-16T12:00:00Z" : null,
@@ -40,6 +40,7 @@ function query(result: () => QueryResult) {
     or: vi.fn((...args: unknown[]) => { operations.push(["or", ...args]); return builder; }),
     in: vi.fn((...args: unknown[]) => { operations.push(["in", ...args]); return builder; }),
     maybeSingle: vi.fn(() => Promise.resolve(result())),
+    single: vi.fn(() => Promise.resolve(result())),
     then: (resolve: (value: QueryResult) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve(result()).then(resolve, reject),
   };
   return builder;
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocks.caller.mockResolvedValue({ userId: "user-a", orgId: "org-a", orgRole: "org:admin" });
   mocks.entitlements.mockResolvedValue(FREE);
   mocks.invoiceService = "mock";
+  mocks.follows = "off";
 });
 
 function database(open: Row[], prepared: Row[], closed: Row[], closedCount: number) {
@@ -72,6 +74,19 @@ function database(open: Row[], prepared: Row[], closed: Row[], closedCount: numb
 }
 
 describe("dashboard room groups", () => {
+  it("reads only the active admin's preference while the setting is offered", async () => {
+    const { workspaces } = database([], [], [], 0);
+    expect(await listRooms()).not.toHaveProperty("lastAnswersByEmail");
+    mocks.follows = "on";
+    mocks.caller.mockResolvedValueOnce({ userId: "mod", orgId: "org-a", orgRole: "org:moderator" });
+    expect(await listRooms()).not.toHaveProperty("lastAnswersByEmail");
+    expect(workspaces.single).not.toHaveBeenCalled();
+    workspaces.single.mockResolvedValueOnce({ data: { last_answers_by_email: true }, error: null });
+    expect(await listRooms()).toMatchObject({ lastAnswersByEmail: true });
+    expect(workspaces.select).toHaveBeenCalledWith("last_answers_by_email");
+    expect(workspaces.eq).toHaveBeenCalledWith("id", workspace.id);
+  });
+
   it("returns all three scoped groups and a total closed count independent of the history page", async () => {
     const dated = row("prepared-dated", "prepared", { starts_at: "2026-09-23T16:00:00Z", starts_tz: "Europe/Warsaw" });
     const undatedNew = row("prepared-new", "prepared", { created_at: "2026-09-16T12:00:00Z" });

@@ -109,7 +109,7 @@ describe("presenter wall mutations", () => {
     expect(await response.json()).toEqual({ view, undo: { action, questionId, wasPinned: from === "approved" } });
     expect(mock.limit).toHaveBeenCalledExactlyOnceWith(workspace.id, moderator.userId, "moderate", 120);
     expect(mock.eq.mock.calls).toEqual([["room_id", room.id], ["id", questionId]]);
-    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("set_question_status", { ...args, p_from: [from], p_to: to });
+    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("change_presenter_status", { ...args, p_from: [from], p_to: to });
   });
 
   it("sends undo to the scoped SQL and treats a stale row as a conflict", async () => {

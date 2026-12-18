@@ -1,6 +1,7 @@
 "use server";
 
 import { deliverCloseEmail, recipientHash } from "@/lib/close-email";
+import { sendClosingNotice } from "@/lib/answer-mail/closing-notice";
 import { z } from "zod";
 import { INVALID_SURVEY, surveyErrorMessage } from "@/lib/survey-errors";
 import { rateLimit } from "@/lib/rate-limit";
@@ -8,7 +9,8 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { NotAllowed, requireWorkspaceAccess } from "@/lib/authz";
 import { db } from "@/lib/db";
-import { roomBrandingStamp } from "@/lib/demo-config";
+import { demoRoomCode, roomBrandingStamp } from "@/lib/demo-config";
+import { env } from "@/lib/env";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
 import { assertSameOrigin } from "@/lib/request";
 import { OrganizationChanged, requireBoundOrganization } from "@/lib/organization-binding";
@@ -18,6 +20,7 @@ import { currentWorkspace, resolveRoom, resolveRoomById, roomView } from "@/lib/
 import { currentCaller } from "@/lib/session";
 import type { PublicSurvey } from "@/lib/surveys";
 import {
+  answersByEmailInput,
   displayName,
   questionBody,
   roomCode,
@@ -116,6 +119,7 @@ export async function duplicateRoom(form: FormData): Promise<ActionResult & { co
   if (!request.success) return { error: "Refresh the page and try duplicating again." };
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
+    if (code === demoRoomCode()) continue;
     const { data, error } = await db().rpc("duplicate_room", {
       p_workspace_id: resolved.workspace.id, p_source_room_id: resolved.room.id,
       p_code: code, p_request_id: request.data, p_prepared_limit: MAX_PREPARED_ROOMS,
@@ -170,9 +174,16 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
     (form.get("moderated") !== null || !form.has("moderated-present") ? "manual" : "none"));
   if (!moderation.success) return { error: "Choose No moderation, Manual or AI moderation." };
 
+  // An old or hidden form sends no choice. Never turn that omission into a
+  // remembered "off", including across a switch change during a rollout.
+  const choice = form.get("answersByEmail");
+  const offered = choice !== null && env().ANSWER_FOLLOWS === "on";
+  if (offered && choice !== "on" && choice !== "off") return { error: "Choose whether to offer answers by email." };
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = newRoomCode();
+    if (code === demoRoomCode()) continue;
     const common = {
+      ...(offered && { p_answers_by_email: choice === "on" }),
       p_workspace_id: current.workspace.id,
       p_code: code,
       p_name: name,
@@ -280,6 +291,22 @@ export async function updateRoomName(code: string, name: string): Promise<Action
   });
   if (error) return preparedRoomError(error);
   revalidateRoom(resolved.room.code);
+  return { ok: true };
+}
+
+export async function updateRoomAnswersByEmail(code: string, enabled: boolean): Promise<ActionResult> {
+  const { resolved, limited } = await roomSettingsAccess(code);
+  if (env().ANSWER_FOLLOWS !== "on" || resolved.room.code === demoRoomCode()) notFound();
+  if (limited) return limited;
+  const parsed = answersByEmailInput.safeParse(enabled);
+  if (!parsed.success) return { error: "Choose whether to offer answers by email." };
+  const { error } = await db().rpc("set_room_answers_by_email", {
+    p_workspace_id: resolved.workspace.id, p_room_id: resolved.room.id,
+    p_answers_by_email: parsed.data, p_demo_code: demoRoomCode(),
+  });
+  if (error?.code === "PT404") notFound();
+  if (error) throw error;
+  revalidatePath(`/rooms/${resolved.room.code}`);
   return { ok: true };
 }
 
@@ -532,17 +559,26 @@ export async function closeRoom(form: FormData): Promise<ActionResult> {
   const limited = await rateLimit(resolved.workspace.id, current!.caller.userId, "room", 30);
   if (limited) return limited;
 
-  const { data, error } = await db().rpc("close_room", {
-    p_room_id: resolved.room.id, p_recipient_hash: recipientHash(current!.caller.userId),
+  const closer = current!.caller.userId;
+  const hash = recipientHash(closer);
+  const { data, error } = await db().rpc("close_member_room", {
+    p_workspace_id: resolved.workspace.id, p_room_id: resolved.room.id, p_recipient_hash: hash,
   });
   if (error) {
     if (error.message.includes("room_not_open")) return { error: "This room hasn’t opened yet." };
     throw error;
   }
-  // Closure succeeds independently of the transport. Its durable receipt lets
-  // the same host retry and the closed-room screen reports delivery truthfully.
-  if (data?.recipient_hash === recipientHash(current!.caller.userId)) {
-    await deliverCloseEmail(data, current!.caller.userId, resolved.workspace.id, resolved.room.code);
+  // Only the winning transition can remind. CSV retains its own retry path.
+  const close = data?.[0];
+  if (close?.receipt.recipient_hash === hash) {
+    const { receipt } = close;
+    await Promise.all([
+      deliverCloseEmail(receipt, closer, resolved.workspace.id, resolved.room.code),
+      close.did_close && sendClosingNotice({
+        workspaceId: resolved.workspace.id, roomId: resolved.room.id, code: resolved.room.code,
+        name: receipt.room_name, closedAt: receipt.closed_at, closer, hash,
+      }),
+    ]);
   }
   revalidateRoom(resolved.room.code);
   return { ok: true };

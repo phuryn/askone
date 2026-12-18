@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Fake database, verified caller, cookie adapter, Origin, cache and mail; SQL
 // atomicity/admission are covered by integration/prepared-rooms.test.ts.
 const mocks = vi.hoisted(() => ({
+  follows: "on",
   rpc: vi.fn(), resolve: vi.fn(), current: vi.fn(), limit: vi.fn(), origin: vi.fn(),
-  revalidate: vi.fn(), visitor: vi.fn(), deliver: vi.fn(),
+  revalidate: vi.fn(), visitor: vi.fn(), deliver: vi.fn(), remind: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/env", () => ({ env: () => ({ ANSWER_FOLLOWS: mocks.follows }) }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(() => { throw new Error("redirect"); }),
@@ -18,6 +20,8 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/lib/rooms", () => ({ resolveRoom: mocks.resolve, resolveRoomById: mocks.resolve, currentWorkspace: mocks.current }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
 vi.mock("@/lib/close-email", () => ({ deliverCloseEmail: mocks.deliver, recipientHash: () => "recipient-hash" }));
+vi.mock("@/lib/answer-mail/closing-notice", () => ({ sendClosingNotice: mocks.remind }));
+vi.mock("@/lib/mail", () => ({ emailConfigured: vi.fn(() => true) }));
 vi.mock("@/lib/visitor", () => ({
   requireVisitor: mocks.visitor, prepareVisitor: vi.fn(),
   CookiesRequired: class extends Error {}, ParticipantBanned: class extends Error {},
@@ -26,6 +30,7 @@ vi.mock("@/lib/visitor", () => ({
 
 import { duplicateRoom, reopenRoom, askQuestion, closeRoom, deletePreparedRoom, openPreparedRoom, openRoom, setDisplayName, setVote, updatePreparedRoom } from "@/app/actions";
 import { retryCloseEmail } from "@/app/email-actions";
+import { emailConfigured } from "@/lib/mail";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
 import { ORGANIZATION_CHANGED_ERROR, ORGANIZATION_FIELD } from "@/lib/organization-binding";
 import { FREE, PREMIUM } from "@/lib/plan";
@@ -50,6 +55,7 @@ const lifecycle = [
 ] as const;
 
 beforeEach(() => {
+  mocks.follows = "on";
   vi.stubEnv("DEMO_ROOM_CODE", "");
   vi.clearAllMocks();
   mocks.rpc.mockResolvedValue({ error: null });
@@ -64,6 +70,18 @@ afterEach(() => {
 });
 
 describe("one room creation action", () => {
+  it.each(["open", "prepare"])("passes explicit on and off for %s but ignores a hidden or forged choice", async intent => {
+    for (const answersByEmail of ["on", "off"]) {
+      expect(await openRoom({}, form({ intent, answersByEmail }))).toEqual({});
+      expect(mocks.rpc).toHaveBeenLastCalledWith(`${intent}_room`, expect.objectContaining({ p_answers_by_email: answersByEmail === "on" }));
+    }
+    expect(await openRoom({}, form({ intent, answersByEmail: "maybe" }))).toHaveProperty("error");
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    mocks.follows = "off";
+    expect(await openRoom({}, form({ intent, answersByEmail: "on" }))).toEqual({});
+    expect(mocks.rpc.mock.calls.at(-1)![1]).not.toHaveProperty("p_answers_by_email");
+  });
+
   it("prepares with an explicit 20-room allowance and canonical schedule, without stamping a participant cap", async () => {
     expect(MAX_PREPARED_ROOMS).toBe(20);
     expect(await openRoom({}, form({ startsAt: "2026-03-29T02:30", startsTz: "europe/warsaw", workspaceId: "forged-workspace" }))).toEqual({});
@@ -251,16 +269,42 @@ describe("prepared lifecycle action boundaries", () => {
     expect(await action()).toEqual({ error: "This room is no longer prepared. Refresh to see its current state." });
   });
 
+  it("passes the verified closer and only notice inputs on the winning transition, keeping CSV independent", async () => {
+    const receipt = { recipient_hash: "recipient-hash", room_name: "Workshop", closed_at: "2026-12-18T10:00:00Z",
+      questions: [{ body: "Private" }] };
+    mocks.resolve.mockResolvedValue({ room: { ...room, status: "open" }, workspace });
+    for (const did_close of [true, false]) {
+      mocks.rpc.mockResolvedValueOnce({ data: [{ did_close, receipt }] });
+      expect(await closeRoom(form({ closer: "forged" }))).toEqual({ ok: true });
+    }
+    expect(mocks.rpc).toHaveBeenCalledWith("close_member_room", {
+      p_room_id: roomId, p_workspace_id: workspace.id, p_recipient_hash: "recipient-hash",
+    });
+    expect(mocks.remind).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: workspace.id, roomId, name: receipt.room_name, code: room.code,
+      closedAt: receipt.closed_at, closer: caller.userId, hash: receipt.recipient_hash,
+    });
+    expect(mocks.deliver).toHaveBeenCalledTimes(2);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/rooms/ABC123");
+  });
+
   it("a stale Close on a prepared room cannot crash or send a close email", async () => {
     mocks.rpc.mockResolvedValue({ error: { code: "P0002", message: "room_not_open" } });
     expect(await closeRoom(form())).toEqual({ error: "This room hasn’t opened yet." });
     expect(mocks.deliver).not.toHaveBeenCalled();
+    expect(mocks.remind).not.toHaveBeenCalled();
   });
 
   it("a prepared room has no closing email and is not mislabeled open", async () => {
-    expect(await retryCloseEmail("ABC123")).toEqual({ error: "This room has no closing email." });
+    expect(await retryCloseEmail("ABC123")).toEqual({ error: "This room has no CSV copy of the Q&A for the host." });
     expect(mocks.deliver).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("returns no copy message for a stale retry when delivery is off", async () => {
+    vi.mocked(emailConfigured).mockReturnValueOnce(false);
+    expect(await retryCloseEmail("ABC123")).toEqual({ message: null });
+    expect(mocks.deliver).not.toHaveBeenCalled();
   });
 
   it("public actions refuse a prepared room without admitting any anonymous identity", async () => {

@@ -4,8 +4,10 @@
    here with a title its page does not carry, or a page missing from the
    sitemap, is the drift this module exists to make impossible.
 
-   Plain data with no imports, so the sitemap can read it without pulling a
+   Plain data only, so the sitemap can read it without pulling a
    page into its bundle. */
+
+import { ANSWER_EMAIL } from "./room-copy";
 
 export type DocsEntry = {
   href: `/docs/${string}`;
@@ -22,7 +24,7 @@ export const DOCS_INDEX = {
   href: "/docs",
   title: "Guides",
   summary: "How to run live Q&A and surveys with AskOne: rooms, participants, surveys, moderation, results, data retention and integrations.",
-  updated: "13 December 2026",
+  updated: "18 December 2026",
 } as const;
 
 /** The product guides, in the order a new host needs them. */
@@ -46,6 +48,11 @@ export const DOCS_GUIDES = [
     href: "/docs/moderation",
     title: "Moderation",
     summary: "No moderation, AI moderation or human moderation, changing it mid-session, the moderator's controls, bans, and inviting moderators.",
+  },
+  {
+    href: "/docs/answers-by-email",
+    title: ANSWER_EMAIL.setting,
+    summary: "How to follow your questions privately, who sends the answers, what each email includes and how to stop.",
   },
   {
     href: "/docs/survey-results",

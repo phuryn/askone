@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { SignUp } from "@clerk/nextjs";
 import { Empty, EmptyBody, EmptyFine, EmptyTitle, Screen } from "@/components/kit";
 import { FREE } from "@/lib/plan";
+import { isFollowReturn } from "@/lib/embed-policy";
+import { followAuthSubtitle } from "@/lib/room-copy";
 
 /** The other half of Clerk's own flow, on the same screen shape. `noindex` for
  *  the same reason as sign-in. */
@@ -11,22 +13,26 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ redirect_url?: string }> }) {
-  const keeping = (await searchParams).redirect_url === "/keep";
+  const target = (await searchParams).redirect_url;
+  const keeping = target === "/keep";
+  const following = isFollowReturn(target);
   return (
     <Screen>
       <Empty center middle>
-        <EmptyTitle>{keeping ? "Create an account to keep your rooms." : "Open your first room."}</EmptyTitle>
+        <EmptyTitle>{following ? "Create an account to follow your questions." : keeping ? "Create an account to keep your rooms." : "Open your first room."}</EmptyTitle>
         <EmptyBody>
-          {keeping ? "After signing up, choose your organization and confirm to keep your rooms."
-            : <>An account is for hosts. Your audience joins with a six-character code and no account at all.</>}
+          {following ? followAuthSubtitle("signing up")
+            : keeping ? "After signing up, choose your organization and confirm to keep your rooms."
+            : <>Your audience can join with a six-character code and ask questions without an account.</>}
         </EmptyBody>
         <SignUp appearance={{ options: { showOptionalFields: true } }}
-          {...(keeping ? { forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" } : {})} />
-        <EmptyFine>
+          {...(following ? { signInUrl: "/sign-in?redirect_url=%2Ffollow", forceRedirectUrl: "/follow", signInForceRedirectUrl: "/follow" }
+            : keeping ? { forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" } : {})} />
+        {!following && <EmptyFine>
           {FREE.planName} plan &middot;{" "}
           {FREE.openRoomLimit === 1 ? "one room at a time" : `up to ${FREE.openRoomLimit} rooms at once`}{" "}
           &middot; up to {FREE.participantCap.toLocaleString("en-US")} people
-        </EmptyFine>
+        </EmptyFine>}
       </Empty>
     </Screen>
   );

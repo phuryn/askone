@@ -19,7 +19,9 @@ import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
 
 /** All rooms have the same route and sibling action region. The dashboard is
  * a scan of the workspace; the marquee and working console belong to the room. */
-export function HostRooms({ open, prepared, closed, closedCount, workspace, nextCursor, cursor, promotion }: {
+export function HostRooms({ open, prepared, closed, closedCount, workspace, nextCursor, cursor, promotion, lastAnswersByEmail, startNew }: {
+  startNew?: boolean;
+  lastAnswersByEmail?: boolean;
   open: Room[]; prepared: Room[]; closed: Room[]; closedCount: number;
   nextCursor: string | null; cursor: string | null; workspace: WorkspaceView;
   promotion?: ReactNode;
@@ -34,6 +36,7 @@ export function HostRooms({ open, prepared, closed, closedCount, workspace, next
     <Page>
       {promotion}
       <NewRoom canManage={canManage} organization={workspace.organization} disabled={open.length >= workspace.openRoomLimit} limit={workspace.openRoomLimit}
+        startNew={startNew} lastAnswersByEmail={lastAnswersByEmail}
         preparedDisabled={prepared.length >= MAX_PREPARED_ROOMS}
         actions={canManage ? <Btn variant="ghost" tap href="/rooms/branding">Branding</Btn> : undefined}
         fallback={<PageHead title="Rooms">
