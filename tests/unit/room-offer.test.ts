@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PrivacyPage from "@/app/privacy/page";
 import { MARKETPLACE_LISTINGS } from "@/lib/marketplace";
-import { drawRoomOffer } from "@/lib/room-offer-assignment";
 import { roomOfferClickHref, roomOfferEligible, roomOfferHref } from "@/lib/room-offer";
 import { GET } from "@/app/go/[offer]/route";
 
@@ -26,22 +25,8 @@ beforeEach(() => {
   mocks.rpc.mockResolvedValue({ error: null });
 });
 
-describe("audience room offer assignment", () => {
-  it("draws once from two equally likely buckets on each call", () => {
-    const random = vi.fn<(upperBound: number) => number>().mockReturnValueOnce(0).mockReturnValueOnce(1);
-    expect(drawRoomOffer(random)).toBe("today");
-    expect(drawRoomOffer(random)).toBe("plugins");
-    expect(random.mock.calls).toEqual([[2], [2]]);
-  });
-
-  it("keeps the assignment independent of the visitor cookie and its secret", () => {
-    const source = readFileSync(new URL("../../src/lib/room-offer-assignment.ts", import.meta.url), "utf8");
-    expect([...source.matchAll(/^import (?!type\b).*?"([^"]+)";/gm)].map(match => match[1]))
-      .toEqual(["server-only", "node:crypto"]);
-    expect(source).not.toMatch(/\b(?:cookies?|headers?|visitorSecret|PARTICIPANT_COOKIE_SECRET|process|createHmac)\b/i);
-  });
-
-  it("limits the experiment to the ordinary browser room", () => {
+describe("audience room offer", () => {
+  it("limits the counted offer to the ordinary browser room", () => {
     const ordinary = { branded: false, demo: false, embed: false };
     expect(roomOfferEligible(ordinary)).toBe(true);
     for (const flag of ["branded", "demo", "embed"] as const) {

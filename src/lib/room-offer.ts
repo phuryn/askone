@@ -2,6 +2,11 @@ import { MARKETPLACE_LISTINGS } from "./marketplace";
 
 export const ROOM_OFFER_EXPERIMENT = true;
 export type RoomOfferVariant = "today" | "plugins";
+/* The version every eligible room shows (owner, `2026-12-19`, ending the
+   `2026-12-13` 50/50 draw: "promote our plugins more"). `today` stays
+   renderable and countable, so a page loaded under the draw still counts its
+   admission, and switching back is this one line. */
+export const ROOM_OFFER_SHOWN: RoomOfferVariant = "plugins";
 export type RoomOfferPlacement = "footer" | "closed" | "survey";
 type RoomOfferDestination = "askone" | "claude" | "chatgpt";
 type RoomOfferRedirect = { placement: RoomOfferPlacement; destination: RoomOfferDestination; variant: RoomOfferVariant; href: string };

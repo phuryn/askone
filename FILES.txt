@@ -166,7 +166,7 @@ ed758495b84299fa6bb0c73f98502534ba03619be0b9ca025399593761ce0426  src/app/pricin
 76439f8d9dfa3505450189eeea1160473b556021f4e6f027ff775bdc21448ad1  src/app/r/[code]/follow/route.ts
 2580474790f5805e4045b410ce3e51ab87079101ba879ffb3a880bd7f2044a6b  src/app/r/[code]/following/route.ts
 9f74c769d24980c9d1e9f533f4b07cf5050221c9a7b2ca2d9fc24d7e733a5b99  src/app/r/[code]/opengraph-image.tsx
-e883a6f3c7bd6179bcdf9cd326172e26d2ff75a2980a17b7ad983f7e7f2073db  src/app/r/[code]/page.tsx
+236c5200d7724eab0720e6d590f93cda18d6eb5ca782582f402d0a5e8c745cba  src/app/r/[code]/page.tsx
 5df267b1c7bcd1542bcaad5fc4b550a611dde19629a9f4d7a51296a384c59b72  src/app/r/[code]/participate/route.ts
 1ba6f2d3a63e8f1dbd8012c850f387cab2c423ba57357f679bb9d955cd1cc182  src/app/r/[code]/projector/page.tsx
 5347b7ac99b362f2c938ef2be64248a97d556ecf6f8f6675695217875c0d6530  src/app/robots.ts
@@ -437,8 +437,7 @@ ade1480e23081408942d66f9ac603fbcc14f6816708db59e3283cf8fe44ca381  src/lib/room-c
 7ac5d0df738f84d1054ffffa7baff6523620e820e7a43d11c0c190fcdeeab140  src/lib/room-feed-path.ts
 3faf375a7fbb1953ca72397bf7a9ac5efc3da667ee89c9f7469934d51f6b4d3c  src/lib/room-feed-response.ts
 6ede53f55955e5b7e693b787ef2324f47ba0fbd72720cde1dac9bba32350e352  src/lib/room-feed.ts
-b07bcd98900e3eedcdb2c0267ec8dce84fcc2cc96b3288a4e434a4a767ab1bd8  src/lib/room-offer-assignment.ts
-22efc2fbd7e24b54e43deff70e6c24b398aeb93a50196ed0107edb32f93f1b47  src/lib/room-offer.ts
+77c24e3172fdb1387cd86951af49e44f1e16cbf9fbcc3daed338ed8016a4e305  src/lib/room-offer.ts
 818b3c13f39ae21c79b36532d83ba8b6c22bed00b8b4edcd111f3635bf131355  src/lib/room-report.ts
 8911c973ef21075aad01a3373549c5a56f129344f0c87f1019bacb0ce2c3443a  src/lib/room-request.ts
 f22eb0d14069923c3523e439a41d039fd28612208a783920b1b695bee1deb281  src/lib/room-schedule.ts
@@ -686,7 +685,7 @@ bc6857dc064b3c3275de9b6d4837563bae2968b2ec08ece8130f598426dfbe90  tests/unit/pro
 a21ca6e348525326fc62b328d035e40aac0c7bf47e73b9d4df9c1b2efd6e3df4  tests/unit/product-reading.test.ts
 78b3b52f838919e1952df184fca720f605f03f6cbfe2d7b8cbd09e0d97992e7f  tests/unit/profile-pages.test.ts
 a6d403e4a29118e65640c3eba587e8495bba1b7bb57abe03957a45b718080250  tests/unit/public-dto.test.ts
-54f9c49d1c143b85547c7d8ed220983f23c1518deaeeb4a6031574ad277defa7  tests/unit/public-room-page.test.ts
+ab9d020ef128d31eeda404d11b5de23dbd77745a69cfafafc1889bd0816a09b1  tests/unit/public-room-page.test.ts
 c6ae4859174c29d03bd9f00153bc1cabb78b90151868e14583899e58ed48579b  tests/unit/question-age.test.ts
 a8f8fdfcbcf9572258e99820e230bbf98b9f22b87fda70c4b221429d59e50329  tests/unit/question-answers.test.ts
 f448c117cb8b6c029e26ee9e5a8f9dab34fd9d023a2aa49cf54231ec543c2a44  tests/unit/question-arrivals.test.ts
@@ -699,7 +698,7 @@ b81680dc706dd7cd7208ee8ec79bfb1015b7949465de5e3efad32f5f3addaf41  tests/unit/req
 7990b42abfcf92e4bcaa83d8ef7f1461cd45ee54065b7b5795d2e5b2dbce8ea8  tests/unit/room-code.test.ts
 ded32ff7a0c4284c2dabe2fe479718b52cb655d68dab25f2fb7560e4c4800f12  tests/unit/room-export-controls.test.ts
 18088aab8562529e97e5d14786194aa55cc02b9d1a587ff637bbac3d408e62a1  tests/unit/room-list.test.ts
-a488b46eab4061d40469558ecf0eae6c51d4ad589aa3fe1cb796c8335b28ce15  tests/unit/room-offer.test.ts
+8c7b0c4ef6c19ec32e6cba7832c62fb0590e33940c6a1aefef7d5b629152a2b9  tests/unit/room-offer.test.ts
 231d9ce6c8350d0d82bd6f67d5d4d2260ff7b1b161dcceb936a5993ba2dd8b01  tests/unit/room-read-mapping.test.ts
 04992dbfdd2a4ac3d306b27aad9eb3a42a732023716dd86319c59b1a3aa6be71  tests/unit/room-report.test.ts
 b5a2fffbfc0330611a32ae80e44d08a2a50da8cd7450302cd02f56f602383ae5  tests/unit/room-request.test.ts

@@ -6,8 +6,7 @@ import { RoomPage } from "@/components/screens/RoomPage";
 import { audienceRoomPage } from "@/lib/rooms";
 import { demoRoomCode } from "@/lib/demo-config";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
-import { roomOfferEligible } from "@/lib/room-offer";
-import { drawRoomOffer } from "@/lib/room-offer-assignment";
+import { ROOM_OFFER_SHOWN, roomOfferEligible } from "@/lib/room-offer";
 
 /** A live room is never a cached page: every render asks the database.
  *  `cookies()` already makes it dynamic; this says so out loud.
@@ -63,7 +62,7 @@ export default async function Room(props: RoomProps) {
      the URL: the route admits mixed case, so `/r/abc123` is the same room and
      must carry the same banner. */
   const demo = view.room.code === demoRoomCode();
-  const offer = roomOfferEligible({ branded: view.room.branded, demo, embed: false }) ? drawRoomOffer() : undefined;
+  const offer = roomOfferEligible({ branded: view.room.branded, demo, embed: false }) ? ROOM_OFFER_SHOWN : undefined;
 
   return (
     <RoomPage

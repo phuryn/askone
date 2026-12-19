@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ view: vi.fn(), offer: vi.fn(() => "plugins"), demo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ view: vi.fn(), demo: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
@@ -8,7 +8,6 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/rooms", () => ({ audienceRoomPage: mocks.view }));
 vi.mock("@/lib/visitor", () => { throw new Error("Only room data reads need visitor identity."); });
-vi.mock("@/lib/room-offer-assignment", () => ({ drawRoomOffer: mocks.offer }));
 vi.mock("@/lib/demo-config", () => ({ demoRoomCode: mocks.demo }));
 vi.mock("@/components/screens/RoomPage", () => ({ RoomPage: () => null }));
 vi.mock("next/navigation", () => ({
@@ -60,7 +59,6 @@ describe("public room question view query", () => {
     expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "recent", cursor }, expected);
     expect(page.props).toMatchObject({ view: expected, followMode: "check", initialFeed: { answeredCount: 3, surveys: [], hasVisitorCookie: true },
       offer: "plugins", options: { sort: "recent", cursor } });
-    expect(mocks.offer).toHaveBeenCalledExactlyOnceWith();
   });
 
   it.each(["audience", "answered"] as const)("discards the other public view's cursor before reading %s", async view => {
@@ -73,28 +71,26 @@ describe("public room question view query", () => {
     expect(page.props.options.cursor).toBeNull();
   });
 
-  it("does not compute a variant for a branded browser room", async () => {
+  it("gives a branded browser room no offer", async () => {
     mocks.view.mockResolvedValueOnce({ feed: { room: { code: "ABC123", branded: true } } });
     const page = await PublicRoomPage({ params: Promise.resolve({ code: "ABC123" }), searchParams: Promise.resolve({}) });
     expect(page.props.offer).toBeUndefined();
-    expect(mocks.offer).not.toHaveBeenCalled();
   });
 
-  it("uses the canonical room code to keep the demo out of the draw", async () => {
+  it("uses the canonical room code to keep the demo out of the offer", async () => {
     mocks.demo.mockReturnValue("ABC123");
     const page = await PublicRoomPage({ params: Promise.resolve({ code: "abc123" }), searchParams: Promise.resolve({}) });
     expect(page.props.offer).toBeUndefined();
-    expect(mocks.offer).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("draws on a page render with hasVisitorCookie=%s", async hasVisitorCookie => {
-    mocks.view.mockResolvedValueOnce({ feed: { room: { code: "ABC123", status: "open", branded: false }, hasVisitorCookie } });
-    mocks.offer.mockReturnValueOnce("today");
-    const page = await PublicRoomPage({
-      params: Promise.resolve({ code: "ABC123" }),
-      searchParams: Promise.resolve({ offer: "plugins" }),
-    });
-    expect(page.props.offer).toBe("today");
-    expect(mocks.offer).toHaveBeenCalledExactlyOnceWith();
+  it.each([false, true])("shows the plugins on every render with hasVisitorCookie=%s, whatever the URL asks", async hasVisitorCookie => {
+    for (let render = 0; render < 3; render++) {
+      mocks.view.mockResolvedValueOnce({ feed: { room: { code: "ABC123", status: "open", branded: false }, hasVisitorCookie } });
+      const page = await PublicRoomPage({
+        params: Promise.resolve({ code: "ABC123" }),
+        searchParams: Promise.resolve({ offer: "today" }),
+      });
+      expect(page.props.offer).toBe("plugins");
+    }
   });
 });
