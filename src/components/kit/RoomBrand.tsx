@@ -22,7 +22,7 @@ import { Cluster } from "./primitives";
  *  (`AGENTS.md § 1.6`); the surfaces differ in presentation only, and which
  *  presentation each gets is decided by whether the reader can tap it.
  *  `ROOM_OFFER_APPS` is its sibling: where AskOne runs, said once for the
- *  phone footer and the closed-room card (Phase 014). The wall keeps the short
+ *  phone footer (Phase 014; the closed-room card that shared it went in L63). The wall keeps the short
  *  line: it is read from the back of a hall. */
 export const ROOM_OFFER = "Create your own room — free";
 export const ROOM_OFFER_APPS = "Zoom, Google Meet, Google Slides and ChatGPT";

@@ -1,33 +1,11 @@
-import { Panel, PanelNote, PanelPane, PanelTitle } from "./Panel";
-import { Btn, Cluster, Stack } from "./primitives";
-import { ROOM_OFFER_APPS } from "./RoomBrand";
-import { AudienceAssistantLinks } from "./AssistantLink";
 import { roomOfferClickHref, roomOfferHref, type RoomOfferVariant } from "@/lib/room-offer";
 
 type OfferProps = { meeting: boolean; variant?: RoomOfferVariant };
 
-export function ClosedRoomOffer({ meeting, variant }: OfferProps) {
-  const plugins = !meeting && variant === "plugins";
-  return <div className="closed-offer">
-    <Panel labelledBy="closed-offer-title">
-      <PanelPane>
-        <Stack>
-          <PanelTitle id="closed-offer-title">Run your own Q&amp;A — free</PanelTitle>
-          <PanelNote>{plugins
-            ? "Ask Claude or ChatGPT to set up a room and polls, run them live and recap the questions. Your audience joins in the browser, as you did here. No credit card."
-            : <>Questions, votes, polls, quizzes and a wall for the screen. In the browser, or inside {ROOM_OFFER_APPS}. No credit card.</>}</PanelNote>
-          {meeting ? <span className="address">askone.org</span> : <Cluster>
-            {plugins ? <AudienceAssistantLinks placement="closed" /> : <Btn variant="ghost" tap fullLoad
-              href={variant === "today" ? roomOfferClickHref("closed", "askone") : roomOfferHref("closed")} target="_blank" rel="noopener noreferrer">
-              Create your room <span aria-hidden="true">↗</span>
-            </Btn>}
-          </Cluster>}
-        </Stack>
-      </PanelPane>
-    </Panel>
-  </div>;
-}
-
+/* A closed room has no card of its own since L63 (owner, `2026-12-20`: "Why can't we just use the footer
+   promotion everywhere when the room is unbranded?"): with the plugins it repeated the footer's two buttons
+   right above it. The footer is the one offer in every room state; this line under the first answered poll
+   is the only other one (Phase 014, D6). */
 export function SurveyOffer({ meeting, variant }: OfferProps) {
   if (!meeting && variant === "plugins") {
     return <span className="survey__promo">Run polls like this from{" "}

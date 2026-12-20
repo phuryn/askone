@@ -32,7 +32,7 @@ import {
   TabsNavigation,
   Vote,
 } from "@/components/kit";
-import { ClosedRoomOffer, SurveyOffer } from "@/components/kit/RoomPromotions";
+import { SurveyOffer } from "@/components/kit/RoomPromotions";
 import { roomOfferEligible, type RoomOfferVariant } from "@/lib/room-offer";
 import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, prepareEmbedParticipation,
   prepareParticipation, readParticipantRoom, readParticipantWaiting, type ParticipantResult } from "@/lib/participant-call";
@@ -730,7 +730,6 @@ export function RoomPage(props: {
           )}
         />
       )}
-      {room.status === "closed" && showPromotions && <ClosedRoomOffer meeting={embed} variant={offer} />}
     </Screen></>
   );
 }

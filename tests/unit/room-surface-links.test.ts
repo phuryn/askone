@@ -89,7 +89,8 @@ describe("links on the audience's Clerk-free surfaces", () => {
   it("finds the footer's links, so the check below is not vacuous", () => {
     const hrefs = links(surfaces["open room"]).map(link => link.href);
     for (const page of ["/pricing", "/terms", "/privacy"]) expect(hrefs).toContain(page);
-    for (const [surface, slot] of [["open room", "footer"], ["open room", "survey"], ["closed room", "closed"]] as const) {
+    // A closed room carries the footer alone since L63.
+    for (const [surface, slot] of [["open room", "footer"], ["open room", "survey"], ["closed room", "footer"]] as const) {
       expect(links(surfaces[surface]).filter(link => link.href.endsWith(`utm_content=${slot}`))).toHaveLength(1);
     }
   });

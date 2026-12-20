@@ -23,6 +23,8 @@ export function roomOfferClickHref(place: RoomOfferPlacement, destination: RoomO
   return `/go/${place}-${destination}`;
 }
 
+/* `closed` renders nowhere since L63 (the closed-room card is gone); it stays routable so a page loaded
+   before that deploy still forwards, and its counted rows keep their meaning. */
 const placements = ["footer", "closed", "survey"] as const;
 const destinations = ["askone", "claude", "chatgpt"] as const;
 const redirects = new Map<string, RoomOfferRedirect>(placements.flatMap(placement => destinations.map(destination => [

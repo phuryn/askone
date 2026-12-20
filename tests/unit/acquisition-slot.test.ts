@@ -113,11 +113,12 @@ describe("the browser offer experiment", () => {
     id: "poll", kind: "choice", question: "Which topic?", mode: "single", status: "live",
     options: [{ id: "a", label: "Topic A", position: 0 }], mine: ["a"], disclosure: { state: "private" },
   };
-  it.each(["today", "plugins"] as const)("uses %s across the footer, the closed card and the answered survey", variant => {
+  it.each(["today", "plugins"] as const)("uses %s in the footer and the answered survey, and once in a closed room", variant => {
     const options = { offer: variant };
     const open = page({ ...options, surveys: [answered] });
     const closed = page({ ...options, room: { ...room, status: "closed" } });
-    for (const [html, slots] of [[open, ["footer", "survey"]], [closed, ["footer", "closed"]]] as const) {
+    expect(closed).not.toContain("/go/closed-");
+    for (const [html, slots] of [[open, ["footer", "survey"]], [closed, ["footer"]]] as const) {
       expect(html).toContain(`data-room-offer="${variant}"`);
       for (const slot of slots) {
         const redirects = [...html.matchAll(new RegExp(`<a [^>]*href="/go/${slot}-([^"]+)"[^>]*target="_blank"[^>]*>`, "g"))];
@@ -208,7 +209,7 @@ describe("the room footer's offer", () => {
   });
 });
 
-describe("the closed card and survey invitation", () => {
+describe("the closed room and the survey invitation", () => {
   const poll: PublicSurvey = {
     id: "poll", kind: "choice", question: "Which topic?", mode: "single", status: "live",
     options: [{ id: "a", label: "Topic A", position: 0 }], mine: ["a"], disclosure: { state: "private" },
@@ -216,19 +217,17 @@ describe("the closed card and survey invitation", () => {
   const closed = { ...room, status: "closed" as const };
   const tracking = "/?utm_source=room&amp;utm_medium=participant&amp;utm_campaign=loop&amp;utm_content=";
 
-  it("adds the free offer to the footer and puts the closed card between the room and footers", () => {
-    const open = page();
-    expect(open).toContain(ROOM_OFFER_APPS);
-    expect(open).not.toContain("Run your own Q&amp;A");
-    const html = page({ room: closed });
-    expect(html).toContain(ROOM_OFFER_APPS);
-    expect(html).toContain(`href="${tracking}closed"`);
-    expect(html).toMatch(/<a[^>]*btn--ghost[^>]*>Create your room/);
-    expect(html.indexOf("closed-offer")).toBeGreaterThan(html.indexOf("The host stopped taking questions"));
-    expect(html.indexOf("closed-offer")).toBeLessThan(html.indexOf("room-brand--cta"));
-    for (const status of ["open", "prepared"] as const) {
-      expect(page({ room: { ...room, status } })).not.toContain("closed-offer");
+  /* L63 (owner, `2026-12-20`): the closed room's own card repeated the footer's offer right above it, so a
+     closed room now carries the footer alone, in every version. */
+  it("offers a closed room the footer alone", () => {
+    for (const offer of [undefined, "today", "plugins"] as const) {
+      const html = page({ room: closed, offer });
+      expect(html).toContain("room-brand--cta");
+      expect(html).not.toMatch(/closed-offer|Run your own Q&amp;A — free<|Create your room|utm_content=closed|\/go\/closed-/);
+      expect(html.indexOf("room-brand--cta")).toBeGreaterThan(html.indexOf("The host stopped taking questions"));
     }
+    expect(page({ room: closed })).toContain(ROOM_OFFER_APPS);
+    expect(page({ room: closed }).split(ROOM_OFFER).length - 1).toBe(1);
   });
 
   it("shows a promotion in the answered participant's card only", () => {
@@ -263,8 +262,8 @@ describe("the closed card and survey invitation", () => {
   it("makes both new offers text inside a meeting panel", () => {
     const html = page({ embed: true, room: closed, surveys: [{ ...poll, status: "closed", answerKey: null }] });
     expect(html).toContain('<span class="survey__promo">');
-    expect(html).toContain("Run your own Q&amp;A");
-    expect(html).toContain('<span class="address">askone.org</span>');
+    expect(html).toContain(ROOM_OFFER);
+    expect(html).not.toContain("closed-offer");
     expect(html).not.toMatch(/utm_content|Create your room|↗/);
   });
 });
