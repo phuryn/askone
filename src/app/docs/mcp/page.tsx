@@ -83,6 +83,11 @@ const MCP_HOST_TOOLS = [
   ["answer_question", "marks an approved question answered, optionally with a written answer of up to 1,000 characters that the audience sees under it."],
 ] as const;
 
+const MCP_PARTICIPANT_TOOLS = [
+  ["ask_question", "sends your question to the speaker in an open room. Returns whether it is live, waiting for the host, or not accepted, or a refusal with its reason."],
+  ["get_my_questions", "reads your own visible questions in that room, including their status, votes, any written host replies and when they were asked and marked answered. Returns the latest 100 and indicates if there are more."],
+] as const;
+
 const API_BASE = new URL("/api/v1", siteUrl()).toString();
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -201,10 +206,10 @@ const API_SURVEY_SAMPLE = `{
 export default function McpPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="13 December 2026"
+      entry={GUIDE} updated="19 December 2026"
       details={{
         facts: {
-          who: "Organization administrator connects an agent or issues a token.",
+          who: "Anyone with an AskOne account can connect. Host tools require an organization administrator or API token.",
           plan: `${FREE.planName} or ${PREMIUM.planName}`,
           audience: "A browser with cookies enabled to participate. No account needed.",
         },
@@ -222,6 +227,7 @@ export default function McpPage() {
           for moderation by default, waiting questions first, rather than in the MCP server&rsquo;s FAQ
           order.
         </p>
+        <p>As a participant, sign in with your AskOne account to ask the speaker a question and read your own questions in an existing room.</p>
         <p>
           Using ChatGPT? Add{" "}
           <a href={MARKETPLACE_LISTINGS.chatgpt.url}>AskOne from the {MARKETPLACE_LISTINGS.chatgpt.marketplace}</a>{" "}
@@ -243,17 +249,17 @@ export default function McpPage() {
         <ol>
           <li>Sign in with your AskOne account.</li>
           <li>
-            Choose an organization you administer. AskOne sets up its workspace on your first authorized request.
+            To host, choose an organization you administer. AskOne sets up its workspace on your first authorized host tool call.
           </li>
           <li>Allow the access the client asks for.</li>
         </ol>
         <p>To add just the server in Claude Code, run this command, then run <code>/mcp</code> and choose askone to sign in.</p>
         <GuideCodeBlock code={SIGN_IN_CLAUDE_CODE} />
         <p>
-          The connection can read and change that one organization&rsquo;s rooms, like a token that can
-          change rooms. A moderator who signs in is refused, and a person who stops being an
-          administrator loses the connection at their next request. To end it yourself, disconnect
-          AskOne in the client.
+          Anyone with an AskOne account can use the participant tools. Administrators can read and change
+          the selected organization&rsquo;s rooms, like a token that can change rooms. A moderator or
+          person who stops being an administrator is refused on host tools and can still use the
+          participant tools. To end the connection, disconnect AskOne in the client.
         </p>
       </DocsSection>
 
@@ -333,21 +339,27 @@ export default function McpPage() {
           {MCP_HOST_TOOLS.map(([name, summary]) => <li key={name}><code>{name}</code>: {summary}</li>)}
         </ul>
         <p>
-          A signed-in connection has both. Rooms an agent creates belong to the token&rsquo;s or
+          A signed-in organization administrator can use both groups of host tools. Rooms an agent creates belong to the token&rsquo;s or
           signed-in organization, exactly as if an administrator had created them. The console link
           still needs a browser sign-in. Requests are limited to 60 per token per minute, shared with
           any other use of the same token; a signed-in person gets the same 60 per minute across every
           client they connect.
         </p>
+        <h3>Participant tools, with an AskOne account</h3>
+        <ul>
+          {MCP_PARTICIPANT_TOOLS.map(([name, summary]) => <li key={name}><code>{name}</code>: {summary}</li>)}
+        </ul>
+        <p>Give the agent the room code or link. These tools require signing in through OAuth. Your question appears
+          without a name. The room&rsquo;s hosts and moderators never see your account or email. Use the same
+          account to read your questions later, including after the room closes while it survives.</p>
       </DocsSection>
 
       <DocsSection {...sections.limits}>
         <p>
-          An agent cannot ask questions, vote or answer surveys: those belong to the audience, and an
-          agent that could would be stuffing the queue and the ranking. It cannot delete anything. It
+          An agent cannot vote or answer surveys. It cannot delete anything. It
           also cannot pin questions, ban participants, rename or edit rooms, mark a question
           unanswered, or change a comment without marking the question answered; those stay in the
-          console. The REST API has the same limits.
+          console. The REST API and organization API tokens offer host tools only.
         </p>
         <p>
           Question text and display names come from your audience, and written answers from hosts. An

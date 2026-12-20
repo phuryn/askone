@@ -26,7 +26,7 @@ const sections = {
 } as const;
 
 /** Bump when the instructions change, not when the file does (see /docs/zoom). */
-const GUIDE_UPDATED = "10 December 2026";
+const GUIDE_UPDATED = "19 December 2026";
 
 export const metadata: Metadata = {
   title: docsTitle(GUIDE),
@@ -52,7 +52,7 @@ export default function ChatGptDocsPage() {
         facts: {
           who: "ChatGPT user with the AskOne plugin",
           plan: "Free limits for rooms started from the plugin.",
-          audience: "A browser with cookies enabled to participate. No account needed.",
+          audience: "ChatGPT with the plugin, or a browser with cookies enabled. No AskOne account needed.",
         },
         contents: Object.values(sections),
         product: { href: "/chatgpt", title: "AskOne for ChatGPT" },
@@ -62,7 +62,8 @@ export default function ChatGptDocsPage() {
           AskOne is live audience Q&amp;A and polling. The AskOne plugin lets you create a room or a
           poll from a ChatGPT conversation and share a link: your audience opens it on their phones,
           asks questions anonymously, upvotes and answers polls, with no account and no app. This
-          guide covers adding the plugin, using it, and removing it.
+          guide covers adding the plugin, using it, and removing it. If you are attending a session,
+          you can also ask questions and read their status directly in ChatGPT using the room link.
         </p>
         <p>
           Using Claude? See <Link href={INTEGRATION_PAGES.claude.href}>AskOne for Claude</Link> and follow{" "}
@@ -109,13 +110,26 @@ export default function ChatGptDocsPage() {
             <strong>A new host link</strong> &mdash; each host-controls link works once, within{" "}
             {ZOOM_HANDOFF_MAX_AGE / 60} minutes. Ask for a new one whenever you need it.
           </li>
+          <li>
+            <strong>Ask a question as a participant</strong> &mdash; for example &ldquo;Ask the
+            speaker how to get the slides. The room is {HOST}/r/K7Q2MX&rdquo;. Give ChatGPT
+            the room code or the complete link. The code is the six characters after /r/ in
+            the link, such as K7Q2MX. Your question may go live, wait for the host to review it,
+            or be declined, depending on the room&rsquo;s moderation settings.
+          </li>
+          <li>
+            <strong>Read your own questions</strong> &mdash; &ldquo;What happened to the
+            questions I asked in room K7Q2MX?&rdquo; returns your own visible questions asked
+            through the plugin, with their statuses, votes, any host comments and the times
+            asked and marked answered. You can check them after the room closes, until it is deleted.
+          </li>
         </ul>
       </DocsSection>
 
       <DocsSection {...sections.run}>
         <ul>
           <li>
-            Every question is screened by AI before anyone sees it. Questions it is unsure about
+            In a room you start through the plugin, every question is screened by AI before anyone sees it. Questions it is unsure about
             wait for you to approve or hide them in your host controls.
           </li>
           <li>
@@ -133,9 +147,12 @@ export default function ChatGptDocsPage() {
         <p>
           ChatGPT sends AskOne an anonymized identifier that OpenAI creates for this plugin, not
           your name, email address or OpenAI account, and only what each request needs: a room
-          name, or a poll&rsquo;s question and choices. AskOne does not receive your conversation.
+          name, a poll&rsquo;s question and choices, or a room code or link and the question you want
+          to ask as a participant. AskOne does not receive your conversation.
           Results returned to ChatGPT contain question text and vote counts, never participants&rsquo;
-          names. The details are in our <Link href="/privacy">Privacy Policy</Link>.
+          names. When you ask as a participant, hosts and moderators see your question without a name and never
+          receive your account details or email address from the plugin. The details are in our{" "}
+          <Link href="/privacy">Privacy Policy</Link>.
         </p>
       </DocsSection>
 

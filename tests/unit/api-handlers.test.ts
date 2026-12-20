@@ -198,7 +198,7 @@ describe("stateless Streamable HTTP", () => {
     expect(init.headers.get("mcp-session-id")).toBeNull();
     const list = await mcp(rpcRequest("tools/list"));
     const tools = (await list.json()).result.tools;
-    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["list_rooms", "get_room_qa", "get_survey_results", "create_room", "create_survey", "close_room", "close_survey", "moderate_question", "answer_question", "open_room"]);
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["list_rooms", "get_room_qa", "get_survey_results", "create_room", "create_survey", "close_room", "close_survey", "moderate_question", "answer_question", "open_room", "ask_question", "get_my_questions"]);
     expect(tools[0].inputSchema.required ?? []).toEqual([]);
     expect(tools[1].inputSchema.required).toEqual(["code"]);
     expect(tools[0].inputSchema.properties.limit).toMatchObject({ type: "integer", default: 50, minimum: 1, maximum: 100 });
@@ -220,6 +220,16 @@ describe("stateless Streamable HTTP", () => {
     expect((await mcp(notification)).status).toBe(202);
     expect((await mcp(rpcRequest("tools/list", undefined, { Origin: "https://evil.example" }))).status).toBe(403);
     expect((await mcpGet(request("/api/mcp"))).status).toBe(405);
+  });
+  it.each([["rooms:read"], ["rooms:read", "rooms:write"]])("refuses participant tools with a verified API token scoped %j", async (...scopes) => {
+    tokenRow.scopes = scopes;
+    for (const [name, args] of [["ask_question", { room: "ABC123", question: "Why?" }], ["get_my_questions", { room: "ABC123" }]] as const) {
+      const response = await mcp(rpcRequest("tools/call", { name, arguments: args }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error).toMatchObject({ code: "person_required", message: expect.stringContaining("organization API token is not a person") });
+    }
+    expect(mock.from.mock.calls.every(([table]) => table === "api_tokens")).toBe(true);
+    expect(mock.rpc).not.toHaveBeenCalled();
   });
   it("rejects bad arguments, unknown tools, invalid versions and wrong content negotiation", async () => {
     expect((await (await mcp(rpcRequest("tools/call", { name: "write_room" }))).json()).error.code).toBe(-32602);

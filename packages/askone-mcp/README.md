@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/phuryn/askone/actions/workflows/ci.yml/badge.svg)](https://github.com/phuryn/askone/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/askone-mcp)](https://www.npmjs.com/package/askone-mcp)
 
-The AskOne MCP server lets an AI agent run your organization's live audience Q&A and polls: start a room, add and launch a poll, approve or hide waiting questions, mark questions answered, close the room, and afterwards read the questions as a FAQ draft and the poll results. It cannot ask questions or vote: those are the audience's, and an agent that could would be stuffing the queue and the ranking. Nothing can be deleted through it.
+The AskOne MCP server lets an AI agent run your organization's live audience Q&A and polls: start a room, add and launch a poll, approve or hide waiting questions, mark questions answered, close the room, and afterwards read the questions as a FAQ draft and the poll results. The hosted server also lets signed-in participants ask the speaker and read their own questions using the room code or link. Voting and answering polls happen in the audience room. Nothing can be deleted through it.
 
 [AskOne](https://askone.org) is live Q&A and polling for talks, webinars, classes and meetings. Your audience joins from a link or QR code on their phones, with no account and no app, asks questions anonymously, upvotes, and answers polls. **AI moderation is free on every plan**: it screens every question before it reaches the room, so nothing hostile lands on the wall. It runs in the browser, in Zoom, in Google Meet and in ChatGPT.
 
@@ -14,7 +14,7 @@ Use it hosted at `https://askone.org/api/mcp` (nothing to install; sign in with 
 
 ### Sign in: no token to handle
 
-Add `https://askone.org/api/mcp` to an MCP client that supports signing in (OAuth), such as a custom connector in Claude. Sign in or sign up when prompted, then choose an organization you administer. AskOne creates its workspace on the first authorized request if needed. The connection can read and change that organization's rooms. A moderator is refused, and someone who stops being an administrator loses the connection at their next request.
+Add `https://askone.org/api/mcp` to an MCP client that supports signing in (OAuth), such as a custom connector in Claude. Sign in or sign up when prompted. Anyone with an AskOne account can use the hosted participant tools. Choose an organization you administer to use host tools; AskOne creates its workspace on the first authorized host tool call if needed. Administrators can read and change that organization's rooms. Moderators and former administrators can still use participant tools. Organization API tokens and the local package offer host tools only.
 
 [![Add AskOne to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=askone&config=eyJ1cmwiOiJodHRwczovL2Fza29uZS5vcmcvYXBpL21jcCJ9) [![Install AskOne in VS Code](https://img.shields.io/badge/VS_Code-Install_AskOne-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=askone&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Faskone.org%2Fapi%2Fmcp%22%7D)
 
@@ -86,7 +86,7 @@ For the method behind a good Q&A or poll on any tool, the free [`live-qa` and `l
 
 ## Tools
 
-Reading (any token, or signed in):
+Reading (any token, or signed in as an organization administrator on the hosted server):
 
 | Tool | What it returns |
 |---|---|
@@ -95,7 +95,7 @@ Reading (any token, or signed in):
 | `get_room_questions` | One page of a room's questions as JSON, with the ids the host actions need: status, votes, pinned flag and the host's written answer. Takes `code`, `sort` (`top` or `recent`), `limit` and `cursor`. |
 | `get_survey_results` | Aggregate results for every poll, quiz, rating and word cloud in a room, with their ids. Quiz keys appear only after a survey closes. No participant identities. |
 
-Host actions (signed in, or a token created after the host actions shipped):
+Host actions (signed in as an organization administrator on the hosted server, or a token created after the host actions shipped):
 
 | Tool | What it does |
 |---|---|
@@ -107,9 +107,13 @@ Host actions (signed in, or a token created after the host actions shipped):
 | `moderate_question` | Approves or hides a waiting question (`action: approve` or `hide`). Approve also restores a question the AI hid, given its id. |
 | `answer_question` | Marks an approved question answered, with an optional written `answer`. |
 
-Rooms land in the token's organization, on its plan and with its branding, exactly as if an admin had made them in AskOne. `create_room` and `create_survey` take an optional `request_id` (a UUID): resend the same one after a lost reply and you get the same room or poll, not a second one.
+Rooms land in the token's or signed-in host's organization, on its plan and with its branding, exactly as if an admin had made them in AskOne. `create_room` and `create_survey` take an optional `request_id` (a UUID): resend the same one after a lost reply and you get the same room or poll, not a second one.
 
 Ask your agent, for example: *"Start an AskOne room for today's workshop and launch a poll asking which topic to cover first."* Or afterwards: *"Draft a FAQ from the Q&A in yesterday's workshop."*
+
+## Participant tools on the hosted server
+
+Sign in through OAuth with your AskOne account to `ask_question` (send a question to the speaker) or `get_my_questions` (read your own visible questions, status, votes and written host replies). Both require the room code or link. Your question appears without a name. The room's hosts and moderators never see your account or email. See the [MCP and API guide](https://askone.org/docs/mcp).
 
 ## Notes
 

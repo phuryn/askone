@@ -132,4 +132,14 @@ export const MCP_OUTPUT_SCHEMAS: Record<string, ReturnType<typeof outputSchema>>
     ...links,
   })),
   open_room: outputSchema(z.object({ room, ...links })),
+  ask_question: outputSchema(z.object({
+    room_code: z.string(), join_url: z.string(), status: z.enum(["live", "waiting_for_host", "not_accepted"]),
+  })),
+  get_my_questions: outputSchema(z.object({
+    room_code: z.string(), join_url: z.string(), truncated: z.boolean(),
+    questions: z.array(z.object({
+      text: z.string(), status: z.enum(["live", "waiting_for_host", "not_accepted", "answered"]),
+      votes: count, answer: z.string().nullable(), created_at: z.string(), answered_at: z.string().nullable(),
+    })),
+  })),
 };

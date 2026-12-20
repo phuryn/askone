@@ -105,5 +105,5 @@ it("discloses variant copy and aggregate clicks in the participant policy", () =
   expect(totals?.trim().split("\n").map(line => line.trim().split(" ")[0])).toEqual(["day", "variant", "placement", "destination", "count"]);
   const room = readFileSync("src/components/screens/RoomPage.tsx", "utf8");
   expect(room).toContain('analytics.clarity?.("set", "offer", offer)');
-  expect(html).toContain("18 December 2026");
+  expect(html).toContain("19 December 2026");
 });

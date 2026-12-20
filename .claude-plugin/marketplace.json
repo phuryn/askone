@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "askone",
-  "description": "AskOne for coding agents: live audience Q&A and polls through AskOne's MCP server, with the skill that hosts a session.",
+  "description": "Host live audience Q&A and polls or attend a room and ask the speaker through AskOne's hosted MCP server and skill.",
   "owner": {
     "name": "Paweł Huryn",
     "url": "https://askone.org"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "askone",
-      "description": "Host live audience Q&A and polls from your agent: AskOne's MCP server (sign in with your AskOne account) and the skill that runs a session end to end, from preparing the room and polls to the FAQ and the report.",
+      "description": "Host live audience Q&A and polls, or ask the speaker and read your own questions in an existing room. Sign in with your AskOne account. Host tools require an organization administrator or organization API token.",
       "source": "./plugins/askone",
       "category": "productivity"
     }

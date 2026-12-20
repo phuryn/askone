@@ -13,6 +13,6 @@ export const clerkOAuthGrant = {
 
 // The stabilized tool directory contract, used by the live grant acceptance.
 export const hostMcpToolNames = [
-  "answer_question", "close_room", "close_survey", "create_room", "create_survey",
-  "get_room_qa", "get_survey_results", "list_rooms", "moderate_question", "open_room",
+  "answer_question", "ask_question", "close_room", "close_survey", "create_room", "create_survey",
+  "get_my_questions", "get_room_qa", "get_survey_results", "list_rooms", "moderate_question", "open_room",
 ] as const;

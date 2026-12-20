@@ -82,4 +82,13 @@ describe("what a call records about its caller", () => {
     expect(mcpCallActor("chatgpt", "user_1", pepper)).not.toBe(oauth);
     expect(mcpCallActor("oauth", "user_1", `${pepper}x`)).not.toBe(oauth);
   });
+
+  it("keeps participant and discovery calls free of Clerk IDs and workspace attribution", () => {
+    const call = new McpCall("host_mcp", request());
+    call.seen({ auth: "oauth", userId: "user_1", orgId: "org_1", clientId: "client_1", workspaceId: null, identityOnly: true });
+    expect(call).toMatchObject({ auth: "oauth", clerkUserId: null, clerkOrgId: null, workspaceId: null });
+    call.seen({ auth: "api_token", workspaceId: "workspace", tokenId: "token" });
+    call.participant();
+    expect(call).toMatchObject({ auth: "api_token", clerkUserId: null, clerkOrgId: null, workspaceId: null });
+  });
 });

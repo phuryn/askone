@@ -10,17 +10,17 @@ Use the hosted MCP server over HTTP, or run the `askone-mcp` package locally ove
 
 ## Connect
 
-To connect an agent to the hosted service, add `https://askone.org/api/mcp` to your MCP client. Sign in as an organization admin and select your workspace, or use an organization API token as a bearer credential.
+To connect an agent to the hosted service, add `https://askone.org/api/mcp` to your MCP client. Anyone with an AskOne account can connect to ask the speaker and read their own questions in a room using its code or link. For host tools, sign in and select an organization you administer, or use an organization API token as a bearer credential. AskOne creates the organization's workspace on the first authorized host tool call.
 
 For a local stdio server, run `npx -y askone-mcp` with `ASKONE_API_TOKEN` in the environment. The [MCP setup guide](packages/askone-mcp/README.md#connect) has client configurations, the Claude Desktop bundle, and the `ASKONE_URL` setting for a self-hosted copy.
 
 ## Tools
 
-An agent can prepare, open and close rooms, run polls, moderate waiting questions, mark questions answered and read the results. Asking and voting are audience actions. See the [tool reference](packages/askone-mcp/README.md#tools) for arguments and token requirements.
+An agent can prepare, open and close rooms, run polls, moderate waiting questions, mark questions answered and read the results. Signed-in participants can use the hosted `ask_question` and `get_my_questions` tools. Their questions appear without a name; hosts and moderators never see their account or email. Voting and answering polls happen in the audience room. See the [host tool reference](packages/askone-mcp/README.md#tools) for arguments and token requirements.
 
 ## Agent skill and Claude Code plugin
 
-The [AskOne skill](plugins/askone/skills/askone/SKILL.md) walks an agent through hosting a session. The Claude Code plugin includes the skill and connects to the hosted MCP server. See the [installation instructions](packages/askone-mcp/README.md#agent-skill-and-claude-code-plugin).
+The [AskOne skill](plugins/askone/skills/askone/SKILL.md) walks an agent through hosting or attending a session. The Claude Code plugin includes the skill and connects to the hosted MCP server. See the [installation instructions](packages/askone-mcp/README.md#agent-skill-and-claude-code-plugin).
 
 ## How it's built
 

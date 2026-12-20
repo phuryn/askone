@@ -24,7 +24,8 @@ vi.mock("@/lib/host-api", () => ({ apiRooms: mock.rooms, apiRoomQa: vi.fn(), api
   apiCreateRoom: vi.fn(), apiCreateSurvey: vi.fn(), apiCloseRoom: vi.fn(), apiOpenRoom: mock.open,
   apiCloseSurvey: vi.fn(), apiModerateQuestion: vi.fn(), apiAnswerQuestion: vi.fn() }));
 import { mcpPost } from "@/lib/mcp-server";
-import { requireMcpPrincipal } from "@/lib/mcp-auth";
+import { authenticateMcpCaller, requireMcpHostPrincipal } from "@/lib/mcp-auth";
+import type { SeenCaller } from "@/lib/mcp-call-log";
 import { GET, OPTIONS } from "@/app/api/mcp/route";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -33,13 +34,16 @@ const claims = () => ({ sub: "user_admin", client_id: "client_a", org_id: "org_a
   aud: "https://askone.example/api/mcp", exp: now() + 86400, scope: "openid profile email user:org:read" });
 // JWT-shaped with a kid Clerk's (mocked) key list knows: the verifier gates on it.
 const FAKE_JWT = `${Buffer.from(JSON.stringify({ alg: "RS256", typ: "at+jwt", kid: "ins_test" })).toString("base64url")}.e30.sig`;
-function request(token: string | null = FAKE_JWT, method = "initialize", params: unknown = {
-  protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" },
-}) {
+const initParams = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } };
+function request(token: string | null = FAKE_JWT, method = "tools/call", params: unknown = { name: "list_rooms", arguments: {} }) {
   return new Request("https://askone.example/api/mcp", { method: "POST", headers: {
     "Content-Type": "application/json", Accept: "application/json, text/event-stream",
     ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
   }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+}
+async function hostPrincipal(req: Request, seen?: SeenCaller) {
+  const caller = await authenticateMcpCaller(req, undefined, seen);
+  return requireMcpHostPrincipal(caller, undefined, seen);
 }
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,21 +52,23 @@ beforeEach(() => {
   mock.workspace.mockResolvedValue({ data: workspace, error: null });
   mock.rpc.mockResolvedValue({ data: 0, error: null });
   mock.limit.mockResolvedValue(null);
+  mock.rooms.mockResolvedValue({ rooms: [], next_cursor: null });
 });
 
 describe("MCP OAuth authorization", () => {
-  it("admits a first request when the organization has no AskOne workspace", async () => {
+  it("admits a first host tool call when the organization has no AskOne workspace", async () => {
     mock.workspace.mockResolvedValue({ data: null, error: null });
     mock.insert.mockResolvedValue({ data: workspace, error: null });
     const seen = vi.fn();
-    expect(await requireMcpPrincipal(request(), undefined, seen)).toMatchObject({ workspaceId: workspace.id });
+    expect(await hostPrincipal(request(), seen)).toMatchObject({ workspaceId: workspace.id });
     expect(mock.insert).toHaveBeenCalledWith({ kind: "organization", clerk_org_id: "org_a", creation_origin: "mcp_oauth" });
     expect(seen).toHaveBeenNthCalledWith(1, expect.objectContaining({ workspaceId: null, userId: "user_admin" }));
-    expect(seen).toHaveBeenNthCalledWith(2, expect.objectContaining({ workspaceId: workspace.id, userId: "user_admin" }));
+    expect(seen).toHaveBeenNthCalledWith(2, expect.objectContaining({ workspaceId: null, userId: "user_admin", orgId: "org_a" }));
+    expect(seen).toHaveBeenNthCalledWith(3, expect.objectContaining({ workspaceId: workspace.id, userId: "user_admin" }));
     const [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit] = [
       mock.verify.mock.invocationCallOrder[0], seen.mock.invocationCallOrder[0], mock.rpc.mock.invocationCallOrder[0],
       mock.members.mock.invocationCallOrder[0], mock.workspace.mock.invocationCallOrder[0], mock.insert.mock.invocationCallOrder[0],
-      seen.mock.invocationCallOrder[1], mock.limit.mock.invocationCallOrder[0],
+      seen.mock.invocationCallOrder[2], mock.limit.mock.invocationCallOrder[0],
     ];
     const order = [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit];
     expect(order).toEqual(order.toSorted((a, b) => a - b));
@@ -72,19 +78,19 @@ describe("MCP OAuth authorization", () => {
     mock.insert.mockResolvedValueOnce({ data: workspace, error: null })
       .mockResolvedValueOnce({ data: null, error: { code: "23505" } });
     mock.winner.mockResolvedValue({ data: workspace, error: null });
-    const results = await Promise.all([requireMcpPrincipal(request()), requireMcpPrincipal(request())]);
+    const results = await Promise.all([hostPrincipal(request()), hostPrincipal(request())]);
     expect(results.map(result => result.workspaceId)).toEqual([workspace.id, workspace.id]);
     expect(mock.insert).toHaveBeenCalledTimes(2);
     expect(mock.winner).toHaveBeenCalledTimes(1);
   });
   it("admits an admin to exactly the selected organization with both API scopes", async () => {
-    expect(await requireMcpPrincipal(request())).toEqual({ workspaceId: "workspace-a",
+    expect(await hostPrincipal(request())).toEqual({ workspaceId: "workspace-a",
       tokenId: JSON.stringify(["oauth", "client_a", "user_admin"]), scopes: ["rooms:read", "rooms:write"] });
     expect(mock.members).toHaveBeenCalledWith({ organizationId: "org_a", userId: ["user_admin"], limit: 1 });
     expect(mock.verify).toHaveBeenCalledWith(FAKE_JWT, { secretKey: "sk_test_fake", audience: "https://askone.example/api/mcp",
       headerType: ["at+jwt", "application/at+jwt"], clockSkewInMs: 5000 });
     expect(mock.limit).toHaveBeenCalledWith("workspace-a", JSON.stringify(["oauth", "client_a", "user_admin"]), "host-api", 60);
-    const response = await mcpPost(request());
+    const response = await mcpPost(request(FAKE_JWT, "initialize", initParams));
     expect(response.status).toBe(200);
     expect((await response.json()).result.instructions).toMatch(/OAuth.*API token/);
   });
@@ -199,7 +205,7 @@ describe("MCP OAuth authorization", () => {
     const principal = { workspaceId: "api", tokenId: "token", scopes: ["rooms:read"] };
     mock.token.mockResolvedValue(principal);
     const req = request("ask_existing");
-    expect(await requireMcpPrincipal(req)).toBe(principal); expect(mock.token).toHaveBeenCalledWith(req, undefined);
+    expect(await hostPrincipal(req)).toBe(principal); expect(mock.token).toHaveBeenCalledWith(req, undefined);
     mock.token.mockRejectedValue(new ApiError(401, "invalid_token", "A valid API token is required."));
     const response = await mcpPost(req);
     expect(response.status).toBe(401); expect(response.headers.get("WWW-Authenticate")).toContain('error="invalid_token"');

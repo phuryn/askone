@@ -198,7 +198,7 @@ export default function PrivacyPage() {
           Your account — email address, name, password or social login, and your organization
           memberships — is held by <strong>Clerk</strong>, our authentication provider. Our own
           database stores only your <strong>Clerk user or organization identifier</strong>, so that
-          rooms can belong to somebody; when you connect an AI assistant to AskOne by signing in,
+          rooms can belong to somebody; when you use an AI assistant&rsquo;s host tools by signing in,
           the API usage log described under Analytics records the same identifiers. We read your
           name and email from Clerk when a page needs to show them; we never copy them into our
           database.
@@ -280,14 +280,14 @@ export default function PrivacyPage() {
           this policy before you create a room.
         </p>
 
-        <h2>If you start a room from ChatGPT without an account</h2>
+        <h2>If you use AskOne from ChatGPT without an account</h2>
         <p>
           When you use the AskOne plugin, ChatGPT sends us an <strong>anonymized user
           identifier</strong> that OpenAI creates for AskOne; it is not your name, email address or
-          OpenAI account. We use it to compute a <strong>keyed hash</strong>, so you can return to
+          OpenAI account. When you host, we use it to compute a <strong>keyed hash</strong>, so you can return to
           your rooms in a later conversation, and store that hash as the owner of an anonymous
           workspace, not the identifier itself. We do not receive your conversation. What the
-          plugin needs from you is a room name, or a poll&rsquo;s question and choices, when you ask
+          plugin needs from a host is a room name, or a poll&rsquo;s question and choices, when you ask
           for one. Each request also carries technical metadata from ChatGPT, such as request and
           session identifiers and your approximate location (your country, and sometimes your time
           zone). We keep none of it; the only use is that, when a time zone is sent, a room you do
@@ -295,7 +295,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           We check that every request that uses the plugin (creating a room or a poll, reading
-          results, closing a room or getting a host link) comes from OpenAI&rsquo;s published
+          results, closing a room, getting a host link, asking a question or reading your own
+          questions) comes from OpenAI&rsquo;s published
           server addresses. Only connecting to the plugin and reading its name, its instructions
           to ChatGPT and its list of tools, which hold nobody&rsquo;s data, work from anywhere.
           Those are OpenAI&rsquo;s servers, not your device, and we do not store them. The daily
@@ -314,19 +315,52 @@ export default function PrivacyPage() {
           rating&rsquo;s average and how many gave each score, and up to 30 of a word cloud&rsquo;s
           words with how many gave each;
           and up to 40 of its answered and approved questions, with their text, vote counts,
-          whether each is answered and any comment the host wrote on it. A refusal returns only its
+          whether each is answered and any comment the host wrote on it. Asking a question returns
+          its status (live, waiting for the host or not accepted) and a link to the room. Reading
+          your own questions returns a link to the room and up to 100 of your own visible questions,
+          with their text, each question&rsquo;s status (including answered), vote counts, any comment
+          the host wrote, when each question was asked and when it was marked answered, and whether
+          the list was truncated. A refusal returns only its
           reason and, when you have to wait, for how long. Once returned, that content is handled by
           OpenAI under its own terms and privacy policy, as part of the conversation you are having
           with it. Nothing else is returned: not your ChatGPT identifier, not participants&rsquo;
-          display names, hashes or identifiers, not waiting or hidden questions, and no internal
-          IDs or timestamps.
+          display names, hashes or identifiers, no other participant&rsquo;s waiting or hidden
+          questions, and no internal IDs or diagnostic timestamps.
         </p>
         <p>
-          These rooms work like rooms started in Zoom: always AI moderation, the same screening,
+          Rooms you start from ChatGPT work like rooms started in Zoom: always AI moderation, the same screening,
           the same lifetime and deletion, and the same choice to keep them in an account, which you
           make from the host controls. <strong>Legal basis:</strong> performance of a contract (Art.
           6(1)(b) GDPR) for running the rooms you request, and our legitimate interest (Art. 6(1)(f)
           GDPR) in preventing abusive room creation for the daily counters.
+        </p>
+
+        <h2>If you participate from ChatGPT or Claude</h2>
+        <p>
+          When you participate from ChatGPT, we store a separate <strong>keyed hash</strong> of
+          OpenAI&rsquo;s per-plugin user identifier, never the raw identifier, to recognize your
+          questions in the rooms you participate in. When you participate from Claude or another AI assistant
+          connected to our MCP server, you sign in with your AskOne account, held by Clerk as
+          described in this policy. We store a keyed hash of your Clerk user ID on your
+          participation, never the raw ID, to recognize your questions in the rooms you participate
+          in. Any assistant you connect with the same account can read your questions in a room you
+          name.
+        </p>
+        <p>
+          Your assistant sends us the room code or link and, when you ask, the question text and
+          optionally a retry identifier that we convert to a room- and participant-specific
+          identifier to prevent duplicate questions. Your questions follow the participant
+          moderation and room retention rules described in this policy. Your question appears without
+          a name. The room&rsquo;s hosts and moderators never see your account or email. We use the
+          same legal basis described above for participants.
+        </p>
+        <p>
+          Asking through our MCP server returns the question&rsquo;s submission status, room code and link on success.
+          A refusal returns its reason and, where they apply, a link to the room and how long to wait. Reading your own questions returns the room
+          code and link and up to 100 of your own visible questions, with their text, each question&rsquo;s
+          status, vote counts, any written host reply, when each question was asked and when it was
+          marked answered, and whether the list was truncated. The assistant you connected handles
+          that content under its own terms and privacy policy.
         </p>
 
         <h2>If you use AskOne in Google Meet</h2>
@@ -528,16 +562,21 @@ export default function PrivacyPage() {
           called, whether it succeeded or why it was refused, how long it took, which software
           called (the client ID it signed in with, which is often a web address, or else the
           name and version it reports, or else its user-agent string, up to 200 characters), and
-          the workspace it concerned. To tell callers
-          apart we record an API token&rsquo;s internal ID and its organization&rsquo;s Clerk ID; for
-          a signed-in call, your <strong>Clerk user and organization IDs</strong> (the identifiers
+          the workspace it concerned when recorded. To tell callers
+          apart we record an API token&rsquo;s internal ID and, except when a participant tool turns
+          the token away, its organization&rsquo;s Clerk ID; for
+          a signed-in host tool call, your <strong>Clerk user and organization IDs</strong> (the identifiers
           our database already holds for members, never your email or name) and a keyed hash of
-          the user ID; and for ChatGPT, a <strong>keyed hash</strong> of ChatGPT&rsquo;s anonymized
-          identifier, separate from the one that owns your rooms. We record no tool arguments, room
+          the user ID; and for ChatGPT host tools, a <strong>keyed hash</strong> of ChatGPT&rsquo;s anonymized
+          identifier, separate from the one that owns your rooms. ChatGPT participant tool calls
+          have usage log entries without an actor or workspace identifier. When you sign in through
+          MCP, discovery and participant tool calls record a keyed hash of your Clerk user ID and
+          call metadata, without raw Clerk user or organization IDs or the room&rsquo;s workspace identifier.
+          We record no tool arguments, room
           content, questions, IP addresses or tokens. A line is deleted once it is{" "}
           <strong>{MCP_CALL_RETENTION_MONTHS} months old</strong>, by the cleanup that runs every 15
-          minutes. The identifiers in it are the same each time you call, so your calls can be
-          counted together over that period. <strong>Legal basis:</strong> legitimate interest
+          minutes. Where an actor identifier is recorded, it is the same each time you call, so
+          your calls can be counted together over that period. <strong>Legal basis:</strong> legitimate interest
           (Art. 6(1)(f) GDPR) in understanding how the API and its integrations are used and
           keeping them working.
         </p>
@@ -611,6 +650,12 @@ export default function PrivacyPage() {
             <strong>Ban and display-name block records</strong> are kept for as long as the
             workspace exists. Each stops applying after 24 hours; retained expired rows are
             ignored.
+          </li>
+          <li>
+            <strong>Request counters</strong>, which count recent requests per minute by a hash of
+            the participant, the signed-in account or the API token so that floods can be stopped,
+            are deleted once the minute they last counted is 24 hours old. <strong>Legal
+            basis:</strong> legitimate interest (Art. 6(1)(f) GDPR) in keeping rooms and the API usable.
           </li>
           <li>
             <strong>API and MCP usage log</strong> lines are kept for {MCP_CALL_RETENTION_MONTHS}{" "}

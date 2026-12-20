@@ -22,7 +22,6 @@ import type { PublicSurvey } from "@/lib/surveys";
 import {
   answersByEmailInput,
   displayName,
-  questionBody,
   roomCode,
   roomDescription,
   roomSchedule,
@@ -40,9 +39,10 @@ import {
 } from "@/lib/validation";
 import { hostPreparedRoomInput, hostQuestionAnswer, hostRoomName, hostSurveyInput } from "@/lib/host-text";
 import { canonicalizeTimeZone, instantToWallTime, timestampKey } from "@/lib/time";
-import { type Visitor, CookiesRequired, ParticipantBanned, RoomFull, RoomNotOpen, requireVisitor, visitorTokenHash } from "@/lib/visitor";
+import { type Visitor, requireVisitor, visitorTokenHash } from "@/lib/visitor";
 import { participantBanExpiry, participantBanMessage } from "@/lib/ban";
-import { acceptsWordCloudResponse, moderationClassifier, moderationContext, moderationStatus, nameModerationOutcome } from "@/lib/moderation-ai";
+import { acceptsWordCloudResponse, moderationClassifier, nameModerationOutcome } from "@/lib/moderation-ai";
+import { askParticipantQuestion, participantAdmissionRefusal, questionVerdict } from "@/lib/participant-questions";
 import { hasBlocklistedWord } from "@/lib/moderation-blocklist";
 import { QUESTION_MOVED_ON } from "@/lib/presenter-controls";
 import type { ConsoleDecision, HeldQuestionState, ModerationReceipt } from "@/lib/console-moderation";
@@ -933,75 +933,12 @@ export async function answerSurvey(code: string, surveyId: string, optionIds: st
 
 export async function askQuestion(code: string, text: string, requestId: string, offer?: unknown): Promise<ActionResult> {
   await assertSameOrigin();
-
-  const resolved = await resolveRoom(roomCode.parse(code));
-  if (!resolved) return { error: NO_ROOM };
-  if (resolved.room.status !== "open") return { error: resolved.room.status === "prepared" ? PREPARED : CLOSED };
-
-  const parsed = questionBody.safeParse(text);
-  if (!parsed.success) return { error: "A question is between 1 and 300 characters." };
-
-  const visitor = await joinOrRefuse(resolved.room.id, resolved.room.code, offer);
-  if ("error" in visitor) return visitor;
-  const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "ask", 12);
-  if (limited) return limited;
-
-  // The question and the asker's automatic upvote land in one transaction. In
-  // a moderated room it lands `pending`, and the phone is told so.
-  const { data, error } = await db().rpc("ask_question", {
-    p_room_id: resolved.room.id,
-    p_participant_id: visitor.id,
-    p_body: parsed.data,
-    p_request_id: uuid.parse(requestId),
-    p_ai_allowance: resolved.room.moderation === "ai" ? resolved.room.ai_question_allowance ?? undefined : undefined,
-  });
-  if (error) {
-    if (error.message.includes("participant_banned")) return { error: bannedRefusal(error.message) };
-    if (error.message.includes("room_not_open")) return { error: CLOSED };
-    if (error.message.includes("request_conflict")) return { error: "This retry differs from the original question. Edit it and try again." };
-    if (error.message.includes("question_not_in_room")) return { error: CLOSED };
-    throw error;
-  }
-
-  let status: string | undefined = data?.status;
-  if (data?.status === "pending" && data.moderation_source === "ai" && !data.ai_decided_at) {
-    const args = { p_room_id: resolved.room.id, p_question_id: data.id };
-    const claim = await db().rpc("claim_ai_moderation", {
-      ...args, p_skip_provider: hasBlocklistedWord(parsed.data),
-    });
-    if (claim.error) throw claim.error;
-    const dispatch = claim.data[0];
-    status = dispatch?.status;
-    if (dispatch?.claim_id) {
-      const decision = await db().rpc("finish_ai_moderation_claim", {
-        ...args,
-        p_claim_id: dispatch.claim_id,
-        ...await questionVerdict(resolved.room, parsed.data),
-      });
-      // The question may have been deleted during classification. The RPC
-      // checks under the room lock, so the lost question needs no retry.
-      if (decision.error && (decision.error.code !== "P0002" || decision.error.message !== "question_not_moderatable")) {
-        throw decision.error;
-      }
-      status = decision.data?.status;
-    }
-  }
-
-  revalidatePath(`/r/${resolved.room.code}`);
-  return { ok: true, pending: status === "pending" };
-}
-
-async function questionVerdict(room: { name: string; description: string | null }, question: string) {
-  // Both entry points send the same text and bounded room context.
-  const result = await moderationClassifier().classify({
-    room: cleanVisibleText(room.name),
-    description: moderationContext(room.description === null ? null : cleanVisibleText(room.description)),
-    question,
-  });
-  return {
-    ...(result.kind !== "unavailable" ? { p_status: moderationStatus(result) } : {}),
-    ...(result.kind === "answered" ? { p_model: result.model, p_probability: result.probability } : {}),
-  };
+  const result = await askParticipantQuestion({ kind: "visitor", offer }, code, text, requestId);
+  if (!result.ok) return result.reason === "rate_limited"
+    ? { error: result.error, retryAfter: result.retryAfter }
+    : { error: result.error };
+  revalidatePath(`/r/${result.roomCode}`);
+  return { ok: true, pending: result.status === "waiting" };
 }
 
 export async function setVote(code: string, questionId: string, voted: boolean, offer?: unknown): Promise<ActionResult> {
@@ -1138,13 +1075,7 @@ async function joinOrRefuse(roomId: string, roomCode: string, offer: unknown): P
   try {
     return await requireVisitor(roomId, roomCode, offer);
   } catch (cause) {
-    if (cause instanceof CookiesRequired) return { error: "Allow cookies for this site to keep your question yours and count your vote once." };
-    if (cause instanceof ParticipantBanned) return { error: participantBanMessage(cause.expiresAt) };
-    if (cause instanceof RoomFull) {
-      return { error: "This room is full — it has reached the number of people the plan allows." };
-    }
-    if (cause instanceof RoomNotOpen) return { error: CLOSED };
-    throw cause;
+    return { error: participantAdmissionRefusal(cause).error };
   }
 }
 

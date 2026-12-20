@@ -301,7 +301,7 @@ describe("the REST reference lists exactly the endpoints the tree serves", () =>
     }
   });
 
-  it("offers the same operations as the MCP server, which is what the intro claims", () => {
+  it("offers the same host operations as the MCP server, which is what the intro claims", () => {
     // `restCall` names each REST operation after the MCP tool that performs it.
     const tools = [...source("src/lib/mcp-server.ts").matchAll(/\{ name: "(\w+)", description: "/g)].map(match => match[1]);
     expect(ROUTES.flatMap(route => route.handlers.map(handler => handler.tool)).sort()).toEqual(tools.sort());
@@ -312,10 +312,10 @@ describe("the REST reference lists exactly the endpoints the tree serves", () =>
   });
 
   it("states the signed-in limit the admission check enforces: 60 per person, across every client", () => {
-    // Every OAuth request first spends the per-user admission bucket, keyed on the user alone
+    // Both tool kinds and discovery spend the per-user admission bucket, keyed on the user alone
     // (a client_id is free to mint), so a second client adds no capacity (L18 review 2).
     const auth = source("src/lib/mcp-auth.ts");
-    expect(auth).toContain("adapters.admit(identity.userId)");
+    expect(auth).toContain("adapters.admit(caller.identity.userId)");
     expect(source("supabase/migrations/20261213230000_mcp_first_connection.sql")).toMatch(/v_window\.hits < 60/);
     expect(guide).toContain("a signed-in person gets the same 60 per minute across every client they connect.");
   });
@@ -323,7 +323,7 @@ describe("the REST reference lists exactly the endpoints the tree serves", () =>
   it("has no endpoint that asks, votes, deletes, pins or bans, as 'What it cannot do' says", () => {
     for (const endpoint of IN_TREE) expect(endpoint).toMatch(/^(GET|POST) /);
     for (const route of ROUTES) expect(route.path).not.toMatch(/ask|vote|delete|pin|ban/);
-    expect(guide).toContain("The REST API has the same limits.");
+    expect(guide).toContain("The REST API and organization API tokens offer host tools only.");
   });
 });
 
@@ -563,7 +563,7 @@ describe("the documented limits and defaults are the ones the schemas enforce", 
     expect(source("src/lib/api-tokens.ts")).toContain('rateLimit(data.workspace_id, data.id, "host-api", 60)');
     expect(source("supabase/migrations/20260915195736_secure_live_qa.sql")).toContain("v_row.window_start + interval '60 seconds'");
     // The MCP server's token path is the same function, so the same bucket.
-    expect(source("src/lib/mcp-auth.ts")).toContain("return requireApiToken(request, seen);");
+    expect(source("src/lib/mcp-auth.ts")).toContain('principal: await requireApiToken(request, seen)');
     expect(source("src/lib/api-contract.ts")).toContain('"Retry-After": String(failure.retryAfter)');
     expect(guide).toContain("Each token can make 60 requests per minute, reads and writes together, shared with any MCP use of the same token.");
   });
@@ -649,6 +649,6 @@ describe("the examples run against the documented endpoints", () => {
   it("reuses the token variable the page tells the reader to set", () => {
     expect(guide).toContain("export ASKONE_API_TOKEN");
     expect(links(html)).toContain("/docs/open-a-room");
-    expect(normalise(guide)).toContain("Last updated 13 December 2026");
+    expect(normalise(guide)).toContain("Last updated 19 December 2026");
   });
 });

@@ -41,7 +41,9 @@
     ".next-invoices/types/**/*.ts",
     ".next-invoices/dev/types/**/*.ts",
     ".next-invoices-off/types/**/*.ts",
-    ".next-invoices-off/dev/types/**/*.ts"
+    ".next-invoices-off/dev/types/**/*.ts",
+    ".next-oauth/types/**/*.ts",
+    ".next-oauth/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

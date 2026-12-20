@@ -26,6 +26,7 @@ const READMES = existsSync("open-source/README.md")
 
 /** `{ name: "list_rooms", description: "…" … }` → [name, description]. */
 const declared = [...SERVER.matchAll(/\{ name: "(\w+)", description: "((?:[^"\\]|\\.)*)"/g)].map(match => [match[1], match[2]] as const);
+const participants = [...source("src/lib/mcp-participant-tools.ts").matchAll(/name: "(\w+)", access: "participant"/g)].map(match => match[1]);
 const section = (from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to));
 const toolsIn = (fragment: string) => [...fragment.matchAll(/<li><code>(\w+)<\/code>/g)].map(match => match[1]);
 
@@ -33,23 +34,32 @@ describe("the MCP guide lists exactly the tools the server declares", () => {
   it("names every declared tool once, and nothing else", () => {
     expect(declared.length).toBeGreaterThanOrEqual(10); // the regex found the real list
     const listed = toolsIn(section("<h3>Reading, with any token</h3>", "<h2>What it cannot do</h2>"));
-    expect([...listed].sort()).toEqual(declared.map(([name]) => name).sort());
+    expect([...listed].sort()).toEqual([...declared.map(([name]) => name), ...participants].sort());
     expect(new Set(listed).size).toBe(listed.length);
   });
 
   it("puts each tool in the group its description puts it in", () => {
     const reading = toolsIn(section("<h3>Reading, with any token</h3>", "<h3>Host actions, with a token that can change rooms</h3>"));
-    const writing = toolsIn(section("<h3>Host actions, with a token that can change rooms</h3>", "<h2>What it cannot do</h2>"));
+    const writing = toolsIn(section("<h3>Host actions, with a token that can change rooms</h3>", "<h3>Participant tools, with an AskOne account</h3>"));
+    const attending = toolsIn(section("<h3>Participant tools, with an AskOne account</h3>", "<h2>What it cannot do</h2>"));
+    expect(attending).toEqual(participants);
+    expect(participants).toEqual(["ask_question", "get_my_questions"]);
     for (const [name, description] of declared) {
       const needsWrite = /rooms:write/.test(description);
       expect(needsWrite ? writing : reading, name).toContain(name);
     }
   });
 
-  it("offers no tool that asks, votes or deletes, and says so", () => {
+  it("host tools cannot ask, vote or delete, and signed-in people can ask and read their own questions", () => {
     for (const [name] of declared) expect(name).not.toMatch(/ask|vote|delete|ban|pin/);
-    expect(SERVER).toContain("Asking questions and voting belong to the audience");
-    expect(guide).toContain("An agent cannot ask questions, vote or answer surveys");
+    expect(SERVER).toContain("Participant tools require a signed-in person.");
+    expect(guide).toContain("ask_question");
+    expect(guide).toContain("get_my_questions");
+    expect(guide).toContain("These tools require signing in through OAuth.");
+    expect(guide).toContain("Your question appears without a name.");
+    expect(guide).toContain("The room's hosts and moderators never see your account or email.");
+    expect(guide).toContain("An agent cannot vote or answer surveys.");
+    expect(guide).not.toContain("An agent cannot ask questions");
     expect(guide).toContain("It cannot delete anything.");
   });
 
@@ -78,10 +88,11 @@ describe("the MCP guide's connection details", () => {
     expect(existsSync("src/app/.well-known/oauth-protected-resource/api/mcp/route.ts")).toBe(true);
     const AUTH = source("src/lib/mcp-auth.ts");
     expect(AUTH).toContain('"admin_required"');
-    expect(guide).toContain("Choose an organization you administer.");
-    expect(guide).toContain("A moderator who signs in is refused");
-    expect(AUTH).toContain('adapters.workspace(caller, "mcp_oauth")');
-    expect(guide).toContain("AskOne sets up its workspace on your first authorized request.");
+    expect(guide).toContain("To host, choose an organization you administer.");
+    expect(guide).toContain("Anyone with an AskOne account can use the participant tools.");
+    expect(AUTH).toContain('adapters.workspace(member, "mcp_oauth")');
+    expect(guide).toMatch(/first authorized host tool call/);
+    expect(guide).toMatch(/moderator.*host tools/i);
     // The local package takes a token only.
     expect(guide).toContain("the open-source server you run on your own machine uses a token");
   });

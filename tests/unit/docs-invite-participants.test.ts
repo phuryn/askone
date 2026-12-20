@@ -26,7 +26,7 @@ const JOIN_QR = source("src/components/screens/JoinQr.tsx");
 const COPY_LINK = source("src/components/screens/CopyLink.tsx");
 const ROOM_PAGE = source("src/components/screens/RoomPage.tsx");
 const ROOM_ACTIONS_SOURCE = source("src/components/screens/room-actions.ts");
-const ACTIONS = source("src/app/actions.ts");
+const PARTICIPANT_QUESTIONS = source("src/lib/participant-questions.ts");
 const EMBED_SESSION = source("src/components/screens/EmbedSession.tsx");
 
 const QUOTED: ReadonlyArray<readonly [string, string]> = [
@@ -53,7 +53,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
 const MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ["This room hasn't opened yet", ROOM_PAGE],
   ["Turn cookies on to join this room.", ROOM_PAGE],
-  ["This room is full — it has reached the number of people the plan allows.", ACTIONS],
+  ["This room is full — it has reached the number of people the plan allows.", PARTICIPANT_QUESTIONS],
 ];
 const EMPHASIS = ["askone.org/r/", "Free", "Premium", "Zoom", "Google Meet", "Google Slides", "ChatGPT"];
 

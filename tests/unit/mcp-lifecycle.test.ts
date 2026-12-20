@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ open: vi.fn(), close: vi.fn(), moderate: vi.fn(), answer: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.example" }) }));
-vi.mock("@/lib/mcp-auth", () => ({ requireMcpPrincipal: async () => ({ workspaceId: "owned", tokenId: "token", scopes: ["rooms:read", "rooms:write"] }) }));
+vi.mock("@/lib/mcp-auth", () => ({ authenticateMcpCaller: async () => ({ auth: "api_token" }),
+  requireMcpHostPrincipal: async () => ({ workspaceId: "owned", tokenId: "token", scopes: ["rooms:read", "rooms:write"] }) }));
 vi.mock("@/lib/host-api", () => ({ apiRooms: vi.fn(), apiRoomQa: vi.fn(), apiSurveyResults: vi.fn(),
   apiCreateRoom: vi.fn(), apiCreateSurvey: vi.fn(), apiCloseRoom: vi.fn(),
   apiOpenRoom: mock.open, apiCloseSurvey: mock.close, apiModerateQuestion: mock.moderate, apiAnswerQuestion: mock.answer }));

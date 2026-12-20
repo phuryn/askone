@@ -14,6 +14,7 @@ const sections = {
   code: { id: "claude-code", title: "Install in Claude Code" },
   run: { id: "run", title: "Prepare and run your session" },
   recap: { id: "recap", title: "Close the room and write a recap" },
+  attend: { id: "attend", title: "Ask and read your own questions" },
   alternatives: { id: "alternatives", title: "Use the connector or install the skill separately" },
 } as const;
 
@@ -27,10 +28,10 @@ export default function ClaudeDocsPage() {
   return (
     <DocsGuide
       entry={GUIDE}
-      updated="13 December 2026"
+      updated="19 December 2026"
       details={{
         facts: {
-          who: "An administrator of the AskOne organization you want to connect.",
+          who: "Anyone with an AskOne account. Host tools require an organization administrator.",
           plan: "Rooms follow your AskOne organization’s plan.",
           audience: "A browser with cookies enabled to participate. No account needed.",
         },
@@ -38,18 +39,19 @@ export default function ClaudeDocsPage() {
         product: { href: integration.href, title: GUIDE.title },
       }}
       intro={<p>The AskOne plugin bundles the hosted MCP server with the <code>askone</code> skill. The server
-        gives Claude the host controls and room results. The skill guides Claude through your session, from
-        drafting polls to writing a FAQ and a report.</p>}
+        gives Claude the host controls and room results, and lets signed-in participants ask and read their own questions.
+        The skill guides Claude through your session, from drafting polls to writing a FAQ and a report.</p>}
       lead={<ProductShot scene="phone" caption="Example audience room. Participants use the join link to ask questions, upvote and answer polls." />}
     >
       <DocsSection {...sections.add}>
         <ol>
           <li>Open <a href={MARKETPLACE_LISTINGS.claudePlugin.url}>AskOne in {MARKETPLACE_LISTINGS.claudePlugin.marketplace}</a> and add it in Claude Desktop.</li>
-          <li>If you’re new to AskOne, sign up when Claude asks you to sign in. Your workspace is ready on your first request.</li>
-          <li>Sign in with your AskOne account when Claude connects. Choose an organization you currently administer
-            and allow access.</li>
+          <li>If you’re new to AskOne, sign up when Claude asks you to sign in.</li>
+          <li>Sign in with your AskOne account when Claude connects. To host, choose an organization you currently administer.
+            Allow access.</li>
         </ol>
-        <p>The connection can read and change rooms in the organization you chose.</p>
+        <p>Anyone with an AskOne account can use the participant tools. Your host tools can read and change
+          rooms in the organization you chose while you are an administrator. AskOne sets up its workspace on your first authorized host tool call.</p>
       </DocsSection>
 
       <DocsSection {...sections.code}>
@@ -59,7 +61,7 @@ export default function ClaudeDocsPage() {
         <GuideCodeBlock code="/plugin marketplace add phuryn/askone" />
         <GuideCodeBlock code="/plugin install askone@askone" />
         <p>Then run <code>/mcp</code>, choose <code>askone</code> and sign in with your AskOne account.
-          The same organization requirements apply.</p>
+          The same host and participant access rules apply.</p>
       </DocsSection>
 
       <DocsSection {...sections.run}>
@@ -76,6 +78,15 @@ export default function ClaudeDocsPage() {
       <DocsSection {...sections.recap}>
         <p>Ask Claude to close the room. This closes its live polls and ends audience participation. Then ask Claude to draft
           a FAQ from the approved and answered questions and write a short report with aggregate poll results and open questions.</p>
+      </DocsSection>
+
+      <DocsSection {...sections.attend}>
+        <p>As a participant, give Claude the room code (the six characters after <code>/r/</code>) or the room link.
+          For example, try &ldquo;Send my question to the speaker in room K7Q2MX: where can I find the slides?&rdquo;
+          Claude can report whether the question is live, waiting for the host, or not accepted.</p>
+        <p>Ask Claude what happened to your questions in that room to read your own visible questions, their votes,
+          status and any written host replies. Use the same AskOne account you used to ask. Your question appears without a name.
+          The room&rsquo;s hosts and moderators never see your account or email.</p>
       </DocsSection>
 
       <DocsSection {...sections.alternatives}>

@@ -10,7 +10,7 @@ import { PUBLIC_REPOSITORY } from "@/lib/structured-data";
 
 const integration = INTEGRATION_PAGES.mcp;
 const title = integration.label;
-const description = "Connect an MCP client to run live Q&A and polls and recap what the audience said. Use the REST API from your own scripts and integrations.";
+const description = "Connect an MCP client to run live Q&A and polls, or ask the speaker and read your own questions. Use the REST API from your own scripts and integrations.";
 const [readScope, writeScope] = API_TOKEN_SCOPES;
 
 export const metadata = integrationMetadata(integration, title, description);
@@ -28,9 +28,10 @@ export default function McpPage() {
         { href: PUBLIC_REPOSITORY, label: "askone-mcp and issues on GitHub" },
       ]}
       start={<>
-        Add the server to your MCP client, then sign in and select an organization you administer. If you’re new,
-        sign up when your client asks you to sign in. AskOne sets up the workspace on your first authorized request. You can
-        also use an organization API token, including with the open-source <strong>askone-mcp</strong> server. For plugin setup, see{" "}
+        Add the server to your MCP client, then sign in with your AskOne account. If you’re new,
+        sign up when your client asks you to sign in. Anyone with an account can ask and read their own questions.
+        For host tools, select an organization you administer. AskOne sets up its workspace on your first authorized host tool call.
+        You can also use an organization API token for host tools, including with the open-source <strong>askone-mcp</strong> server. For plugin setup, see{" "}
         <Link href={INTEGRATION_PAGES.claude.href}>AskOne for Claude</Link> or{" "}
         <Link href={INTEGRATION_PAGES.chatgpt.href}>AskOne for ChatGPT</Link>.
       </>}
@@ -38,15 +39,20 @@ export default function McpPage() {
       <LanderSection>
         <ReadingText>
           <h2>Give your agent the host controls</h2>
-          <p>With OAuth or a new organization API token, your agent can open a room, launch polls, approve
-            waiting questions and close the room. Share the join link so asking questions and voting stay
-            with the audience.</p>
+          <p>With an organization admin signed in through OAuth or a new organization API token, your agent can open a room, launch polls, approve
+            waiting questions and close the room. Share the join link with your audience.</p>
         </ReadingText>
-        <ProductShot scene="phone" caption="Example audience room. Asking and voting happen here, on the audience’s phones; an agent’s host credentials cannot ask or vote." />
+        <ProductShot scene="phone" caption="Example audience room. Participants can ask, upvote and answer polls from their phones." />
       </LanderSection>
       <ReadingText>
         <h2>Turn a session into a recap</h2>
         <p>Ask your agent to draft a FAQ from the room’s Q&amp;A or summarize aggregate poll results.</p>
+      </ReadingText>
+      <ReadingText>
+        <h2>Ask a question as a participant</h2>
+        <p>Sign in with your AskOne account and give your agent the room code or link to send your question
+          to the speaker or check your own questions, their status and any written host replies. Your question appears without a name.
+          The room&rsquo;s hosts and moderators never see your account or email.</p>
       </ReadingText>
       <ReadingText>
         <h2>REST API</h2>

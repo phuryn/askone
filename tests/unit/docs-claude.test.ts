@@ -18,12 +18,13 @@ describe("the Claude plugin guide", () => {
     expect(manifest.mcpServers).toEqual({ askone: { type: "http", url: "https://askone.org/api/mcp" } });
     expect(skill).toMatch(/^---\s+name: askone\s/);
     expect(guide).toMatch(/bundles the hosted MCP server with the askone skill/);
-    expect(guide).toMatch(/Sign in with your AskOne account.*Choose an organization you currently administer/);
-    expect(guide).toContain("The connection can read and change rooms in the organization you chose.");
+    expect(guide).toMatch(/Sign in with your AskOne account.*To host, choose an organization you currently administer/);
+    expect(guide).toContain("Anyone with an AskOne account can use the participant tools.");
+    expect(guide).toContain("Your host tools can read and change rooms in the organization you chose while you are an administrator.");
     expect(links(html)).not.toContain("/rooms");
-    expect(guide).toContain("Your workspace is ready on your first request.");
-    // The first MCP request sets up the workspace (creation_origin 'mcp_oauth'); the bundled skill once told hosts to open the dashboard first (round 25).
-    expect(skill).toContain("The workspace is ready on the first request");
+    expect(guide).toContain("AskOne sets up its workspace on your first authorized host tool call.");
+    // The first authorized host tool sets up the workspace (creation_origin 'mcp_oauth').
+    expect(skill).toContain("The workspace is ready on the first authorized host tool call");
     expect(skill).not.toMatch(/dashboard/i);
     const auth = source("src/lib/mcp-auth.ts");
     expect(auth).toContain('PERMISSIONS_BY_ROLE[role].includes("token:manage")');
@@ -31,6 +32,20 @@ describe("the Claude plugin guide", () => {
     expect(auth).toContain('"admin_required"');
     expect(guide).toContain("Rooms follow your AskOne organization's plan.");
     expect(source("src/lib/mcp-server.ts")).toContain("Rooms follow the organization's plan and branding");
+  });
+
+  it("documents the hosted OAuth attendee tools in the plugin", () => {
+    expect(manifest.version).toBe("1.1.0");
+    for (const name of ["ask_question", "get_my_questions"]) expect(skill).toContain(`\`${name}\``);
+    expect(skill).toContain("askone.org/r/K7Q2MX` gives `K7Q2MX");
+    expect(skill).toContain("Both participant tools need OAuth");
+    expect(skill).toContain("A moderator or non-member receives `admin_required` on host tools");
+    expect(skill).toContain("The question appears without a name.");
+    expect(skill).toContain("`join_url`");
+    expect(guide).toContain("Your question appears without a name.");
+    expect(guide).toContain("The room's hosts and moderators never see your account or email.");
+    expect(guide).toMatch(/room code.*room link/);
+    expect(guide).toContain("read your own visible questions");
   });
 
   it("publishes the package's modern and legacy install steps in one guide", () => {

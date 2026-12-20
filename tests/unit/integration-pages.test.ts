@@ -119,6 +119,10 @@ describe("Works with claims", () => {
     expect(claudeMetadata.alternates?.canonical).toBe(INTEGRATION_PAGES.claude.href);
     expect(links(html)).toContain(INTEGRATION_PAGES.claude.guide);
     expect(page).toMatch(/sign in with your AskOne account.*organization you administer/);
+    expect(page).toContain("Anyone with an account can ask and read their own questions.");
+    expect(page).toContain("first authorized host tool call");
+    expect(page).toContain("Your question appears without a name.");
+    expect(page).toContain("The room's hosts and moderators never see your account or email.");
     expect(page).toMatch(/hosted MCP server and includes the askone skill/);
     expect(page).toMatch(/prepare a room and draft your polls.*launch each poll.*approve or hide waiting questions.*mark questions answered/);
     expect(page).toMatch(/close the room, draft a FAQ from the approved and answered questions.*report with the poll results/);
@@ -127,9 +131,9 @@ describe("Works with claims", () => {
     expect(page).not.toContain(ZOOM_LIFETIME_SENTENCE);
   });
 
-  it("describes organization admin OAuth and API tokens without giving the agent audience actions", () => {
+  it("describes organization admin host tools and signed-in participant tools", () => {
     const auth = source("src/lib/mcp-auth.ts");
-    expect(auth).toContain("return requireApiToken(request, seen)");
+    expect(auth).toContain("principal: await requireApiToken(request, seen)");
     expect(auth).toContain('"organization_required"');
     expect(auth).toContain('"admin_required"');
     const server = source("src/lib/mcp-server.ts");
@@ -141,10 +145,15 @@ describe("Works with claims", () => {
     expect(auth).toContain('"organization_not_found"');
     const html = markup(McpPage);
     const page = text(html);
-    expect(page).toContain("AskOne sets up the workspace on your first authorized request.");
-    expect(page).toMatch(/Add the server to your MCP client, then sign in and select an organization you administer/);
-    expect(page).toContain("With OAuth or a new organization API token");
-    expect(page).toContain("asking questions and voting stay with the audience");
+    expect(page).toMatch(/first authorized host tool call/);
+    expect(page).toContain("Add the server to your MCP client, then sign in with your AskOne account.");
+    expect(page).toContain("Anyone with an account can ask and read their own questions.");
+    expect(page).toContain("For host tools, select an organization you administer.");
+    expect(page).toContain("With an organization admin signed in through OAuth or a new organization API token");
+    expect(page).toContain("Your question appears without a name.");
+    expect(page).toContain("The room's hosts and moderators never see your account or email.");
+    expect(page).not.toContain("asking questions and voting stay with the audience");
+    expect(page).toMatch(/ask.*own questions/i);
     expect(links(html)).toEqual(expect.arrayContaining(["/chatgpt", "/claude"]));
     expect(links(html)).not.toContain("/rooms");
   });

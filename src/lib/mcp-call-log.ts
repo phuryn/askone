@@ -29,7 +29,7 @@ export type McpCallAuth = "api_token" | "oauth" | "anonymous" | "none";
 /** What an auth function knows about the caller the moment it knows it. */
 export type CallerSeen =
   | { auth: "api_token"; workspaceId: string; tokenId: string }
-  | { auth: "oauth"; userId: string; clientId: string; orgId: string | null; workspaceId: string | null };
+  | { auth: "oauth"; userId: string; clientId: string; orgId: string | null; workspaceId: string | null; identityOnly?: boolean };
 export type SeenCaller = (who: CallerSeen) => void;
 
 /** Lifetime counters for this server instance; read by tests and logs. */
@@ -84,8 +84,8 @@ export class McpCall {
     this.client = clip(request.headers.get("user-agent"), CLIENT_MAX);
   }
 
-  /** Passed to `requireApiToken` / `requireMcpPrincipal`; may run twice as
-   *  the OAuth path learns the workspace. */
+  /** Passed to bearer authentication and host authorization as the OAuth
+   *  path learns the workspace. Discovery and participant calls are keyed only. */
   readonly seen: SeenCaller = who => {
     this.auth = who.auth;
     this.workspaceId = who.workspaceId ?? this.workspaceId;
@@ -94,8 +94,8 @@ export class McpCall {
       return;
     }
     this.hashed = { kind: "oauth", value: who.userId };
-    this.clerkUserId = who.userId;
-    this.clerkOrgId = who.orgId;
+    this.clerkUserId = who.identityOnly ? null : who.userId;
+    this.clerkOrgId = who.identityOnly ? null : who.orgId;
     this.client = clip(who.clientId, CLIENT_MAX);
     this.clientIsOAuth = true;
   };
@@ -112,6 +112,14 @@ export class McpCall {
 
   tool(name: string) {
     this.toolName = clip(name, TOOL_MAX);
+  }
+
+  /** Even a refused organization-token participant call has no room or
+   * organization attribution. Keep its authenticated actor for the usage log. */
+  participant() {
+    this.workspaceId = null;
+    this.clerkUserId = null;
+    this.clerkOrgId = null;
   }
 
   /** A ChatGPT request admitted from OpenAI's ranges: no account. */

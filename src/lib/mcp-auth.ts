@@ -10,6 +10,7 @@ import { db } from "./db";
 import { env } from "./env";
 import type { SeenCaller } from "./mcp-call-log";
 import { mcpOAuthConfig } from "./mcp-oauth-metadata";
+import { assistantParticipantIdentity } from "./participant-identity";
 import { rateLimit } from "./rate-limit";
 
 const oauthClaims = z.object({
@@ -159,32 +160,50 @@ const dependencies: McpAuthDependencies = {
   limit: rateLimit,
 };
 
-/** Same principal as API tokens. tokenId is an actor key here, not a token DB
- * row. rateLimit persists only its hash; refreshed tokens share the pair's bucket.
- * Admission is keyed on the user alone: registration is open (DCR/CIMD), so a
- * client_id costs nothing to mint and must not multiply the Clerk-lookup bound. */
-export async function requireMcpPrincipal(request: Request, adapters = dependencies, seen?: SeenCaller): Promise<ApiPrincipal> {
+export type McpCaller = { auth: "api_token"; principal: ApiPrincipal } |
+  { auth: "oauth"; identity: McpOAuthIdentity };
+
+/** Authentication is required even for discovery. A verified OAuth identity
+ * conveys no workspace authority until a host tool checks live membership. */
+export async function authenticateMcpCaller(request: Request, adapters = dependencies, seen?: SeenCaller): Promise<McpCaller> {
   const authorization = request.headers.get("authorization");
   // Existing product prefix is ask_, not Clerk's unrelated ak_ API keys.
   // Malformed ask_ credentials retain the existing API-token refusal path.
-  if (/^Bearer\s+ask_/i.test(authorization ?? "")) return requireApiToken(request, seen);
+  if (/^Bearer\s+ask_/i.test(authorization ?? "")) return { auth: "api_token", principal: await requireApiToken(request, seen) };
   const bearer = /^Bearer ([^\s]+)$/i.exec(authorization ?? "");
   const identity = bearer ? await adapters.verifier.verify(bearer[1]) : null;
   if (!identity) throw new ApiError(401, "invalid_token", "Sign in with AskOne or supply a valid organization API token.");
-  // Verified claims only, reported before any refusal below can happen.
+  // Discovery and participant calls log a keyed actor only. Host calls report
+  // the organization context when they enter the host authorization path.
+  seen?.({ auth: "oauth", userId: identity.userId, clientId: identity.clientId, orgId: null, workspaceId: null, identityOnly: true });
+  return { auth: "oauth", identity };
+}
+
+/** Admission is keyed on the user alone across organizations and registered
+ * clients. It applies to discovery as well as both kinds of tools. */
+export async function admitMcpCaller(caller: McpCaller, adapters = dependencies) {
+  if (caller.auth !== "oauth") return;
+  const retryAfter = await adapters.admit(caller.identity.userId);
+  if (retryAfter > 0) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", retryAfter);
+}
+
+/** The full host authorization chain, on every host tool call. tokenId is an
+ * actor key for OAuth, and the workspace limit persists only its hash. */
+export async function requireMcpHostPrincipal(caller: McpCaller, adapters = dependencies, seen?: SeenCaller): Promise<ApiPrincipal> {
+  if (caller.auth === "api_token") return caller.principal;
+  const { identity } = caller;
   const verified = { auth: "oauth", userId: identity.userId, clientId: identity.clientId, orgId: identity.orgId } as const;
   seen?.({ ...verified, workspaceId: null });
   if (!identity.orgId) throw new ApiError(403, "organization_required", "Select an organization when connecting AskOne. This OAuth token has no organization.");
   if (!identity.scopes.includes("user:org:read")) throw new ApiError(403, "insufficient_scope", "Reconnect AskOne with the user:org:read scope to select an organization.");
-  const retryAfter = await adapters.admit(identity.userId);
-  if (retryAfter > 0) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", retryAfter);
+  await admitMcpCaller(caller, adapters);
   const orgRole = await adapters.membershipRole(identity.orgId, identity.userId);
   const role = organizationRole(orgRole);
   if (!role || !PERMISSIONS_BY_ROLE[role].includes("token:manage")) {
     throw new ApiError(403, "admin_required", "You are not an administrator of the organization selected for this connection.");
   }
-  const caller = { userId: identity.userId, orgId: identity.orgId, orgRole };
-  const workspace = await adapters.workspace(caller, "mcp_oauth");
+  const member = { userId: identity.userId, orgId: identity.orgId, orgRole };
+  const workspace = await adapters.workspace(member, "mcp_oauth");
   if (!workspace || workspace.kind !== "organization" || workspace.clerk_org_id !== identity.orgId) {
     throw new ApiError(403, "organization_not_found", "This organization could not be connected in AskOne.");
   }
@@ -193,4 +212,12 @@ export async function requireMcpPrincipal(request: Request, adapters = dependenc
   const limited = await adapters.limit(workspace.id, actor, "host-api", 60);
   if (limited) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", limited.retryAfter);
   return { workspaceId: workspace.id, tokenId: actor, scopes: [...API_TOKEN_SCOPES] };
+}
+
+export async function requireMcpParticipantIdentity(caller: McpCaller, adapters = dependencies) {
+  if (caller.auth !== "oauth") {
+    throw new ApiError(403, "person_required", "Sign in with your AskOne account to use participant tools. An organization API token is not a person.");
+  }
+  await admitMcpCaller(caller, adapters);
+  return assistantParticipantIdentity("clerk", caller.identity.userId);
 }

@@ -1,6 +1,6 @@
 {
   "name": "askone",
-  "description": "Host live audience Q&A and polls from your agent: AskOne's MCP server (sign in with your AskOne account) and the skill that runs a session end to end, from preparing the room and polls to the FAQ and the report.",
+  "description": "Host live audience Q&A and polls, or attend a room and ask the speaker. Connect to AskOne's MCP server by signing in with your AskOne account.",
   "author": {
     "name": "Paweł Huryn",
     "url": "https://askone.org"
@@ -24,5 +24,5 @@
       "url": "https://askone.org/api/mcp"
     }
   },
-  "version": "1.0.1"
+  "version": "1.1.0"
 }

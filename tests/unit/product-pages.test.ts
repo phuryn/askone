@@ -86,8 +86,10 @@ describe("product-page claims", () => {
     const nameState = { name: "Example", room: "Private" };
     expect(nameModerationRequest(nameState).state).toEqual({ name: "Example" });
     const actions = source("src/app/actions.ts");
-    expect(actions).toMatch(/\.classify\(\{\s*room: cleanVisibleText\(room\.name\),\s*description: moderationContext\(room\.description === null \? null : cleanVisibleText\(room\.description\)\),\s*question,\s*\}\)/);
-    expect(actions).toContain("questionVerdict(resolved.room, parsed.data)");
+    const participantQuestions = source("src/lib/participant-questions.ts");
+    expect(participantQuestions).toMatch(/\.classify\(\{\s*room: cleanVisibleText\(room\.name\),\s*description: moderationContext\(room\.description === null \? null : cleanVisibleText\(room\.description\)\),\s*question,\s*\}\)/);
+    expect(participantQuestions).toContain("questionVerdict(resolved.room, parsed.data)");
+    expect(actions).toContain('askParticipantQuestion({ kind: "visitor", offer }, code, text, requestId)');
     expect(actions).toContain("questionVerdict(resolved.room, question)");
     expect(actions).toContain(".classifyName({ name: parsed.data })");
     expect(wordCloudModerationRequest({ response: "Example", room: "Private", survey: "Prompt" } as never).state).toEqual({ response: "Example" });
