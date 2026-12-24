@@ -30,7 +30,9 @@ import { AI_MODERATION_CHECK, AI_MODERATION_MEASUREMENT } from "@/lib/moderation
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { ISSUE_TRACKER_URL, STATUS_PAGE_URL } from "@/lib/status-page";
-import { aboutStructuredData, homeStructuredData, PUBLIC_REPOSITORY } from "@/lib/structured-data";
+import { DEMO_FILM, filmDuration } from "@/lib/demo-film";
+import { siteUrl } from "@/lib/site-url";
+import { aboutStructuredData, homeStructuredData, LISTING_PROFILES, PUBLIC_REPOSITORY, REVIEW_PROFILES } from "@/lib/structured-data";
 import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 import { headings, links, markup, normalise, source, text } from "./support/docs";
 
@@ -266,14 +268,48 @@ describe("SEO comparison and About pages", () => {
     vi.resetModules();
   });
 
-  it("renders /about's entity, bio, disclosure, contact fallback and AboutPage JSON-LD (and no JSON-LD on comparison pages)", () => {
+  it("serves /slido-alternative's demo film with captions, and VideoObject JSON-LD of only what the page shows", () => {
+    const html = markup(SlidoAlternativePage);
+    const site = siteUrl();
+    // The player: nothing downloads before play, captions, the poster, no third-party frame.
+    const player = html.match(/<video\b[^>]*>[\s\S]*?<\/video>/)?.[0] ?? "";
+    expect(player).toContain('preload="none"');
+    expect(player).toContain(`poster="${DEMO_FILM.poster}"`);
+    expect(player).toContain(`<source src="${DEMO_FILM.video}" type="video/mp4"/>`);
+    expect(player).toMatch(new RegExp(`<track kind="captions" src="${DEMO_FILM.captions}" srcLang="en"`, "i"));
+    expect(html).not.toMatch(/<iframe\b|youtube\.com\/embed|youtube-nocookie/i);
+    expect(headings(html)).toContainEqual([2, `Watch AskOne in ${DEMO_FILM.seconds} seconds`]);
+    // Tags dropped without a space, so "title. description" reads as the caption does.
+    expect(normalise(html.replace(/<[^>]*>/g, ""))).toContain(normalise(`${DEMO_FILM.title}. ${DEMO_FILM.description} Narrated, with English captions. Also on YouTube.`));
+    expect(links(html)).toContain(DEMO_FILM.youtube);
+
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]));
+    expect(blocks).toHaveLength(1);
+    expect(html).not.toContain("FAQPage");
+    const organization = homeStructuredData(site)["@graph"].find(node => node["@type"] === "Organization")!;
+    expect(blocks[0]).toEqual({
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      "@id": new URL("/slido-alternative#demo-film", site).href,
+      name: DEMO_FILM.title,
+      description: DEMO_FILM.description,
+      thumbnailUrl: [new URL(DEMO_FILM.poster, site).href],
+      uploadDate: DEMO_FILM.uploadDate,
+      duration: "PT1M11S",
+      contentUrl: new URL(DEMO_FILM.video, site).href,
+      inLanguage: "en",
+      publisher: { "@type": "Organization", "@id": organization["@id"], name: organization.name, url: organization.url },
+    });
+    expect(filmDuration(DEMO_FILM.seconds)).toBe("PT1M11S");
+    expect(filmDuration(45)).toBe("PT45S");
+  });
+
+  it("renders /about's entity, bio, disclosure, contact fallback and AboutPage JSON-LD (and none on /mentimeter-alternative)", () => {
     demoMock.code = undefined;
-    // Comparison pages emit no JSON-LD and no FAQPage schema.
-    for (const Page of [SlidoAlternativePage, MentimeterAlternativePage]) {
-      const html = markup(Page);
-      expect(html).not.toContain("application/ld+json");
-      expect(html).not.toContain("FAQPage");
-    }
+    // /mentimeter-alternative emits no JSON-LD; neither comparison page has FAQPage schema.
+    const mentimeterHtml = markup(MentimeterAlternativePage);
+    expect(mentimeterHtml).not.toContain("application/ld+json");
+    expect(mentimeterHtml).not.toContain("FAQPage");
 
     vi.stubEnv("NEXT_PUBLIC_LEGAL_CONTACT_EMAIL", "help@example.test");
     const withEmail = markup(AboutPage);
@@ -302,6 +338,8 @@ describe("SEO comparison and About pages", () => {
     // Every sameAs profile is a link a visitor can follow from /about (structured-data.ts: no field the site does not show).
     const organization = homeStructuredData(new URL("https://askone.test"))["@graph"].find(n => n["@type"] === "Organization")!;
     for (const href of (organization as { sameAs: string[] }).sameAs) expect(links(withEmail)).toContain(href);
+    const flat = normalise(withEmail.replace(/<[^>]*>/g, ""));
+    expect(flat).toContain(`Write a review of AskOne on ${REVIEW_PROFILES[0].name}, ${REVIEW_PROFILES[1].name} or ${REVIEW_PROFILES[2].name}. AskOne is also listed on ${LISTING_PROFILES[0].name} and ${LISTING_PROFILES[1].name}.`);
 
     // Structured data on /about only: AboutPage targeting the homepage's Organization @id.
     const ldBlocks = [...withEmail.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];

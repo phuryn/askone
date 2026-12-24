@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "next/link";
 import { LanderSection, ProseBox } from "@/components/kit";
 import { ReadingText } from "@/components/kit/Reading";
@@ -16,10 +17,20 @@ import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention
 import { FREE, PREMIUM } from "@/lib/plan";
 import { siteUrl } from "@/lib/site-url";
 import { ISSUE_TRACKER_URL, STATUS_PAGE_URL } from "@/lib/status-page";
-import { ABOUT_DESCRIPTION, aboutStructuredData, jsonLd, PUBLIC_REPOSITORY, REVIEW_PROFILES } from "@/lib/structured-data";
+import { ABOUT_DESCRIPTION, aboutStructuredData, jsonLd, LISTING_PROFILES, PUBLIC_REPOSITORY, REVIEW_PROFILES } from "@/lib/structured-data";
 import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 
 const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().options.map(option => option.value);
+
+/** "A, B or C": each profile a new-tab link. */
+function ProfileLinks({ profiles, last }: { profiles: readonly { name: string; href: string }[]; last: "or" | "and" }) {
+  return profiles.map((profile, index) => (
+    <Fragment key={profile.href}>
+      {index === 0 ? "" : index === profiles.length - 1 ? ` ${last} ` : ", "}
+      <a href={profile.href} target="_blank" rel="noopener noreferrer">{profile.name}</a>
+    </Fragment>
+  ));
+}
 
 const pageTitle = `About: Live Q&A and Polls by ${COMPANY.name}`;
 const NEWSLETTER_URL = "https://www.productcompass.pm";
@@ -201,9 +212,8 @@ export default function AboutPage() {
               to see if AskOne is up.
             </li>
             <li>
-              <strong>Reviews:</strong> Write a review of AskOne on{" "}
-              <a href={REVIEW_PROFILES[0].href} target="_blank" rel="noopener noreferrer">{REVIEW_PROFILES[0].name}</a> or{" "}
-              <a href={REVIEW_PROFILES[1].href} target="_blank" rel="noopener noreferrer">{REVIEW_PROFILES[1].name}</a>.
+              <strong>Reviews:</strong> Write a review of AskOne on <ProfileLinks profiles={REVIEW_PROFILES} last="or" />.
+              {" "}AskOne is also listed on <ProfileLinks profiles={LISTING_PROFILES} last="and" />.
             </li>
             <li>
               <strong>Help and setup guides:</strong> Read the step-by-step{" "}

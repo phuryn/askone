@@ -83,7 +83,7 @@ export const config = {
     // An invoice's id is opaque and may hold a dot and an extension, which the
     // static-file exclusion below would otherwise take out of Clerk.
     "/invoices/:path*",
-    "/((?!api(?:/|$)|go(?:/|$)|\\.well-known(?:/|$)|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/((?!api(?:/|$)|go(?:/|$)|\\.well-known(?:/|$)|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|mp4|vtt)).*)",
     "/trpc(.*)",
   ],
 };

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ComparisonTable, LanderHead, LanderSection, type ComparisonRow } from "@/components/kit";
+import { Film } from "@/components/kit/Film";
 import { PairedShots, ReadingText } from "@/components/kit/Reading";
 import { ProductPage } from "@/components/screens/ProductPage";
 import { ProductShot } from "@/components/screens/ProductShot";
@@ -9,6 +10,7 @@ import { BAN_DURATION_HOURS } from "@/lib/ban";
 import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
 import { COMPETITOR_FACTS_CHECKED, OTHER_TOOLS_CHECKED, SLIDO_FACTS } from "@/lib/competitor-facts";
 import { demoRoomCode } from "@/lib/demo-config";
+import { DEMO_FILM } from "@/lib/demo-film";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
@@ -16,6 +18,8 @@ import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
+import { siteUrl } from "@/lib/site-url";
+import { demoFilmStructuredData, jsonLd } from "@/lib/structured-data";
 import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 
 const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().options.map(option => option.value);
@@ -132,6 +136,28 @@ export default function SlidoAlternativePage() {
           oursLabel={`AskOne (${FREE.planName})`}
           theirsLabel={SLIDO_FACTS.planName}
           rows={rows}
+        />
+      </LanderSection>
+
+      <LanderSection id="demo-film">
+        <LanderHead>Watch AskOne in {DEMO_FILM.seconds} seconds</LanderHead>
+        <Film
+          video={DEMO_FILM.video}
+          poster={DEMO_FILM.poster}
+          captions={DEMO_FILM.captions}
+          width={DEMO_FILM.width}
+          height={DEMO_FILM.height}
+          label={DEMO_FILM.title}
+          caption={
+            <>
+              {DEMO_FILM.title}. {DEMO_FILM.description} Narrated, with English captions. Also on{" "}
+              <a className="lander__detail-link" href={DEMO_FILM.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>.
+            </>
+          }
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLd(demoFilmStructuredData(siteUrl(), "/slido-alternative")) }}
         />
       </LanderSection>
 

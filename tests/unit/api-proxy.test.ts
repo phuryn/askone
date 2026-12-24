@@ -11,6 +11,11 @@ describe("Clerk transport isolation", () => {
   it.each(["/rooms", "/rooms/settings", "/rooms/ABC123", "/r/ABC123"])("keeps existing session/CSP middleware on %s", url => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
   });
+  // 2026-12-24: the demo film and its captions are public files, served from
+  // the CDN without Clerk, like the poster's .jpg.
+  it.each(["/media/askone-demo.mp4", "/media/askone-demo.vtt", "/media/askone-demo.jpg"])("serves the public film file %s without Clerk", url => {
+    expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
+  });
   // 2026-11-17: a document id holding a static-file extension (`.csv`, `.doc`,
   // `.png` ...) took its PDF route out of the matcher, so Clerk never ran and
   // the download answered that invoices were unavailable.

@@ -2047,7 +2047,20 @@ main.reading {
   font-size: var(--fs-caption);
 }
 .shot__scene { padding: var(--s-4); min-width: 0; }
-.shot__caption { padding: var(--s-3) var(--s-2) 0; color: var(--mute); font-size: var(--fs-caption); line-height: var(--lh-prose); }
+.shot__caption, .film__caption { padding: var(--s-3) var(--s-2) 0; color: var(--mute); font-size: var(--fs-caption); line-height: var(--lh-prose); }
+/* `Film`: the browser's own player across its section, on a shot's frame, its
+   left edge on the section heading's like the comparison table's. */
+.film { min-width: 0; width: 100%; }
+.film__caption { max-width: 72ch; }
+.film__video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--panel-2);
+}
 .shot__questions { background: var(--panel); border-radius: var(--r-2); }
 .shot .qrow:last-child { border-bottom: 0; }
 .shot .roomhead, .shot .field { border-radius: var(--r-2); }

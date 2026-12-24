@@ -1,3 +1,4 @@
+import { DEMO_FILM, filmDuration } from "@/lib/demo-film";
 import { COMPANY } from "@/lib/legal";
 import { PITCH, SITE_NAME } from "@/lib/metadata";
 import { FREE } from "@/lib/plan";
@@ -12,10 +13,20 @@ import { FREE } from "@/lib/plan";
 export const PUBLIC_REPOSITORY = "https://github.com/phuryn/askone";
 
 /* AskOne's public review profiles, linked from /about's How to reach us: G2
- * (approved 14 December 2026) and Toolradar (listed the same day). */
+ * (approved 14 December 2026), Toolradar (listed the same day) and Capterra
+ * (live 24 December 2026). */
 export const REVIEW_PROFILES = [
   { name: "G2", href: "https://www.g2.com/products/askone/reviews" },
+  { name: "Capterra", href: "https://www.capterra.com/p/10314212/AskOne/" },
   { name: "Toolradar", href: "https://toolradar.com/tools/askone" },
+] as const;
+
+/* Capterra's sister directories, live 24 December 2026. They show Capterra's
+ * reviews rather than take their own, so /about names them as listings, not
+ * as places to write a review. */
+export const LISTING_PROFILES = [
+  { name: "GetApp", href: "https://www.getapp.com/all-software/a/askone/" },
+  { name: "Software Advice", href: "https://www.softwareadvice.com/product/821748-AskOne/" },
 ] as const;
 
 /* The `askone-mcp` release that carries the Claude Desktop bundle. App releases
@@ -39,7 +50,7 @@ function organizationNode(site: URL) {
     url: home,
     logo: { "@type": "ImageObject" as const, url: new URL("/apple-icon", site).href, width: 180, height: 180 },
     parentOrganization: { "@type": "Organization" as const, name: COMPANY.name },
-    sameAs: [PUBLIC_REPOSITORY, ...REVIEW_PROFILES.map(profile => profile.href)],
+    sameAs: [PUBLIC_REPOSITORY, ...[...REVIEW_PROFILES, ...LISTING_PROFILES].map(profile => profile.href)],
   };
 }
 
@@ -120,6 +131,26 @@ export function aboutStructuredData(site: URL, contactEmail = "") {
         publisher: { "@id": organization },
       },
     ],
+  };
+}
+
+/** `/slido-alternative`'s JSON-LD: the demo film the page plays, with only
+ *  what the page shows (its title, caption, poster and length) plus the date
+ *  it was published, which Google requires. */
+export function demoFilmStructuredData(site: URL, path: string) {
+  const home = new URL("/", site).href;
+  return {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "@id": `${new URL(path, site).href}#demo-film`,
+    name: DEMO_FILM.title,
+    description: DEMO_FILM.description,
+    thumbnailUrl: [new URL(DEMO_FILM.poster, site).href],
+    uploadDate: DEMO_FILM.uploadDate,
+    duration: filmDuration(DEMO_FILM.seconds),
+    contentUrl: new URL(DEMO_FILM.video, site).href,
+    inLanguage: "en",
+    publisher: { "@type": "Organization", "@id": `${home}#organization`, name: SITE_NAME, url: home },
   };
 }
 
