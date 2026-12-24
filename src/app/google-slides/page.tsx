@@ -4,6 +4,7 @@ import { ProductShot } from "@/components/screens/ProductShot";
 import { WorksWithPage } from "@/components/screens/WorksWithPage";
 import { SLIDES_COPY, SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { INTEGRATION_PAGES, integrationMetadata } from "@/lib/integration-pages";
+import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 
 const integration = INTEGRATION_PAGES.slides;
 const title = "Live Q&A for Google Slides";
@@ -22,7 +23,7 @@ export default function GoogleSlidesPage() {
         AskOne for Slides comes through the same Google Workspace Marketplace add-on as Meet.
         The setup guide links to the shared listing. {SLIDES_FRESH_INSTALL_CAVEAT} If AskOne appears in your Slides sidebar, open it and choose{" "}
         <strong>{SLIDES_COPY.start}</strong>. {SLIDES_COPY.noAccount} The same Google account
-        uses the same AskOne workspace in Slides and Meet.
+        uses the same AskOne workspace in Slides and Meet. {ZOOM_LIFETIME_SENTENCE}
       </>}
     >
       <ReadingText>

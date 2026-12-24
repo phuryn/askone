@@ -6,6 +6,7 @@ import { ANONYMOUS_HOST_NO_ACCOUNT } from "@/lib/anonymous-host-copy";
 import { MEET_PRESENT_WALL } from "@/lib/embed";
 import { INTEGRATION_PAGES, integrationMetadata } from "@/lib/integration-pages";
 import { MARKETPLACE_LISTINGS } from "@/lib/marketplace";
+import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 
 const integration = INTEGRATION_PAGES.meet;
 const title = "Live Q&A and polls for Google Meet";
@@ -23,7 +24,7 @@ export default function GoogleMeetPage() {
       primary={{ href: MARKETPLACE_LISTINGS.meet.url, label: "Get AskOne for Google Meet" }}
       start={<>
         Open the AskOne add-on in your call. Sign in with Google, then choose <strong>Start Q&A</strong>.{" "}
-        {ANONYMOUS_HOST_NO_ACCOUNT}
+        {ANONYMOUS_HOST_NO_ACCOUNT} {ZOOM_LIFETIME_SENTENCE}
       </>}
     >
       <LanderSection>

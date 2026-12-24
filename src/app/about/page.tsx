@@ -10,7 +10,7 @@ import { demoRoomCode } from "@/lib/demo-config";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { ADDRESS_LINE, COMPANY } from "@/lib/legal";
 import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
-import { MAX_MODERATION_CONTEXT } from "@/lib/moderation-ai";
+import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
@@ -223,14 +223,14 @@ export default function AboutPage() {
           <p>
             One {PREMIUM.planName} plan covers your whole organization (nobody pays per presenter)
             and adds up to {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)} at a time,
-            up to {premiumCap} participants per room, {PREMIUM_BRANDING_OFFER}, and rooms without
-            AskOne invitations. See <Link href="/pricing">Pricing</Link> for current rates handled
+            up to {premiumCap} participants per room, {PREMIUM_BRANDING_OFFER}, and no AskOne
+            invitations in rooms opened on {PREMIUM.planName}. See <Link href="/pricing">Pricing</Link> for current rates handled
             by Clerk.
           </p>
 
           <h3>Can people submit questions anonymously without an account?</h3>
           <p>
-            Yes. Participants join with a link, code or QR code in their browser and never create an
+            Yes. Participants join with a link, code or QR code in their browser without creating an
             account. Display names are optional, so participants can leave the name blank and ask
             unnamed.
           </p>

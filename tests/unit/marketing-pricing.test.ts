@@ -74,7 +74,7 @@ describe("public pricing offer", () => {
       expect(free, `${capability} must be named as included in Free`).toContain(capability);
     }
     expect(summary(html)).toContain("Premium includes the same features");
-    expect(offer).toMatch(/Premium rooms omit AskOne.* invitations/);
+    expect(offer).toMatch(/Rooms opened on Premium omit AskOne.* invitations/);
     expectBrandingScopes(offer);
     expect(free).not.toMatch(/logo|colours/i);
     expect(summary(html)).toMatch(/participant limits apply separately to each room/i);
@@ -186,7 +186,7 @@ describe("landing claims", () => {
 
   it("names every text the classifier receives on What the AI sees", () => {
     const page = text(renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false })));
-    expect(page).toMatch(/the question text and the room(?:&#x27;|')s name and description go to\s+the model/);
+    expect(page).toMatch(/the question text, the room(?:&#x27;|')s name and up to 300 characters\s+of its description go to the model/);
     expect(page).toMatch(/Display names and new\s+word-cloud answers get a separate check in every room, with only the name or the answer\s+sent; one it refuses is not saved\./);
   });
 

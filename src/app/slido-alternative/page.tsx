@@ -11,7 +11,7 @@ import { COMPETITOR_FACTS_CHECKED, OTHER_TOOLS_CHECKED, SLIDO_FACTS } from "@/li
 import { demoRoomCode } from "@/lib/demo-config";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
-import { MAX_MODERATION_CONTEXT } from "@/lib/moderation-ai";
+import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";

@@ -18,13 +18,13 @@ export type DocsEntry = {
 
 /** Date of the latest update to the shared guides. Some integration references
  *  also show the date their own instructions were last revised. */
-export const DOCS_UPDATED = "11 December 2026";
+export const DOCS_UPDATED = "24 December 2026";
 
 export const DOCS_INDEX = {
   href: "/docs",
   title: "Guides",
   summary: "How to run live Q&A and surveys with AskOne: rooms, participants, surveys, moderation, results, data retention and integrations.",
-  updated: "18 December 2026",
+  updated: "24 December 2026",
 } as const;
 
 /** The product guides, in the order a new host needs them. */

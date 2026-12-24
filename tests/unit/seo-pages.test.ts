@@ -20,6 +20,7 @@ import MentimeterAlternativePage, { metadata as mentimeterMetadata } from "@/app
 import AboutPage, { metadata as aboutMetadata } from "@/app/about/page";
 import sitemap from "@/app/sitemap";
 import { publicFooterGroups } from "@/components/kit/public-navigation";
+import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
 import { COMPETITOR_FACTS_CHECKED, MENTIMETER_FACTS, SLIDO_FACTS } from "@/lib/competitor-facts";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { COMPANY } from "@/lib/legal";
@@ -49,7 +50,9 @@ function walkElements(node: ReactNode, visit: (element: ReactElement<Record<stri
   }
   if (!isValidElement<Record<string, unknown>>(node)) return;
   visit(node);
-  if (node.type === Link) return;
+  // These client components have hooks. The demo-link check only needs to
+  // descend through the server composition to its plain anchor or Next Link.
+  if (node.type === Link || node.type === PublicSignupButton) return;
   if (typeof node.type === "function") {
     const name = node.type.name;
     if (name === "ProductShot" || name === "SurveyShot" || name === "ComparisonTable") return;
@@ -227,12 +230,9 @@ describe("SEO comparison and About pages", () => {
       ...await importOriginal<typeof import("@/lib/limits")>(),
       MAX_QUESTION: 412,
       MAX_SURVEYS_PER_ROOM: 77,
-    }));
-    vi.doMock("@/lib/organization-retention", () => ({ ORGANIZATION_CLOSED_RETENTION_DAYS: 45 }));
-    vi.doMock("@/lib/moderation-ai", async importOriginal => ({
-      ...await importOriginal<typeof import("@/lib/moderation-ai")>(),
       MAX_MODERATION_CONTEXT: 345,
     }));
+    vi.doMock("@/lib/organization-retention", () => ({ ORGANIZATION_CLOSED_RETENTION_DAYS: 45 }));
     vi.doMock("@/lib/ban", async importOriginal => ({
       ...await importOriginal<typeof import("@/lib/ban")>(),
       BAN_DURATION_HOURS: 36,
@@ -262,7 +262,6 @@ describe("SEO comparison and About pages", () => {
     vi.doUnmock("@/lib/plan");
     vi.doUnmock("@/lib/limits");
     vi.doUnmock("@/lib/organization-retention");
-    vi.doUnmock("@/lib/moderation-ai");
     vi.doUnmock("@/lib/ban");
     vi.resetModules();
   });

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest, type NextFetchEvent } from "next/server
 import { EMBED_HEADER, FOLLOW_PRIVACY_HEADER, embedCsp, isEmbedPath, isMeetSurfacePath, isPublicRoomPath, privateFollowSurface } from "@/lib/embed-policy";
 import { refreshMeetHostCookie, refreshZoomHostCookie, setMeetHostCookie, setZoomHostCookie } from "@/lib/zoom-host-cookie";
 import { ZOOM_HOST_SURFACE_HEADER } from "@/lib/zoom-policy";
+import { readSignupSource, SIGNUP_SOURCE_HEADER, signupSourceQuery } from "@/lib/signup-source";
 
 /* Next 16 calls this file `proxy.ts`, not `middleware.ts`.
  *
@@ -28,6 +29,11 @@ const memberProxy = clerkMiddleware((_auth, request) => {
   // root layout loads no Clerk UI there (`isPublicRoomPath`).
   headers.set(EMBED_HEADER, isPublicRoomPath(request.nextUrl.pathname) ? "room" : "web");
   const { pathname, searchParams } = request.nextUrl;
+  headers.delete(SIGNUP_SOURCE_HEADER);
+  if (pathname === "/rooms") {
+    const source = readSignupSource(searchParams, request.nextUrl.hostname);
+    if (source) headers.set(SIGNUP_SOURCE_HEADER, signupSourceQuery(source));
+  }
   headers.set(FOLLOW_PRIVACY_HEADER, privateFollowSurface(pathname, searchParams.get("redirect_url")) ? "1" : "0");
   return NextResponse.next({ request: { headers } });
 }, {
@@ -52,6 +58,7 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
   const policy = embedCsp(nonce, process.env.NODE_ENV === "development", googleSignIn);
   const headers = new Headers(request.headers);
   headers.delete(ZOOM_HOST_SURFACE_HEADER);
+  headers.delete(SIGNUP_SOURCE_HEADER);
   for (const vendor of ["zoom", "meet"] as const) {
     if (request.nextUrl.pathname === `/embed/${vendor}` || request.nextUrl.pathname.startsWith(`/embed/${vendor}/`)) {
       headers.set(ZOOM_HOST_SURFACE_HEADER, vendor);

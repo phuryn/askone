@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { env } from "./env";
 import { FAKE_MODERATION_KEY } from "./env-schema";
+import { MAX_MODERATION_CONTEXT } from "./limits";
 
 export const JEV_MODEL = "typesafe/jev-1.13";
 export const JEV_ENDPOINT = "https://openrouter.ai/api/v1/systemone";
@@ -347,11 +348,9 @@ export function moderationClassifier(): ModerationClassifier {
   return key === FAKE_MODERATION_KEY ? fakeModerationClassifier : new OpenRouterModerationClassifier(key);
 }
 
-/** How much of a room's description the classifier is shown. 300 characters is
- *  a paragraph — enough to know what kind of room this is, which is all the
- *  prompt asks it for. `rooms.description` allows 2,000, and the difference is
- *  billed on every question a room ever receives. */
-export const MAX_MODERATION_CONTEXT = 300;
+/** Defined in `limits.ts`, which public pages can import without this
+ *  server-only module; re-exported here for the classifier and its tests. */
+export { MAX_MODERATION_CONTEXT };
 
 /** Cuts at the last word boundary inside the budget, so the model is never
  *  handed a fragment of a word as the room's subject. Null stays null: a room

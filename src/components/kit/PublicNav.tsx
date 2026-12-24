@@ -12,6 +12,7 @@ import { Overlay } from "./Overlay";
 import { Btn, Lamp, MonoAction } from "./primitives";
 import { publicHeaderGroups, publicHeaderPages } from "./public-navigation";
 import { usePublicSignedIn } from "./usePublicSignedIn";
+import { capturePublicSignupSource, PublicSignupButton } from "./PublicSignupButton";
 
 const SHEET_ID = "public-nav-sheet";
 
@@ -44,11 +45,12 @@ function PublicAccountLinks({ signedIn, sheet = false }: { signedIn: boolean; sh
   const signIn = <a className="lander__link" href="/sign-in">Sign in</a>;
   return <>
     {sheet ? signIn : <div className="site-nav__sign-in">{signIn}</div>}
-    <Btn variant="primary" size={size} tap fullLoad href="/sign-up">Start free</Btn>
+    <PublicSignupButton variant="primary" size={size} tap fullLoad href="/sign-up">Start free</PublicSignupButton>
   </>;
 }
 
 export function PublicNav({ demoCode, initialSignedIn }: { demoCode?: string; initialSignedIn: boolean }) {
+  useEffect(() => { capturePublicSignupSource(); }, []);
   const signedIn = usePublicSignedIn(initialSignedIn);
   const path = usePathname();
   const nav = useRef<HTMLElement>(null);

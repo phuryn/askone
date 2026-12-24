@@ -26,7 +26,7 @@ const sections = {
 } as const;
 
 /** Bump when the instructions change, not when the file does (see /docs/zoom). */
-const GUIDE_UPDATED = "19 December 2026";
+const GUIDE_UPDATED = "24 December 2026";
 
 export const metadata: Metadata = {
   title: docsTitle(GUIDE),
@@ -98,7 +98,7 @@ export default function ChatGptDocsPage() {
           </li>
           <li>
             <strong>Results</strong> &mdash; &ldquo;How did my poll go?&rdquo; returns the survey
-            results and the answered and approved questions from your latest room, so ChatGPT can summarise
+            results and up to 40 answered and approved questions from your latest room, so ChatGPT can summarise
             them or draft a FAQ.
           </li>
           <li>
@@ -120,7 +120,8 @@ export default function ChatGptDocsPage() {
           <li>
             <strong>Read your own questions</strong> &mdash; &ldquo;What happened to the
             questions I asked in room K7Q2MX?&rdquo; returns your own visible questions asked
-            through the plugin, with their statuses, votes, any host comments and the times
+            through the plugin with the same ChatGPT account (questions you asked in a browser or
+            through Claude are separate), with their statuses, votes, any host comments and the times
             asked and marked answered. You can check them after the room closes, until it is deleted.
           </li>
         </ul>

@@ -11,7 +11,7 @@ import { COMPETITOR_FACTS_CHECKED, MENTIMETER_FACTS } from "@/lib/competitor-fac
 import { demoRoomCode } from "@/lib/demo-config";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
-import { MAX_MODERATION_CONTEXT } from "@/lib/moderation-ai";
+import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
@@ -21,8 +21,9 @@ const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().option
 const pageTitle = "Mentimeter Alternative: Free Live Q&A and Polls";
 const heading = "A free Mentimeter alternative for live Q&A, polls and word clouds";
 const description =
-  `Compare AskOne and Mentimeter: Q&A and survey totals in CSV, free AI moderation ` +
-  `and up to ${FREE.participantCap.toLocaleString("en-US")} people per room, no monthly participant cap.`;
+  `AskOne vs Mentimeter: on AskOne ${FREE.planName}, results stay visible after the session, ` +
+  `for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV. AI moderation, ` +
+  `up to ${FREE.participantCap.toLocaleString("en-US")} people per room.`;
 
 export const metadata: Metadata = {
   title: pageTitle,
@@ -104,7 +105,7 @@ export default function MentimeterAlternativePage() {
   return (
     <ProductPage
       title={heading}
-      description="Mentimeter is built for interactive slide decks. If you want live Q&A, polls, ratings, quizzes and word clouds alongside your own slides or video call, with readable Q&A, CSV export and AI moderation included on the free plan, AskOne is built for that job."
+      description={`Mentimeter’s free accounts created since 4 November 2026 hide some results until you upgrade. On AskOne ${FREE.planName}, your results stay visible after the session, for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV, with live Q&A, polls, ratings, quizzes and word clouds alongside your own slides or video call, and AI moderation included.`}
       primary={{ href: "/sign-up", label: "Start free" }}
       supporting={supporting}
       closingSupporting={closingSupporting}
@@ -132,7 +133,7 @@ export default function MentimeterAlternativePage() {
         <ReadingText>
           <h2>What changes when you use AskOne instead of Mentimeter</h2>
 
-          <h3>Results stay readable after the session, and export as CSV on Free</h3>
+          <h3>Your results stay visible after the session, for {ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV on Free</h3>
           <p>
             Mentimeter now has two free plans depending on when you signed up (per Mentimeter&rsquo;s
             help centre, though its public plans page still shows only &ldquo;50&rdquo; participants

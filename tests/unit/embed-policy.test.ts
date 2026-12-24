@@ -4,6 +4,7 @@ import { unstable_getResponseFromNextConfig } from "next/experimental/testing/se
 import nextConfig from "../../next.config";
 import { EMBED_ANCESTORS, EMBED_HEADER, embedCsp, GOOGLE_IDENTITY, isEmbedPath, isMeetSurfacePath, isPublicRoomPath } from "@/lib/embed-policy";
 import { ZOOM_HOST_SURFACE_HEADER } from "@/lib/zoom-policy";
+import { SIGNUP_SOURCE_HEADER } from "@/lib/signup-source";
 
 const mocks = vi.hoisted(() => ({ clerk: vi.fn(), policy: null as unknown }));
 vi.mock("server-only", () => ({})); // Node unit harness, real server cookie/bootstrap logic.
@@ -17,6 +18,29 @@ import { GET as installed } from "@/app/embed/zoom/install/route";
 const event = {} as NextFetchEvent;
 beforeEach(() => { mocks.clerk.mockClear(); vi.stubEnv("ZOOM_CLIENT_SECRET", ""); });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("sign-up source request header", () => {
+  const forwarded = `x-middleware-request-${SIGNUP_SOURCE_HEADER}`;
+  it("replaces a supplied header with bounded labels from the member home URL", async () => {
+    const response = await proxy(new NextRequest(
+      "https://askone.org/rooms?signup_utm_source=NEWS&signup_utm_medium=a%40b&signup_referrer_domain=www.example.com&signup_landing_path=%2Fr%2FSECRET",
+      { headers: { [SIGNUP_SOURCE_HEADER]: "signup_utm_source=forged" } },
+    ), event);
+    expect(Object.fromEntries(new URLSearchParams(response!.headers.get(forwarded)!))).toEqual({
+      signup_utm_source: "news", signup_utm_medium: "other",
+      signup_referrer_domain: "example.com", signup_landing_path: "other",
+    });
+    expect(response!.headers.get(SIGNUP_SOURCE_HEADER)).toBeNull();
+  });
+  it.each(["/rooms", "/pricing?signup_utm_source=news", "/keep?signup_utm_source=news",
+    "/follow?signup_utm_source=news", "/rooms/ABC123?signup_utm_source=news", "/embed/meet?signup_utm_source=news"])
+  ("strips a supplied header on %s where there is no attributed /rooms return", async path => {
+    const response = await proxy(new NextRequest(`https://askone.org${path}`, {
+      headers: { [SIGNUP_SOURCE_HEADER]: "signup_utm_source=forged" },
+    }), event);
+    expect(response!.headers.get(forwarded)).toBeNull();
+  });
+});
 
 describe("the iframe boundary", () => {
   it("drops installation query credentials without accepting them as identity or room state", () => {

@@ -486,6 +486,40 @@ export type Database = {
         Update: { day?: string; variant?: string; placement?: string; destination?: string; count?: number }
         Relationships: []
       }
+      signup_source_daily_totals: {
+        Row: {
+          count: number
+          day: string
+          landing_path: string
+          origin: string
+          referrer_domain: string
+          utm_campaign: string
+          utm_medium: string
+          utm_source: string
+        }
+        ComputedFields: never
+        Insert: {
+          count: number
+          day: string
+          landing_path: string
+          origin: string
+          referrer_domain: string
+          utm_campaign: string
+          utm_medium: string
+          utm_source: string
+        }
+        Update: {
+          count?: number
+          day?: string
+          landing_path?: string
+          origin?: string
+          referrer_domain?: string
+          utm_campaign?: string
+          utm_medium?: string
+          utm_source?: string
+        }
+        Relationships: []
+      }
       rooms: {
         Row: {
           ai_question_allowance: number | null
@@ -1359,6 +1393,33 @@ export type Database = {
       count_room_offer: {
         Args: { p_variant: string; p_placement: string; p_destination: string }
         Returns: undefined
+      }
+      create_organization_workspace: {
+        Args: {
+          p_landing_path: string
+          p_org_id: string
+          p_origin: string
+          p_referrer_domain: string
+          p_utm_campaign: string
+          p_utm_medium: string
+          p_utm_source: string
+        }
+        Returns: {
+          clerk_org_id: string | null
+          clerk_user_id: string | null
+          created_at: string
+          creation_origin: string | null
+          id: string
+          kind: string
+          last_answers_by_email: boolean | null
+          zoom_user_hash: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workspaces"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       join_room_with_offer: {
         Args: { p_room_id: string; p_token_hash: string; p_variant: string }

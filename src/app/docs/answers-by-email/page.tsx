@@ -78,7 +78,8 @@ export default function AnswersByEmailPage() {
       </p>
       <p>
         Closing a room never sends answers. If anyone is still waiting for a written answer or an email,
-        AskOne tries once to email a short reminder to the member who closes the room.
+        AskOne tries once to email a short reminder to the member who closes the room in the browser.
+        Closing through the API, Claude or ChatGPT sends no reminder.
       </p>
     </DocsSection>
     <GuideShot scene="email-waiting" />
@@ -97,7 +98,7 @@ export default function AnswersByEmailPage() {
       <p>
         Check the room and verified email address, then choose <strong>{email.confirm}</strong>.
         You’ll follow all the questions you ask from this browser in this room, both before and
-        after you confirm. Questions from another browser or phone aren’t included.
+        after you confirm. Questions asked from another browser or device, or through an AI assistant, aren’t included.
       </p>
     </DocsSection>
     <GuideShot scene="follow-offer" />

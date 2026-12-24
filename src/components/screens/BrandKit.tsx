@@ -40,7 +40,7 @@ export function BrandKit({ facts }: { facts: ReturnType<typeof readBrandFacts> }
         <ReadingText>
           <h2>Using the AskOne logo</h2>
           <Stack>{BRAND_USAGE.slice(1).map(rule => <p key={rule}>{rule}</p>)}</Stack>
-          <p>Right-click the AskOne logo on askone.org to open its download and copy menu.</p>
+          <p>In a desktop browser, right-click the AskOne logo on askone.org to open its download and copy menu.</p>
         </ReadingText>
       </Lander>
     </main>

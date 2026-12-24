@@ -128,7 +128,9 @@ export default function PublishASurveyPage() {
             <li>
               <strong>After answering, with results shared</strong>: the results so far. While a poll,
               quiz or rating is live, only people who have answered it see them, and the projector
-              shows them when you close it, unless another survey is still live (below).
+              shows them when you close it, unless another survey is still live (below). For a blind
+              poll, keep results private until you close it: shared live totals reach the browser
+              before the person answers, even though the screen shows them only after.
             </li>
             <li>
               <strong>After answering, with results not shared</strong>: their own answer, and a note

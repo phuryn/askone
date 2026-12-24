@@ -6,6 +6,11 @@ export const MAX_QUESTION = 300;
 export const MAX_DISPLAY_NAME = 24;
 export const MAX_ROOM_NAME = 80;
 export const MAX_ROOM_DESCRIPTION = 2000;
+/** How much of a room's description the classifier is shown. 300 characters is
+ *  a paragraph — enough to know what kind of room this is, which is all the
+ *  prompt asks it for. `rooms.description` allows 2,000, and the difference is
+ *  billed on every question a room ever receives. Public pages quote it. */
+export const MAX_MODERATION_CONTEXT = 300;
 /** Long enough for a real paragraph or two, short enough that the same answer
  *  can render in full on a 390px phone and on the projector without either
  *  surface truncating it or putting the answer itself in a scroll box. A room

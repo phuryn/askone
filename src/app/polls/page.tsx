@@ -5,6 +5,7 @@ import { PairedShots, ReadingText } from "@/components/kit/Reading";
 import { ProductPage } from "@/components/screens/ProductPage";
 import { SurveyShot } from "@/components/screens/SurveyShot";
 import { apiCreateSurveyInput } from "@/lib/api-contract";
+import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 
 const title = "Polls, quizzes and word clouds";
 const description = "Put a question to everyone in the room. People answer on their phones, and you decide when to share what they said.";
@@ -41,7 +42,7 @@ export default function PollsPage() {
 
     <ReadingText>
       <h2>Results and export</h2>
-      <p>The closed room’s Report gives members the survey counts, including results kept private from the audience. Organization administrators can export the aggregate results as CSV.</p>
+      <p>The closed room’s Report gives members the survey counts, including results kept private from the audience. Organization administrators can export the aggregate results as CSV. A closed room is deleted after {ORGANIZATION_CLOSED_RETENTION_DAYS} days, so export what you want to keep.</p>
       <p><Link href="/docs/survey-results">Guide to viewing and exporting survey results</Link></p>
     </ReadingText>
   </ProductPage>;

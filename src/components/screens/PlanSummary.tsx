@@ -16,7 +16,7 @@ export function PlanSummary() {
         {PREMIUM.planName} includes the same features with up to {PREMIUM.openRoomLimit} open{" "}
         {PREMIUM.openRoomLimit === 1 ? "room" : "rooms"} at a time and{" "}
         {PREMIUM.participantCap.toLocaleString("en-US")} participants per room. Premium gives you {PREMIUM_BRANDING_OFFER}.{" "}
-        Premium rooms omit AskOne&rsquo;s invitations.{" "}
+        Rooms opened on Premium omit AskOne&rsquo;s invitations.{" "}
         Participant limits apply{" "}
         separately to each room; there is no monthly participant pool or monthly reset, and the open-room{" "}
         limits above still apply. AI moderation is included on every plan, within fair use. One plan covers the whole organization; nobody pays per presenter.

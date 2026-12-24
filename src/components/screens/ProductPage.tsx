@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { Btn, Lander, LanderCta, LanderFine, LanderLede, LanderTitle } from "@/components/kit";
 import { ButtonBlock, ProductHero, ReadingFlow } from "@/components/kit/Reading";
 import { PublicLayout } from "./PublicLayout";
+import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
 
 export type ProductLink = { href: string; label: string };
 
 function PageLink({ href, label, primary }: ProductLink & { primary?: boolean }) {
+  if (href === "/sign-up") return <PublicSignupButton variant={primary ? "primary" : "ghost"} tap href={href}>{label}</PublicSignupButton>;
   const external = !href.startsWith("/");
   return <Btn variant={primary ? "primary" : "ghost"} tap href={href} fullLoad={external || href.startsWith("/r/")}
     target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>

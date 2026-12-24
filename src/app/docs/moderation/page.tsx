@@ -50,8 +50,9 @@ export default function ModerationPage() {
       }}
       intro={<>
         <p>
-          Every room has one of three moderation settings, chosen when the room is created and
-          changeable at any time. Whichever it is, administrators and moderators can act on any
+          Every organization room has one of three moderation settings, chosen when the room is created and
+          changeable at any time. A room started from Zoom, Google Meet, Google Slides or ChatGPT without
+          an AskOne account always uses AI until you keep it in your organization. Whichever it is, administrators and moderators can act on any
           question. Display names and new word-cloud responses are screened in every room.
         </p>
       </>}
@@ -184,8 +185,9 @@ export default function ModerationPage() {
             ban ends.
           </p>
           <p>
-            Participants have no accounts, so a ban applies to the browser they took part from &mdash;
-            the same anonymous identity that counts their vote once. A banned participant is told they
+            A ban applies to the identity the participant took part with: the browser they used &mdash;
+            the same anonymous identity that counts their vote once &mdash; or the ChatGPT or AskOne
+            account they asked through from an AI assistant. A banned participant is told they
             cannot take part right now, and when they can again.
           </p>
         </GuideStep>

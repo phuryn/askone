@@ -94,7 +94,7 @@ describe("product-page claims", () => {
     expect(actions).toContain(".classifyName({ name: parsed.data })");
     expect(wordCloudModerationRequest({ response: "Example", room: "Private", survey: "Prompt" } as never).state).toEqual({ response: "Example" });
     expect(actions).toContain(".classifyWordCloud({ response })");
-    expect(page).toMatch(/model gets the question text and the room's name and description\. No participant name, cookie or IP address/);
+    expect(page).toMatch(/model gets the question text, the room's name and up to 300 characters of its description\. No participant name, cookie or IP address/);
     expect(page).toMatch(/Anything held back stays available for human review.*Display names and new word-cloud answers are screened in every room.*receives only the name or the answer\. A refused name or answer is not saved, and a clearly offensive name also pauses naming for that person for 24 hours/);
     expect(page).toContain(normalise(AI_MODERATION_MEASUREMENT));
     expect(page).not.toMatch(/topicality|judges? (?:whether|if) .*on.topic|\b(?:1[,.]?000|10[,.]?000)\b|ai_questions_\d+/i);

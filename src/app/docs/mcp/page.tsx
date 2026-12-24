@@ -351,7 +351,7 @@ export default function McpPage() {
         </ul>
         <p>Give the agent the room code or link. These tools require signing in through OAuth. Your question appears
           without a name. The room&rsquo;s hosts and moderators never see your account or email. Use the same
-          account to read your questions later, including after the room closes while it survives.</p>
+          account to read your questions later (questions asked in a browser or through ChatGPT are separate), including after the room closes while it survives.</p>
       </DocsSection>
 
       <DocsSection {...sections.limits}>

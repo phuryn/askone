@@ -5,6 +5,7 @@ import { RoomBrandStyle } from "@/components/RoomBrandStyle";
 import { showBrandBanner } from "@/lib/branding";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
 import { currentWorkspace, listRooms } from "@/lib/rooms";
+import { hasSignupSource, withoutSignupSource } from "@/lib/signup-source";
 import { memberBrand, workspaceBrand } from "@/lib/workspace-brand";
 
 /** The console shows counts that move while the host watches them. */
@@ -28,11 +29,17 @@ const SIGN_IN = "/sign-in?redirect_url=%2Frooms";
  *
  *  A moderator lands here too — `room:read` is the permission, and the controls
  *  that open and close rooms are gated separately on `room:manage`. */
-export default async function RoomsPage({ searchParams }: { searchParams: Promise<{ after?: string; new?: string }> }) {
+export default async function RoomsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
-  const cursor = query.after ?? null;
+  const cursor = typeof query.after === "string" ? query.after : null;
   const current = await currentWorkspace();
   if (!current) redirect(SIGN_IN);
+  // The sign-up source rides here in the return address only so that the
+  // first render can count it (`callerWorkspace`, through the proxy's header).
+  // It has been counted by now, so drop it before anything renders: the
+  // dashboard's address, its history entry and Clarity's page address never
+  // carry it beside the member's own rooms.
+  if (hasSignupSource(query)) redirect(withoutSignupSource(query));
   const maySeeBanner = showBrandBanner(current.view.canManage, current.entitlements.branding, null, null);
   const [rooms, branding, brand] = await Promise.all([
     listRooms(cursor, current),

@@ -85,7 +85,7 @@ export default function ClaudeDocsPage() {
           For example, try &ldquo;Send my question to the speaker in room K7Q2MX: where can I find the slides?&rdquo;
           Claude can report whether the question is live, waiting for the host, or not accepted.</p>
         <p>Ask Claude what happened to your questions in that room to read your own visible questions, their votes,
-          status and any written host replies. Use the same AskOne account you used to ask. Your question appears without a name.
+          status and any written host replies. Use the same AskOne account you used to ask; questions you asked in a browser or through ChatGPT are separate. Your question appears without a name.
           The room&rsquo;s hosts and moderators never see your account or email.</p>
       </DocsSection>
 

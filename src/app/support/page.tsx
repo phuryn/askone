@@ -36,13 +36,13 @@ export default function SupportPage() {
             <>
               Write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Include the room&rsquo;s
               six-character code if your question is about a room, and where you use AskOne: in a
-              browser, in Zoom, in Google Meet, in Google Slides or in ChatGPT.
+              browser, in Zoom, in Google Meet, in Google Slides, in ChatGPT or in Claude.
             </>
           ) : (
             <>
               Write to {COMPANY.name}, {ADDRESS_LINE}. Include the room&rsquo;s six-character code if
               your question is about a room, and where you use AskOne: in a browser, in Zoom, in
-              Google Meet, in Google Slides or in ChatGPT.
+              Google Meet, in Google Slides, in ChatGPT or in Claude.
             </>
           )}
         </p>

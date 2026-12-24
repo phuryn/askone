@@ -6,6 +6,7 @@ import { ProductShot } from "@/components/screens/ProductShot";
 import { docsEntry } from "@/lib/docs";
 import { MAX_QUESTION } from "@/lib/limits";
 import { FREE, PREMIUM } from "@/lib/plan";
+import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 
 const title = "Live Q&A";
 const description = "Collect questions from your audience, let people vote for what they want answered, and put the live queue on a separate wall.";
@@ -37,7 +38,7 @@ export default function LiveQaPage() {
     <LanderSection>
       <ReadingText>
         <h2>Pick up the questions after the session</h2>
-        <p>When an administrator closes the room, asking and voting stop. People with the link can still read approved and answered questions. Members can see participation and question totals in the closed room’s Report, and administrators can export the Q&amp;A as CSV.</p>
+        <p>When an administrator closes the room, asking and voting stop. People with the link can still read approved and answered questions until the room is deleted, {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes. Members can see participation and question totals in the closed room’s Report, and administrators can export the Q&amp;A as CSV.</p>
       </ReadingText>
       <ProductShot scene="report" />
     </LanderSection>

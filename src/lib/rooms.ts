@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { demoRoomCode } from "./demo-config";
 import { answerTransport } from "./answer-mail/transport";
 import { answerCounts, type AnswerCounts } from "./answer-mail/send";
@@ -26,6 +27,7 @@ import { toPublicSurvey, toSharedSurvey, type PublicSurvey, type Survey } from "
 import { ROOM_PAGE_SIZE, type AudienceRoomView, type FeedKey, type FeedRead, type ParticipantWaitingState, type SharedFeedRow } from "./room-feed";
 import type { Entitlements } from "./plan";
 import { currentCaller, currentEntitlements } from "./session";
+import { readSignupSource, SIGNUP_SOURCE_HEADER, UNKNOWN_SIGNUP_SOURCE } from "./signup-source";
 import { visitorTokenHash } from "./visitor";
 import { memberBrand } from "./workspace-brand";
 
@@ -273,13 +275,23 @@ export async function callerWorkspace(caller: Caller, origin: "web" | "mcp_oauth
   if (existing.error) throw existing.error;
   if (existing.data) return existing.data;
 
-  const created = await db()
-    .from("workspaces")
-    .insert({ kind: "organization", clerk_org_id: orgId, creation_origin: origin })
-    .select(WORKSPACE_COLUMNS)
-    .single();
+  // The proxy derives these labels from the /rooms URL before any render
+  // begins. Whichever render first creates the workspace sees that input.
+  const source = origin === "web"
+    ? readSignupSource(new URLSearchParams((await headers()).get(SIGNUP_SOURCE_HEADER) ?? ""))
+    : null;
+  const labels = source ?? UNKNOWN_SIGNUP_SOURCE;
+  const created = await db().rpc("create_organization_workspace", {
+    p_org_id: orgId, p_origin: origin,
+    p_utm_source: labels.utm_source, p_utm_medium: labels.utm_medium,
+    p_utm_campaign: labels.utm_campaign, p_referrer_domain: labels.referrer_domain,
+    p_landing_path: labels.landing_path,
+  });
 
-  if (created.data) return created.data;
+  if (created.data) {
+    const { id, kind, clerk_org_id } = created.data;
+    return { id, kind, clerk_org_id };
+  }
 
   // Two first requests at once: the unique index decided, so read the winner.
   const raced = await db()

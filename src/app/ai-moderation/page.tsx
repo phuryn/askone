@@ -5,6 +5,7 @@ import { ProductPage } from "@/components/screens/ProductPage";
 import { ProductShot } from "@/components/screens/ProductShot";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
+import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 
 const title = "AI moderation";
 const description = "Screen incoming questions for abuse and spam before they reach the room. You and your moderators decide what to put back on screen.";
@@ -33,7 +34,7 @@ export default function AiModerationPage() {
 
     <ReadingText>
       <h2>What the AI sees</h2>
-      <p>On the AI setting, the model gets the question text and the room’s name and description. No participant name, cookie or IP address goes with the question. Anything held back stays available for human review, including when the AI is unavailable.</p>
+      <p>On the AI setting, the model gets the question text, the room’s name and up to {MAX_MODERATION_CONTEXT} characters of its description. No participant name, cookie or IP address goes with the question. Anything held back stays available for human review, including when the AI is unavailable.</p>
       <p>Display names and new word-cloud answers are screened in every room, including rooms with question moderation off. Each check receives only the name or the answer. A refused name or answer is not saved, and a clearly offensive name also pauses naming for that person for 24 hours.</p>
       <p>{AI_MODERATION_MEASUREMENT}</p>
     </ReadingText>
