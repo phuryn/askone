@@ -11,6 +11,13 @@ import { FREE } from "@/lib/plan";
 
 export const PUBLIC_REPOSITORY = "https://github.com/phuryn/askone";
 
+/* AskOne's public review profiles, linked from /about's How to reach us: G2
+ * (approved 14 December 2026) and Toolradar (listed the same day). */
+export const REVIEW_PROFILES = [
+  { name: "G2", href: "https://www.g2.com/products/askone/reviews" },
+  { name: "Toolradar", href: "https://toolradar.com/tools/askone" },
+] as const;
+
 /* The `askone-mcp` release that carries the Claude Desktop bundle. App releases
  * (`l53-…`) are GitHub's Latest and carry no bundle, so nothing links
  * `releases/latest` for it (round 15, 2026-12-13: the guide's link opened L52).
@@ -32,7 +39,7 @@ function organizationNode(site: URL) {
     url: home,
     logo: { "@type": "ImageObject" as const, url: new URL("/apple-icon", site).href, width: 180, height: 180 },
     parentOrganization: { "@type": "Organization" as const, name: COMPANY.name },
-    sameAs: [PUBLIC_REPOSITORY],
+    sameAs: [PUBLIC_REPOSITORY, ...REVIEW_PROFILES.map(profile => profile.href)],
   };
 }
 

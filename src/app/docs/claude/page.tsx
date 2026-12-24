@@ -28,7 +28,7 @@ export default function ClaudeDocsPage() {
   return (
     <DocsGuide
       entry={GUIDE}
-      updated="19 December 2026"
+      updated="24 December 2026"
       details={{
         facts: {
           who: "Anyone with an AskOne account. Host tools require an organization administrator.",

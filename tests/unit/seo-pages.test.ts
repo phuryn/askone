@@ -299,6 +299,9 @@ describe("SEO comparison and About pages", () => {
     for (const href of [STATUS_PAGE_URL, ISSUE_TRACKER_URL, PUBLIC_REPOSITORY, "/docs", "/support", "/privacy", "/terms"]) {
       expect(links(withEmail)).toContain(href);
     }
+    // Every sameAs profile is a link a visitor can follow from /about (structured-data.ts: no field the site does not show).
+    const organization = homeStructuredData(new URL("https://askone.test"))["@graph"].find(n => n["@type"] === "Organization")!;
+    for (const href of (organization as { sameAs: string[] }).sameAs) expect(links(withEmail)).toContain(href);
 
     // Structured data on /about only: AboutPage targeting the homepage's Organization @id.
     const ldBlocks = [...withEmail.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];

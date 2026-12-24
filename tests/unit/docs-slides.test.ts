@@ -92,7 +92,7 @@ describe("the Slides guide agrees with the privacy inventory", () => {
     for (const claim of ["keeps a keyed hash", "a temporary access token", "stores neither",
       "title Google sends is discarded", "Presentation data is never sent to AI moderation"]) expect(guide).toContain(claim);
     expect(links(privacyHtml)).toContain("https://developers.google.com/terms/api-services-user-data-policy");
-    expect(LEGAL_UPDATED).toBe("19 December 2026");
+    expect(LEGAL_UPDATED).toBe("24 December 2026");
     expect(privacy).toContain("Google Meet, Google Slides or ChatGPT");
   });
 

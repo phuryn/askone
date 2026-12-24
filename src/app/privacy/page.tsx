@@ -551,6 +551,9 @@ export default function PrivacyPage() {
         <p data-click-counts>
           <strong>Click counts.</strong> We count how often some pages, buttons and links are used, and we
           may show different visitors different versions of a page to learn which works better.
+          We also count new organization workspaces each day by the campaign tags, referring website
+          and public page a visitor first arrived through, with no account, workspace or browser
+          identifier kept beside those totals.
           These are daily totals that identify no one, and they never include what anyone asks,
           answers or votes in a room.
         </p>

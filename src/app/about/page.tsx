@@ -16,7 +16,7 @@ import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention
 import { FREE, PREMIUM } from "@/lib/plan";
 import { siteUrl } from "@/lib/site-url";
 import { ISSUE_TRACKER_URL, STATUS_PAGE_URL } from "@/lib/status-page";
-import { ABOUT_DESCRIPTION, aboutStructuredData, jsonLd, PUBLIC_REPOSITORY } from "@/lib/structured-data";
+import { ABOUT_DESCRIPTION, aboutStructuredData, jsonLd, PUBLIC_REPOSITORY, REVIEW_PROFILES } from "@/lib/structured-data";
 import { ZOOM_LIFETIME_SENTENCE } from "@/lib/zoom-policy";
 
 const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().options.map(option => option.value);
@@ -199,6 +199,11 @@ export default function AboutPage() {
                 Status page
               </a>{" "}
               to see if AskOne is up.
+            </li>
+            <li>
+              <strong>Reviews:</strong> Write a review of AskOne on{" "}
+              <a href={REVIEW_PROFILES[0].href} target="_blank" rel="noopener noreferrer">{REVIEW_PROFILES[0].name}</a> or{" "}
+              <a href={REVIEW_PROFILES[1].href} target="_blank" rel="noopener noreferrer">{REVIEW_PROFILES[1].name}</a>.
             </li>
             <li>
               <strong>Help and setup guides:</strong> Read the step-by-step{" "}

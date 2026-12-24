@@ -98,6 +98,9 @@ it("discloses variant copy and aggregate clicks in the participant policy", () =
   expect(disclosure).toMatch(/count how often some pages, buttons and links are used/);
   expect(disclosure).toMatch(/different visitors different versions of a page/);
   expect(disclosure).toMatch(/daily totals that identify no one/);
+  // Sign-up source totals (L64, 20261224100000): what is counted, and that nothing identifying sits beside it.
+  expect(disclosure).toMatch(/new organization workspaces each day by the campaign tags, referring website and public page a visitor first arrived through/);
+  expect(disclosure).toMatch(/no account, workspace or browser identifier kept beside those totals/);
   // Generic on purpose (Pawel, 2026-12-13): the page names no feature.
   expect(disclosure).not.toMatch(/footer|offer|Claude|ChatGPT/);
   const migration = readFileSync("supabase/migrations/20261213231000_audience_offer.sql", "utf8");
@@ -105,5 +108,5 @@ it("discloses variant copy and aggregate clicks in the participant policy", () =
   expect(totals?.trim().split("\n").map(line => line.trim().split(" ")[0])).toEqual(["day", "variant", "placement", "destination", "count"]);
   const room = readFileSync("src/components/screens/RoomPage.tsx", "utf8");
   expect(room).toContain('analytics.clarity?.("set", "offer", offer)');
-  expect(html).toContain("19 December 2026");
+  expect(html).toContain("24 December 2026");
 });

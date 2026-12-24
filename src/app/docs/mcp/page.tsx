@@ -206,7 +206,7 @@ const API_SURVEY_SAMPLE = `{
 export default function McpPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="19 December 2026"
+      entry={GUIDE} updated="24 December 2026"
       details={{
         facts: {
           who: "Anyone with an AskOne account can connect. Host tools require an organization administrator or API token.",

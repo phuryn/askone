@@ -109,8 +109,10 @@ export default function TermsPage() {
           until an administrator or moderator approves it. AI moderation classifies it first and
           holds uncertain questions, and any using a word on our short list of known offensive words, for a person; model rejections remain reversible by a moderator.
           With moderation off, every question is visible the moment it is asked. Turning moderation off makes the questions already waiting
-          visible to everyone in the room, including on the projector; turning it on holds only new
-          questions and leaves what has already been approved visible. Automated moderation can make
+          visible to everyone in the room, including on the projector. Turning on human moderation holds
+          only new questions; turning on AI moderation reviews new questions and, once the workspace
+          confirms, the questions already waiting. Either leaves what has already been approved visible.
+          Automated moderation can make
           mistakes; the workspace that owns a room is responsible for what is
           shown in it, whether or not it approves questions first, including any decision to reject
           a question or ban a participant.

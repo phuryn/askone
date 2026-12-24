@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export default function AnswersByEmailPage() {
   return <DocsGuide
     entry={GUIDE}
-    updated="18 December 2026"
+    updated="24 December 2026"
     details={{
       facts: {
         who: "Room admins, moderators and askers",

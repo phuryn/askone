@@ -28,4 +28,4 @@ export const DPA = {
 
 /** Last substantive change to the terms and the policy. Bump it when the text
  *  changes, not when the file does. */
-export const LEGAL_UPDATED = "19 December 2026";
+export const LEGAL_UPDATED = "24 December 2026";
