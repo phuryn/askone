@@ -86,6 +86,7 @@ describe("the Invite participants guide states the enforced facts", () => {
   });
 
   it("says letter case does not matter, which is how the room is looked up", () => {
+    expect(links(html)).toContain("/join");
     expect(guide).toContain("Upper or lower case both work");
     expect(source("src/lib/rooms.ts")).toContain('.eq("code", code.toUpperCase())');
   });

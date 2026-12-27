@@ -80,7 +80,7 @@ describe("SiteNav", () => {
     expect(sheet).not.toMatch(/<(details|summary)\b/);
   });
 
-  it.each(["/pricing", "/docs", "/live-qa", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
+  it.each(["/pricing", "/docs", "/live-qa", "/join", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
     const markup = full(path);
     const markedLinks = [...markup.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(([anchor]) => hrefs(anchor)[0]);
     expect(markedLinks).toEqual([path, path]);
@@ -100,6 +100,9 @@ describe("SiteNav", () => {
     const { bar, panels, sheet } = parts(markup);
     const [product, integrations, resources] = publicFooterGroups(demoCode);
     const expected = [product.links.filter(({ href }) => href !== "/pricing"), integrations.links];
+    expect(hrefs(panels[0]).at(-1)).toBe("/join");
+    expect(panels[0]).toContain("Have a code from a session? Enter it here.");
+    expect(sheet).toMatch(/href="\/join"[^>]*>Join with a code</);
     expect(panels.map(hrefs)).toEqual(expected.map(group => group.map(({ href }) => href)));
     expect(panels.map(panel => [...panel.matchAll(/class="site-nav__description"[^>]*>([^<]+)</g)].length)).toEqual(expected.map(group => group.length));
     expect(hrefs(sheet).slice(1, -2)).toEqual([...expected.flatMap(group => group.map(({ href }) => href)), "/pricing", "/docs"]);
@@ -153,7 +156,7 @@ describe("PublicLayout owns the frame of the reading pages", () => {
   it("finds the layout's own Screen, so the absences below are not vacuous", () => {
     expect(readFileSync("src/components/screens/PublicLayout.tsx", "utf8")).toMatch(SCREEN);
   });
-  it.each(["src/app/docs", "src/app/privacy", "src/app/terms", "src/app/support"].flatMap(pages))("%s renders no Screen of its own", file => {
+  it.each(["src/app/docs", "src/app/privacy", "src/app/terms", "src/app/support", "src/app/join"].flatMap(pages))("%s renders no Screen of its own", file => {
     expect(readFileSync(file, "utf8")).not.toMatch(SCREEN);
   });
 });

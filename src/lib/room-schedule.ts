@@ -113,5 +113,5 @@ export function sessionInvite(name: string, code: string, url: string,
     : `every ${repeat === "2weeks" ? "second " : ""}${weekday} at ${time}, next on ${day}`;
   const link = url.replace(/^https?:\/\//, "");
   const home = new URL(url).host;
-  return `${name}: ${when}. Ask and vote from your phone at ${link}, or go to ${home} and enter ${code}. No account needed.`;
+  return `${name}: ${when}. Ask and vote from your phone at ${link}, or go to ${home}/join and enter ${code}. No account needed.`;
 }

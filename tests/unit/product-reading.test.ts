@@ -22,7 +22,7 @@ vi.mock("@/lib/plan", async importOriginal => {
 
 describe("public pictures", () => {
   it.each(["phone", "window", "wall", "meeting", "zoom-wall", "meet-stage", "meet-host", "anonymous-host", "chat", "mcp-transcript",
-    "slide", "join-wall", "report", "rooms", "create", "prepared"] as const)(
+    "slide", "join-wall", "join-code", "report", "rooms", "create", "prepared"] as const)(
     "%s is an inert, captioned picture with no outline or navigation",
     scene => {
       const html = renderToStaticMarkup(createElement(ProductShot, { scene }));

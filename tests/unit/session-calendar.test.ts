@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeJoinCode } from "@/lib/join-code";
 import { sessionCalendar } from "@/lib/session-calendar";
 import { nextSessionHint, sessionInvite } from "@/lib/room-schedule";
 
@@ -12,10 +13,19 @@ describe("session sharing", () => {
   it("uses the saved wall time, repeat, code and link in the invite", () => {
     expect(sessionInvite(name, code, url, startsAt, startsTz, "2weeks")).toBe(
       "Planning: every second Friday at 10:00 (Europe/Warsaw), next on Friday, January 8, 2027. " +
-      "Ask and vote from your phone at askone.org/r/ABC234, or go to askone.org and enter ABC234. No account needed.",
+      "Ask and vote from your phone at askone.org/r/ABC234, or go to askone.org/join and enter ABC234. No account needed.",
     );
     expect(nextSessionHint({ startsAt, startsTz, repeat: "2weeks", autoOpen: true, carryOver: false }))
       .toBe("Fri, Jan 8, 10:00 · every 2 weeks · opens by itself");
+  });
+
+  it("sends people with only the code to the same deployment as the room link", () => {
+    expect(sessionInvite(name, code, "http://localhost:3101/r/ABC234", startsAt, startsTz, "none"))
+      .toContain("go to localhost:3101/join and enter ABC234.");
+  });
+
+  it("finds the room link if someone pastes the whole invite", () => {
+    expect(normalizeJoinCode(sessionInvite(name, code, url, startsAt, startsTz, "none"))).toBe(code);
   });
 
   it("includes the zone and escapes and folds a room name as one calendar property", () => {

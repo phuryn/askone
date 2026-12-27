@@ -149,6 +149,20 @@ export function FieldLine(props: ComponentProps<"input">) {
   return <input className="field__input" {...props} />;
 }
 
+/** A single code and its submit button. Keep the hint or refusal next to the input. */
+export function CodeField({ id, name, label, defaultValue, hint, error, children }: {
+  id: string; name: string; label: string; defaultValue?: string; hint: string; error?: string; children: ReactNode;
+}) {
+  return <div className="field__group field__group--code">
+    <label className="label" htmlFor={id}>{label}</label>
+    <FieldLine type="text" id={id} name={name} defaultValue={defaultValue} autoComplete="off"
+      autoCapitalize="characters" spellCheck={false} enterKeyHint="go"
+      autoFocus={!!error} aria-invalid={error ? true : undefined} aria-describedby={`${id}-note`} />
+    <FieldHint id={`${id}-note`}>{error ? <FieldError>{error}</FieldError> : hint}</FieldHint>
+    {children}
+  </div>;
+}
+
 export function FieldSelect(props: ComponentProps<"select">) {
   return <select className="field__input" {...props} />;
 }

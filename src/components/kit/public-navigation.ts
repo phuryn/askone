@@ -19,6 +19,7 @@ const productLinks: MenuDestination[] = [
   { label: "Custom branding", href: "/custom-branding", description: "Make the room look like yours with Premium." },
 ];
 const product = { id: "product", heading: "Product", links: productLinks };
+const join = { label: "Join with a code", href: "/join", description: "Have a code from a session? Enter it here." };
 
 // Short versions of the destination pages' descriptions, keyed by their routes.
 const integrationDescriptions: Record<(typeof INTEGRATION_LINKS)[number]["href"], string> = {
@@ -42,14 +43,14 @@ function demoLink(demoCode?: string): MenuDestination[] {
 
 export function publicHeaderGroups(demoCode?: string) {
   return [
-    { ...product, links: [...product.links, ...demoLink(demoCode)] },
+    { ...product, links: [...product.links, ...demoLink(demoCode), join] },
     worksWith,
   ];
 }
 
 export function publicFooterGroups(demoCode?: string): { heading: string; links: Destination[] }[] {
   return [
-    { ...product, links: [...product.links, pricing, ...demoLink(demoCode)] },
+    { ...product, links: [...product.links, pricing, ...demoLink(demoCode), join] },
     worksWith,
     {
       heading: "Resources",

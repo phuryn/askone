@@ -20,6 +20,8 @@ vi.mock("@clerk/nextjs", () => ({ PricingTable: () => null }));
 import SlidoAlternativePage from "@/app/slido-alternative/page";
 import MentimeterAlternativePage from "@/app/mentimeter-alternative/page";
 import { Landing } from "@/components/screens/Landing";
+import { MODERATION_CHOICES } from "@/lib/moderation-copy";
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&rsquo;|’/g, "'")
   .replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -38,6 +40,15 @@ describe("AI moderation lets one host run the session", () => {
     expect(page).toMatch(/publishes the clear ones and holds back the rest, so one host can run the room/);
     expect(page).toContain("How our free AI moderation did in testing");
     for (const claim of OVERCLAIMS) expect(page).not.toMatch(claim);
+  });
+
+  // Newcomer readers (2026-12-27): a team host couldn't tell that a person can
+  // hold every question, and "active room" was never defined on the landing.
+  it("the landing says what Human moderation does, in the chooser's own words, and what an active room is", () => {
+    const page = text(renderToStaticMarkup(createElement(Landing, { initialSignedIn: false })));
+    const human = MODERATION_CHOICES.find(choice => choice.mode === "manual")!.hint;
+    expect(page).toContain(`Prefer a person? With Human moderation, ${human.charAt(0).toLowerCase()}${human.slice(1)} Or choose no moderation.`);
+    expect(page).toContain(ACTIVE_ROOM_DEFINITION.replace(/’/g, "'"));
   });
 
   it.each([

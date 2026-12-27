@@ -31,8 +31,8 @@ function Audience() {
   </Stack>;
 }
 
-function JoinCode({ code }: { code: string }) {
-  return <Marquee code={code} label={<Label>Join code</Label>}>
+function JoinCode({ code, framed }: { code: string; framed?: boolean }) {
+  return <Marquee code={code} label={!framed && <Label>Join code</Label>}>
     <MarqueeFoot><span>{address(code)}</span></MarqueeFoot>
   </Marquee>;
 }
@@ -163,6 +163,7 @@ function PreparedRoom() {
 }
 
 const scenes = {
+  "join-code": { frame: "code", content: () => <JoinCode code={room.code} framed />, label: "Join code", caption: "Example join code and room address on the wall." },
   phone: { frame: "phone", content: () => <Audience />, label: "Phone · audience", caption: "Example audience room. A participant has upvoted the top question and can ask from the same screen." },
   window: { frame: "window", content: Console, label: "Console · host", caption: "Example host queue. The host can review a waiting question or pin a question to take next." },
   wall: { frame: "wall", content: () => <Wall />, label: "Wall · audience", caption: "Example wall. The approved questions are ranked by votes, with counts on the right." },

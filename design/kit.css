@@ -1059,6 +1059,21 @@
 .field__group--check .field__hint { margin: 0; }
 .field__group--action { flex-direction: row; align-items: flex-end; }
 .field__group--action > .field__group { flex: 1; }
+.field__group--code { margin-top: var(--s-7); }
+.field__group--code .field__input {
+  flex: none;
+  width: 100%;
+  height: var(--s-10);
+  font: var(--fw-semibold) var(--fs-numeral-m)/var(--lh-tight) var(--font-display);
+  letter-spacing: var(--ls-code);
+}
+.field__group--code .btn { margin-top: var(--s-3); padding-inline: var(--s-8); }
+/* The note has the full row even when the button moves alongside the input. */
+@media (width > 720px) {
+  .field__group--code { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-4); }
+  .field__group--code > :is(.label, .field__hint) { grid-column: 1 / -1; }
+  .field__group--code .btn { grid-area: 2 / 2; margin-top: 0; }
+}
 .field--stacked .field__meta { text-transform: none; letter-spacing: 0; }
 
 /* Keep the native date editor and picker, but own the visible affordance on
@@ -2059,6 +2074,8 @@ main.reading {
    The dark wall borrows only the projector rows, without viewport sizing. */
 .shot { min-width: 0; width: min(100%, var(--measure-survey)); margin-inline: auto; }
 .shot--phone { width: min(100%, var(--measure-popover)); }
+.shot--code { max-width: var(--measure-dialog); }
+.shot--code .shot__scene { padding: var(--s-6); }
 
 /* Keep the foreground phone clear of the wall's votes. On narrow screens it
    overlaps the wall's empty bottom band, which is padded by the overlap plus
@@ -2407,6 +2424,7 @@ main.reading {
   .lander { padding: var(--s-6) var(--s-5) var(--s-8); gap: var(--s-8); }
   .site-bar { padding: var(--s-6) var(--s-5) 0; }
   .lander__hero { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); }
+  .shot--code { display: none; }
   .lander__title { font-size: var(--fs-display-m); }
   .lander__lede { margin-top: var(--s-4); font-size: var(--fs-body); }
   .lander__cta { margin-top: var(--s-6); }

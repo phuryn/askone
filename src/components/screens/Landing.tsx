@@ -51,6 +51,14 @@ import { SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { AI_MODERATION_CHECK, AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
 import { ROOM_RETENTION } from "@/lib/organization-retention";
+import { MODERATION_CHOICES } from "@/lib/moderation-copy";
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
+
+/** The Human option's own promise, from the chooser's copy, so the landing and the
+ *  room settings make one claim (newcomer readers, 2026-12-27: a team host couldn't
+ *  tell that a person can hold every question). */
+const humanHint = MODERATION_CHOICES.find(choice => choice.mode === "manual")!.hint;
+export const HUMAN_MODERATION_PROMISE = humanHint.charAt(0).toLowerCase() + humanHint.slice(1);
 
 export { AI_MODERATION_MEASUREMENT };
 
@@ -125,8 +133,8 @@ export function Landing({ demo, initialSignedIn }: {
           <Cards>
             <Card title="No moderator needed" icon={<Icon glyph={ShieldCheck} size={18} />}>
               New rooms start with AI moderation, free within fair use. It screens questions for abuse and spam,
-              publishes the clear ones and holds back the rest, so one host can run the room. You can choose a person
-              or nobody instead.
+              publishes the clear ones and holds back the rest, so one host can run the room. Prefer a person? With
+              Human moderation, {HUMAN_MODERATION_PROMISE} Or choose no moderation.
             </Card>
             <Card title="Polls, quizzes and word clouds" icon={<Icon glyph={ChartColumn} size={18} />}>
               Ask everyone at once. Run a poll alongside Q&amp;A or collect short answers in a word cloud.
@@ -256,7 +264,7 @@ export function Landing({ demo, initialSignedIn }: {
               carries no button of its own — two identical calls to action a
               heading apart is worse than one. `/pricing` has no closing section
               and therefore does add its own. */}
-          <LanderFine><PlanLimits />{" "}Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.</LanderFine>
+          <LanderFine><PlanLimits />{" "}{ACTIVE_ROOM_DEFINITION}{" "}Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.</LanderFine>
         </LanderSection>
 
         <LanderSection>

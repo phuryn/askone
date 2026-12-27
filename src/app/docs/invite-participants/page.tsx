@@ -41,7 +41,7 @@ const unusedList = `${UNUSED.slice(0, -1).join(", ")} or ${UNUSED.at(-1)}`;
 export default function InviteParticipantsPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="26 December 2026"
+      entry={GUIDE} updated="27 December 2026"
       details={{
         facts: {
           who: "Room host or moderator",
@@ -79,7 +79,7 @@ export default function InviteParticipantsPage() {
             </li>
           </ul>
           <p>
-            To type the code instead of scanning, people go to {HOST}/r/ and add the six
+            To type the code instead of scanning, people go to <Link href="/join">{HOST}/join</Link> and enter the six
             characters. Upper or lower case both work, and codes never use {unusedList}, so there is
             nothing to mistake for something else.
           </p>

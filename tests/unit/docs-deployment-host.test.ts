@@ -30,7 +30,7 @@ describe("the guides on the hosted development site", () => {
     const { default: Page } = await import("@/app/docs/invite-participants/page");
     const guide = text(markup(Page));
     expect(guide).toContain("Every room's link is askone.org/r/ followed by its join code");
-    expect(guide).toContain("people go to askone.org/r/ and add the six characters");
+    expect(guide).toContain("people go to askone.org/join and enter the six characters");
     expect(guide).not.toContain("preview.example.test");
   });
 });
