@@ -222,7 +222,7 @@ describe("landing claims", () => {
   it("names the new-room AI default and both alternatives on every plan", () => {
     const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     const offer = html.match(/<section[^>]*id="capabilities"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
-    const moderation = text(offer.match(/Choose who reviews questions<\/h3>([\s\S]*?)<\/article>/)?.[1] ?? "");
+    const moderation = text(offer.match(/No moderator needed<\/h3>([\s\S]*?)<\/article>/)?.[1] ?? "");
     expect(moderation).toMatch(/new rooms (?:default to|start with) AI moderation/i);
     expect(moderation).toMatch(/a person/i);
     expect(moderation).toMatch(/nobody|no moderation/i);
@@ -231,12 +231,15 @@ describe("landing claims", () => {
     expect(text(html)).not.toMatch(/pay for (?:AI|moderation|moderators)/i);
   });
 
-  it("names every text the classifier receives on What the AI sees", () => {
-    const page = text(renderToStaticMarkup(createElement(Landing, { initialSignedIn: false })));
-    expect(page).toMatch(/the question text, the room(?:&#x27;|')s name and up to 300 characters\s+of its description go to the model/);
-    expect(page).toMatch(/Display names and new\s+word-cloud answers get a separate check in every room, with only the name or the answer\s+sent\. If the check refuses it, it isn’t saved\./);
-    expect(page).toContain("The AI never deletes a question.");
-    expect(page).toContain("You can review and approve anything it holds back during the session.");
+  // The owner, 2026-12-27: the landing keeps the results and links to the AI
+  // moderation page, which carries the whole disclosure (product-pages.test.ts
+  // pins it there); a shortened copy here could only drift from it.
+  it("leaves what the AI sees to the AI moderation page, linked from the results", () => {
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
+    const band = html.match(/<section[^>]*id="moderation-check"[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(band).toContain('href="/ai-moderation"');
+    expect(text(band)).toContain("See how AI moderation works");
+    expect(text(html)).not.toMatch(/What the AI sees|go to the model|cookie or IP/);
   });
 
   it("describes AI as a civility screen rather than a relevance judge", () => {

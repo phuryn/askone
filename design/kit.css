@@ -1840,7 +1840,6 @@ html.site-nav-sheet-open { overflow: hidden; }
 .lander__title, .lander__head, .card__title { font-weight: var(--fw-semibold); }
 .lander__head { text-wrap: balance; }
 .lander__offer { margin-top: var(--s-5); font-weight: var(--fw-semibold); }
-.lander__disclosure { margin-top: var(--s-5); font-size: var(--fs-body); line-height: var(--lh-prose); color: var(--mute); }
 .lander__lede { margin-top: var(--s-5); font-size: var(--fs-display-xs); line-height: 1.45; color: var(--mute); max-width: 46ch; }
 .lander__cta { margin-top: var(--s-7); display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
 .lander__fine { margin-top: var(--s-4); font-family: var(--font-body); font-size: var(--fs-caption); color: var(--mute); }
@@ -1856,6 +1855,9 @@ html.site-nav-sheet-open { overflow: hidden; }
   border-block: var(--hairline) solid var(--line);
 }
 .lander__band:has(.film) { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; }
+.lander__band:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+/* A one-column band spans the page; its fine print keeps a readable line. */
+.lander__band:has(> :only-child) .lander__fine { max-width: 75ch; }
 .lander__band .lander__head { line-height: var(--lh-tight); }
 .lander__band .film__caption a { display: inline-flex; align-items: center; min-height: var(--tap); }
 @media (hover: hover) and (pointer: fine) {
@@ -2058,23 +2060,24 @@ main.reading {
 .shot { min-width: 0; width: min(100%, var(--measure-survey)); margin-inline: auto; }
 .shot--phone { width: min(100%, var(--measure-popover)); }
 
-/* Keep the foreground phone clear of the wall's votes. Only the frame
-   overlaps on narrow screens. Both pictures grow with their contents. */
+/* Keep the foreground phone clear of the wall's votes. On narrow screens it
+   overlaps the wall's empty bottom band, which is padded by the overlap plus
+   a gap. Both pictures grow with their contents. */
 .showcase {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   isolation: isolate;
 }
-.showcase .shot--phone { width: min(90%, var(--measure-popover)); margin-top: calc(-1 * var(--s-5)); }
+.showcase .shot--phone { width: min(90%, var(--measure-popover)); margin-top: calc(-1 * var(--s-10)); }
 .showcase .shot--wall { width: 100%; }
 .showcase .shot__stage { background: var(--panel); }
-.showcase .shot__wall { aspect-ratio: auto; padding-bottom: var(--s-6); }
+.showcase .shot__wall { aspect-ratio: auto; padding-bottom: calc(var(--s-10) + var(--s-3)); }
 @media (width > 960px) {
   .lander__hero .lander__title { font-size: var(--fs-display-xl); }
   .showcase { grid-template-columns: minmax(0, 1fr) var(--s-8) minmax(0, 1fr); }
   .showcase .shot--wall { grid-area: 1 / 1 / 2 / 3; }
-  .showcase .shot__wall { padding-inline-end: var(--s-8); }
+  .showcase .shot__wall { padding-inline-end: var(--s-8); padding-bottom: var(--s-6); }
   .showcase .shot--phone { grid-area: 1 / 2 / 2 / 4; width: 100%; margin-top: var(--s-10); }
 }
 
@@ -3050,7 +3053,9 @@ main.reading {
     border-bottom: 0;
     border-radius: var(--r-2);
   }
-  .compare-table__ours { width: 100%; border: var(--hairline) solid var(--line-strong); }
-  .compare-table__theirs { width: 100%; border: var(--hairline) solid var(--line); }
+  /* The row selectors above (and `tr:last-child td`) outrank a bare class, so
+     the cards name the row too; otherwise they lose their bottom edge. */
+  .compare-table tbody tr td.compare-table__ours { width: 100%; border: var(--hairline) solid var(--line-strong); }
+  .compare-table tbody tr td.compare-table__theirs { width: 100%; border: var(--hairline) solid var(--line); }
   .compare-table__col-label { display: block; }
 }

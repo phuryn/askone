@@ -71,7 +71,7 @@ export default function MentimeterAlternativePage() {
     },
     {
       feature: "Q&A moderation (hold for approval)",
-      ours: "Included free (AI moderation, human moderation or no moderation; switch mid-session)",
+      ours: "Included free. AI moderation works without a human moderator; you can also choose human or no moderation and switch mid-session",
       theirs: MENTIMETER_FACTS.moderation,
     },
     {
@@ -172,10 +172,14 @@ export default function MentimeterAlternativePage() {
 
       <LanderSection>
         <ReadingText>
-          <h3>Free AI and human moderation instead of Mentimeter Pro</h3>
+          <h3>Moderate Q&amp;A without a moderator, and without Mentimeter Pro</h3>
           <p>
             Mentimeter puts Q&amp;A pre-approval on Pro ({MENTIMETER_FACTS.proModerationPrice}),
             Conference and Enterprise. It is not on Free or Basic.
+          </p>
+          <p>
+            On AskOne, AI moderation does the approving for you, free: it screens questions for abuse
+            and spam, publishes the clear ones at once and holds back the rest. One host can run the session alone.
           </p>
           <p>
             AskOne includes no moderation, <Link href="/ai-moderation">AI moderation</Link> and human

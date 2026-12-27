@@ -50,7 +50,6 @@ import { INTEGRATION_LINKS } from "@/lib/integration-pages";
 import { SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
 import { AI_MODERATION_CHECK, AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
-import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { ROOM_RETENTION } from "@/lib/organization-retention";
 
 export { AI_MODERATION_MEASUREMENT };
@@ -72,8 +71,8 @@ export function Landing({ demo, initialSignedIn }: {
           <div>
             <LanderTitle>{LANDING_HEADLINE}</LanderTitle>
             <LanderLede>
-              People ask and vote without an account or app. AI can screen for abuse and spam
-              before you show the top questions on the wall.
+              People ask and vote from their phones, with no account or app. Free AI moderation
+              screens questions for abuse and spam, so you can run the session alone, without a moderator.
             </LanderLede>
             <p className="lander__offer">
               {FREE.planName} gives you {activeRooms(FREE.activeRoomLimit)} and up to{" "}
@@ -124,8 +123,10 @@ export function Landing({ demo, initialSignedIn }: {
         <LanderSection id="capabilities">
           <LanderHead>What you can do on every plan</LanderHead>
           <Cards>
-            <Card title="Choose who reviews questions" icon={<Icon glyph={ShieldCheck} size={18} />}>
-              New rooms default to AI moderation, free within fair use. You can choose a person or nobody.
+            <Card title="No moderator needed" icon={<Icon glyph={ShieldCheck} size={18} />}>
+              New rooms start with AI moderation, free within fair use. It screens questions for abuse and spam,
+              publishes the clear ones and holds back the rest, so one host can run the room. You can choose a person
+              or nobody instead.
             </Card>
             <Card title="Polls, quizzes and word clouds" icon={<Icon glyph={ChartColumn} size={18} />}>
               Ask everyone at once. Run a poll alongside Q&amp;A or collect short answers in a word cloud.
@@ -148,23 +149,13 @@ export function Landing({ demo, initialSignedIn }: {
 
         <LanderBand id="moderation-check">
           <div>
-            <LanderHead>How the AI did in our test</LanderHead>
+            <LanderHead>How our free AI moderation did in testing</LanderHead>
             <Figures items={[
               { value: `${check.civilRejected} of ${check.civil}`, label: "Civil questions rejected" },
               { value: `${check.abuseThrough} of ${check.abuse}`, label: "Abuse, spam or nonsense on the wall" },
               { value: `${check.medianMs} ms`, label: "Median time to check a question" },
             ]} />
             <LanderFine>{AI_MODERATION_MEASUREMENT}</LanderFine>
-          </div>
-          <div>
-            <LanderHead>What the AI sees</LanderHead>
-            <p className="lander__disclosure">
-              On the AI setting, the question text, the room&apos;s name and up to {MAX_MODERATION_CONTEXT} characters
-              of its description go to the model. No participant name, cookie or IP goes with that question.
-              The AI never deletes a question. You can review and approve anything it holds back during the session.
-              Display names and new word-cloud answers get a separate check in every room, with only the name or the answer
-              sent. If the check refuses it, it isn’t saved.
-            </p>
             <LanderCta>
               <Btn variant="ghost" tap href="/ai-moderation">See how AI moderation works</Btn>
             </LanderCta>

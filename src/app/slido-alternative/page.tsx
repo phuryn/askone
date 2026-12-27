@@ -72,7 +72,7 @@ export default function SlidoAlternativePage() {
     },
     {
       feature: "Hold questions for approval",
-      ours: "Included free (AI moderation, human moderation or no moderation; switch mid-session)",
+      ours: "Included free. AI moderation works without a human moderator; you can also choose human or no moderation and switch mid-session",
       theirs: SLIDO_FACTS.moderation,
     },
     {
@@ -153,12 +153,16 @@ export default function SlidoAlternativePage() {
         <ReadingText>
           <h2>Where AskOne and Slido differ</h2>
 
-          <h3>Moderation is free on every AskOne plan</h3>
+          <h3>Free moderation that doesn&rsquo;t need a moderator</h3>
           <p>
             Slido Basic includes up to 10 co-hosts per event, so teammates can answer, highlight,
             archive or delete questions after they go live. Holding a new question back until someone
             approves it is not on Basic or on Engage ({SLIDO_FACTS.engagePrice}). It starts on
             Professional ({SLIDO_FACTS.professionalPrice}).
+          </p>
+          <p>
+            On AskOne, AI moderation does the approving for you, free: it screens questions for abuse
+            and spam, publishes the clear ones at once and holds back the rest. A speaker can run Q&amp;A alone.
           </p>
           <p>
             On AskOne, every plan includes all three room modes (with <Link href="/ai-moderation">AI moderation</Link>{" "}
