@@ -34,8 +34,16 @@ describe("the Claude plugin guide", () => {
     expect(source("src/lib/mcp-server.ts")).toContain("Rooms follow the organization's plan and branding");
   });
 
+  it("states the plan limit as active rooms, as the tools and REST do (L67)", () => {
+    expect(skill).toContain("A room is active when it is open or set to open by itself.");
+    expect(skill).toContain("Free allows 3 active rooms at a time");
+    expect(source("src/lib/mcp-server.ts")).toContain("A room is active when it is open or set to open by itself.");
+    expect(skill).not.toMatch(/\bopen rooms? at a time\b|rooms open at a time/);
+    expect(source(`${published}docs/self-hosting.md`)).toContain("three active rooms at a time");
+  });
+
   it("documents the hosted OAuth attendee tools in the plugin", () => {
-    expect(manifest.version).toBe("1.1.0");
+    expect(manifest.version).toBe("1.1.1");
     for (const name of ["ask_question", "get_my_questions"]) expect(skill).toContain(`\`${name}\``);
     expect(skill).toContain("askone.org/r/K7Q2MX` gives `K7Q2MX");
     expect(skill).toContain("Both participant tools need OAuth");

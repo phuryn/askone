@@ -33,11 +33,11 @@ AskOne maps the verified Clerk role to permissions in [`src/lib/authz.ts`](../sr
 
 For Clerk's own organization screens, give Moderator `org:sys_memberships:read` and reserve `org:sys_billing:read` and `org:sys_billing:manage` for Admin. Turn off organization admin deletion and user self-deletion in Clerk, including for existing records. AskOne has no Clerk deletion webhook to remove the workspace's data. If you ask for legal consent at sign-up, set the links to your own terms and privacy notice.
 
-Without Clerk Billing features, an organization workspace gets three open rooms at a time, 100 participants per room, a daily allowance of 1,000 AI question classifications (UTC) and the standard AskOne appearance. To change those entitlements, attach the exact feature slugs to an **organization** plan. Each works independently.
+Without Clerk Billing features, an organization workspace gets three active rooms at a time (open, or set to open by itself), 100 participants per room, a daily allowance of 1,000 AI question classifications (UTC) and the standard AskOne appearance. To change those entitlements, attach the exact feature slugs to an **organization** plan. Each works independently.
 
 | Feature slug | Effect |
 | --- | --- |
-| `rooms_10` | 10 rooms open at once |
+| `rooms_10` | 10 active rooms at a time |
 | `participants_1000` | 1,000 participants per room |
 | `branding` | Workspace logo and colours on rooms, plus the saved palette on member pages |
 | `ai_questions_10000` | 10,000 AI question classifications per UTC day |
