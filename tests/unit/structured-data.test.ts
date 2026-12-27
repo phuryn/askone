@@ -10,8 +10,10 @@ describe("the homepage's structured data", () => {
   const graph = data["@graph"];
 
   it("is absolute on the site's own host", () => {
-    for (const node of graph) expect(node["@id"]).toMatch(/^https:\/\/askone\.test\/#\w+$/);
-    expect(graph.map(node => node["@type"])).toEqual(["Organization", "WebSite", "WebApplication"]);
+    expect(graph.map(node => node["@id"])).toEqual(
+      ["organization", "website", "app", "demo-film"].map(id => `https://askone.test/#${id}`),
+    );
+    expect(graph.map(node => node["@type"])).toEqual(["Organization", "WebSite", "WebApplication", "VideoObject"]);
   });
 
   it("points every reference at a node it carries", () => {

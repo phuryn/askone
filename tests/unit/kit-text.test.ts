@@ -32,7 +32,7 @@ it("makes anywhere wrapping a screen invariant except the cloud's bounded size-t
 const nowrapExceptions: Record<string, string> = {
   ".room-brand__address": "The wall address is one machine token, never participant-authored prose.",
   ".room-brand__go": "The room footer's address is one machine token; broken across lines it stops reading as an address and starts reading as two words.",
-  ".marquee__url": "The landing's room address is one machine token; broken across lines it splits the six characters a visitor is about to type.",
+  ".marquee__url": "The console's room address is one machine token. A line break would split its six-character code.",
   ".address": "An address shown as text where nothing can open it (the meeting panel's join, projector and legal addresses) is one machine token a person copies or types.",
   ".projector__url": "The wall's room address is one machine token; it steps its size down to fit its column instead of breaking inside the code.",
   ".btn": "Buttons contain product action labels, never person-authored values.",

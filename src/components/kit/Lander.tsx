@@ -38,6 +38,36 @@ export function LanderLede({ children }: { children: ReactNode }) {
   return <p className="lander__lede">{children}</p>;
 }
 
+/** A pair of framed, inert product views with the phone in front. */
+export function Showcase({ children }: { children: ReactNode }) {
+  return <div className="showcase">{children}</div>;
+}
+
+export function LanderBand({ id, children }: { id: string; children: ReactNode }) {
+  return <section className="lander__band" id={id}>{children}</section>;
+}
+
+export function Steps({ children }: { children: ReactNode }) {
+  return <ol className="steps">{children}</ol>;
+}
+
+export function Step({ picture, title, children }: { picture: ReactNode; title: string; children: ReactNode }) {
+  return <li className="steps__item">
+    {picture}
+    <h3 className="card__title">{title}</h3>
+    <p className="card__body">{children}</p>
+  </li>;
+}
+
+export function Figures({ items }: { items: { value: string; label: string }[] }) {
+  return <dl className="figures">
+    {items.map(({ value, label }) => <div key={label}>
+      <dt>{label}</dt>
+      <dd className="figures__value">{value}</dd>
+    </div>)}
+  </dl>;
+}
+
 export function LanderCta({ children }: { children: ReactNode }) {
   return <div className="lander__cta">{children}</div>;
 }

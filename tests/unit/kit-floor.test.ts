@@ -15,7 +15,7 @@ const kit = parse(readFileSync(new URL("../../design/kit.css", import.meta.url),
 
 const shared = [
   "--font-display", "--font-body",
-  "--fs-display-l", "--fs-display-m", "--fs-display-s", "--fs-display-xs", "--fs-body", "--fs-body-s", "--fs-caption", "--fs-label",
+  "--fs-display-xl", "--fs-display-l", "--fs-display-m", "--fs-display-s", "--fs-display-xs", "--fs-body", "--fs-body-s", "--fs-caption", "--fs-label",
   "--fs-numeral-l", "--fs-numeral-m", "--fs-numeral-s", "--fs-wall-label", "--fs-wall-address",
   "--lh-tight", "--lh-body", "--lh-prose",
   "--fw-regular", "--fw-medium", "--fw-semibold", "--fw-bold",

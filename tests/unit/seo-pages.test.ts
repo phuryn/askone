@@ -295,6 +295,7 @@ describe("SEO comparison and About pages", () => {
       description: DEMO_FILM.description,
       thumbnailUrl: [new URL(DEMO_FILM.poster, site).href],
       uploadDate: DEMO_FILM.uploadDate,
+      sameAs: DEMO_FILM.youtube,
       duration: "PT1M11S",
       contentUrl: new URL(DEMO_FILM.video, site).href,
       inLanguage: "en",

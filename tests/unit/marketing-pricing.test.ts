@@ -26,6 +26,9 @@ import PricingPage, { metadata } from "@/app/pricing/page";
 import { AI_MODERATION_MEASUREMENT, Landing } from "@/components/screens/Landing";
 import { BrandBanner } from "@/components/screens/BrandBanner";
 import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
+import { AI_MODERATION_CHECK } from "@/lib/moderation-measurement";
+import { SLIDES_FRESH_INSTALL_CAVEAT } from "@/lib/google-slides-copy";
+import { SAMPLE_ROOM } from "@/lib/shot-samples";
 import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 
 const text = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&");
@@ -148,7 +151,7 @@ describe("public pricing offer", () => {
   });
 
   it("puts the landing table directly after the heading and keeps the billing note on both pages", async () => {
-    const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    const landing = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     const pricing = renderToStaticMarkup(await PricingPage());
     expectTableAfterHeading(landing);
     expect(landing).not.toContain("pricing-questions");
@@ -166,7 +169,7 @@ describe("public pricing offer", () => {
 
   it("leaves only the heading and fine print in landing pricing without Clerk's cards", () => {
     mocks.pricing.mockReturnValue(null);
-    const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    const landing = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     expect(landing).not.toContain("data-clerk-payer");
     const section = pricingSection(landing);
     // React separates adjacent text with `<!-- -->`; nothing else may sit between the heading and the fine print.
@@ -184,6 +187,10 @@ describe("public pricing offer", () => {
     expectLimits(answer);
     expect(answer(/upgrade/i)).toMatch(/upgrade from Free[^.]*3,210[^.]*reopen/i);
     expect(text(html)).not.toMatch(/\b275\b|\b2,500\b/);
+    const landing = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
+    const hero = landing.match(/<section class="lander__hero">([\s\S]*?)<\/section>/)?.[1] ?? "";
+    expect(text(hero)).toContain("Free gives you 1 active room and up to 3,210 participants per room.");
+    expect(text(hero)).not.toMatch(/\b275\b|\b100\b/);
   });
 
   it("derives the pricing metadata from the same allowances", () => {
@@ -212,26 +219,28 @@ describe("public pricing offer", () => {
 });
 
 describe("landing claims", () => {
-  it("offers all three moderation modes on every plan", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
-    const ledeMarkup = html.match(/<p class="lander__lede">([\s\S]*?)<\/p>/)?.[1];
-    expect(ledeMarkup, "the server-rendered hero lede").toBeDefined();
-    const lede = text(ledeMarkup!);
-    expect(lede).toMatch(/nobody, a person, or\s+the AI/);
-    expect(lede).toMatch(/all three are on every plan, within fair use/);
-    expect(lede).not.toMatch(/pay for (?:AI|moderation|moderators)/i);
-
+  it("names the new-room AI default and both alternatives on every plan", () => {
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
+    const offer = html.match(/<section[^>]*id="capabilities"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
+    const moderation = text(offer.match(/Choose who reviews questions<\/h3>([\s\S]*?)<\/article>/)?.[1] ?? "");
+    expect(moderation).toMatch(/new rooms (?:default to|start with) AI moderation/i);
+    expect(moderation).toMatch(/a person/i);
+    expect(moderation).toMatch(/nobody|no moderation/i);
+    expect(text(offer)).toMatch(/every plan/i);
+    expect(moderation).toMatch(/AI moderation.*within fair use/i);
     expect(text(html)).not.toMatch(/pay for (?:AI|moderation|moderators)/i);
   });
 
   it("names every text the classifier receives on What the AI sees", () => {
-    const page = text(renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false })));
+    const page = text(renderToStaticMarkup(createElement(Landing, { initialSignedIn: false })));
     expect(page).toMatch(/the question text, the room(?:&#x27;|')s name and up to 300 characters\s+of its description go to the model/);
-    expect(page).toMatch(/Display names and new\s+word-cloud answers get a separate check in every room, with only the name or the answer\s+sent; one it refuses is not saved\./);
+    expect(page).toMatch(/Display names and new\s+word-cloud answers get a separate check in every room, with only the name or the answer\s+sent\. If the check refuses it, it isn’t saved\./);
+    expect(page).toContain("The AI never deletes a question.");
+    expect(page).toContain("You can review and approve anything it holds back during the session.");
   });
 
   it("describes AI as a civility screen rather than a relevance judge", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     const comparisonItems = [...html.matchAll(/<div class="compare__item">[\s\S]*?<span>([\s\S]*?)<\/span><\/div>/g)]
       .map(match => text(match[1]));
     // Scope this assertion to the AI claim. The page's survey specimens may
@@ -244,8 +253,35 @@ describe("landing claims", () => {
     expect(ai).not.toMatch(/relevan|topical|(?:on|off)[ -]topic/i);
   });
 
+  it("shows the two audience views and illustrates each step with inert product components", () => {
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
+    const pictures = [...html.matchAll(/<figure class="shot shot--(\w+)">([\s\S]*?)<\/figure>/g)];
+    expect(pictures.map(([, frame]) => frame)).toEqual(["wall", "phone", "wall", "phone", "window"]);
+    for (const [, , shot] of pictures) {
+      expect(shot).toMatch(/class="shot__stage"[^>]+inert=""[^>]+aria-hidden="true"/);
+      expect(shot).toContain(SAMPLE_ROOM.questions[0].text);
+      expect(shot).toMatch(/<figcaption[^>]*>Example /);
+    }
+    expect(pictures[2][2]).toContain(SAMPLE_ROOM.code);
+    expect(pictures[4][2]).toContain(SAMPLE_ROOM.waiting);
+    expect(html).not.toMatch(/<h[123][^>]*>\s*<a\b/);
+    expect(mocks.caller).not.toHaveBeenCalled();
+  });
+
+  it("reads the two outcomes, denominators and median from the check even if they change", () => {
+    const original = { ...AI_MODERATION_CHECK };
+    try {
+      Object.assign(AI_MODERATION_CHECK, { civilRejected: 2, civil: 61, abuseThrough: 3, abuse: 28, medianMs: 205 });
+      const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
+      const values = [...html.matchAll(/<dd class="figures__value">([^<]+)<\/dd>/g)].map(match => match[1]);
+      expect(values).toEqual(["2 of 61", "3 of 28", "205 ms"]);
+    } finally {
+      Object.assign(AI_MODERATION_CHECK, original);
+    }
+  });
+
   it("renders the dated classifier measurement from its one exported source", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     const copy = text(html);
     expect(AI_MODERATION_MEASUREMENT.trim().length).toBeGreaterThan(0);
     expect(copy.split(AI_MODERATION_MEASUREMENT)).toHaveLength(2);
@@ -258,9 +294,10 @@ describe("landing claims", () => {
   });
 
   it("describes the current moderation, survey and closed-room capabilities without the old promises", () => {
-    const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    const html = renderToStaticMarkup(createElement(Landing, { initialSignedIn: false }));
     const copy = text(html);
-    expect(copy).toMatch(/moderator handles questions and surveys.*never open or close rooms/);
+    expect(copy).toMatch(/moderator handles questions and surveys.*can’t open or close rooms/);
+    expect(copy).toContain(SLIDES_FRESH_INSTALL_CAVEAT);
     expect(copy).toMatch(/Choose whether to hold new questions for approval.*change it mid-session/);
     expect(copy).toMatch(/ranked by the room/);
     expect(copy).toMatch(/no account and no unmuting/);

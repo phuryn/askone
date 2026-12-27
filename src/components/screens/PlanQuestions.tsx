@@ -3,7 +3,7 @@ import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 
-function activeRooms(limit: number) {
+export function activeRooms(limit: number) {
   return `${limit} active ${limit === 1 ? "room" : "rooms"}`;
 }
 

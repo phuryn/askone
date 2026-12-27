@@ -63,7 +63,7 @@ export function homeStructuredData(site: URL) {
     "@graph": [
       org,
       {
-        "@type": "WebSite",
+        "@type": "WebSite" as const,
         "@id": `${home}#website`,
         name: SITE_NAME,
         url: home,
@@ -71,7 +71,7 @@ export function homeStructuredData(site: URL) {
         publisher: { "@id": organization },
       },
       {
-        "@type": "WebApplication",
+        "@type": "WebApplication" as const,
         "@id": `${home}#app`,
         name: SITE_NAME,
         url: home,
@@ -81,6 +81,7 @@ export function homeStructuredData(site: URL) {
         offers: { "@type": "Offer", name: FREE.planName, price: "0", priceCurrency: "USD", url: new URL("/pricing", site).href },
         publisher: { "@id": organization },
       },
+      demoFilmStructuredData(site, "/"),
     ],
   };
 }
@@ -134,16 +135,15 @@ export function aboutStructuredData(site: URL, contactEmail = "") {
   };
 }
 
-/** `/slido-alternative`'s JSON-LD: the demo film the page plays, with only
- *  what the page shows (its title, caption, poster and length) plus the date
- *  it was published, which Google requires. */
-export function demoFilmStructuredData(site: URL, path: string) {
+/** Both players serve the same file. The landing uses its shorter title. */
+export function demoFilmStructuredData(site: URL, path: "/" | "/slido-alternative") {
   const home = new URL("/", site).href;
   return {
     "@context": "https://schema.org",
-    "@type": "VideoObject",
+    "@type": "VideoObject" as const,
     "@id": `${new URL(path, site).href}#demo-film`,
-    name: DEMO_FILM.title,
+    name: path === "/" ? DEMO_FILM.shortTitle : DEMO_FILM.title,
+    sameAs: DEMO_FILM.youtube,
     description: DEMO_FILM.description,
     thumbnailUrl: [new URL(DEMO_FILM.poster, site).href],
     uploadDate: DEMO_FILM.uploadDate,

@@ -65,15 +65,17 @@ function Report() {
   </Panel>;
 }
 
-function Wall({ join = false }: { join?: boolean }) {
+export type DemoJoin = { code: string; url: string };
+
+function Wall({ join = false, demo }: { join?: boolean; demo?: DemoJoin }) {
   return <div className="shot__wall" data-theme="dark">
     <p>{room.name}</p>
     <ProjectorList>{room.questions.map(({ text, votes, age }, index) =>
       <ProjectorQuestion key={text} rank={rank(index)} text={text} votes={votes} answered={false} age={<QuestionAgeText>{age}</QuestionAgeText>} />,
     )}</ProjectorList>
-    {join && <div className="shot__wall-join">
-      <Qr code={joinCodePicture(sampleJoinUrl(room.code))} />
-      <Stack gap="var(--s-1)"><Label>Join code</Label><span className="shot__join-code">{room.code}</span></Stack>
+    {join && <div className={demo ? "shot__wall-join shot__wall-join--demo" : "shot__wall-join"}>
+      <Qr code={joinCodePicture(demo?.url ?? sampleJoinUrl(room.code))} />
+      <Stack gap="var(--s-1)"><Label>Join code</Label><span className="shot__join-code">{demo?.code ?? room.code}</span></Stack>
     </div>}
   </div>;
 }
@@ -172,14 +174,16 @@ const scenes = {
   chat: { frame: "chat", content: () => <Transcript />, label: "Transcript · ChatGPT", caption: "Example plugin reply after opening a room. It gives the host the room code and links for the audience and the wall." },
   "mcp-transcript": { frame: "chat", content: () => <Transcript tool="create_room" />, label: "Transcript · MCP client", caption: "Example agent reply after AskOne’s create_room tool opens a room and returns its links." },
   slide: { frame: "slide", content: JoinSlideShot, label: "Join slide and sidebar", caption: "Example join slide. Attendees get a code, address and QR code. The sidebar carries the slide and host actions." },
-  "join-wall": { frame: "wall", content: () => <Wall join />, label: "Wall · audience", caption: "Example wall at the projector address. The audience sees the join QR code and the live questions." },
+  "join-wall": { frame: "wall", content: ({ demo }) => <Wall join demo={demo} />, label: "Wall · audience", caption: "Example wall at the projector address. The audience sees the join QR code and the live questions." },
   report: { frame: "window", content: Report, label: "Report · host", caption: "Example closed-room Report showing the current question totals by status." },
   rooms: { frame: "window", content: Rooms, label: "Rooms · host", caption: "Example Rooms list with a live session and an upcoming one." },
   create: { frame: "window", content: NewRoom, label: "New room · host", caption: "Example New room form with the room name filled in and AI moderation, the default, selected." },
   prepared: { frame: "window", content: PreparedRoom, label: "Upcoming room · host", caption: "Example upcoming room with a shareable join code and the control to open it." },
-} satisfies Record<string, { frame: ShotFrame; content: () => React.ReactNode; label: string; caption: string }>;
+} satisfies Record<string, { frame: ShotFrame; content: (props: { demo?: DemoJoin }) => React.ReactNode; label: string; caption: string }>;
 
-export function ProductShot({ scene, caption }: { scene: keyof typeof scenes; caption?: string }) {
+export function ProductShot({ scene, caption, compact, demo }: {
+  scene: keyof typeof scenes; caption?: string; compact?: boolean; demo?: DemoJoin;
+}) {
   const { frame, content: Content, label, caption: description } = scenes[scene];
-  return <Shot frame={frame} label={label} caption={caption ?? description}><Content /></Shot>;
+  return <Shot frame={frame} label={label} compact={compact} caption={caption ?? description}><Content demo={demo} /></Shot>;
 }

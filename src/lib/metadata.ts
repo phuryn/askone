@@ -34,11 +34,11 @@ export const SITE_NAME = "AskOne";
 export const TAGLINE = "Live Q&A for talks, webinars and cohort sessions.";
 
 /** One headline for the landing and the file-based share card. */
-export const LANDING_HEADLINE = "Moderation is free — and it does not have to be you.";
+export const LANDING_HEADLINE = "Live Q&A on your audience’s phones.";
 
 /** The homepage's `<title>`. It names the category, because the results page
  *  for "live Q&A" is all product homepages and the title is the cheapest place
- *  to say what AskOne competes as; the headline alone named none. */
+ *  to say what AskOne competes as. */
 export const HOME_TITLE = `${SITE_NAME} — Live Q&A and surveys with free AI moderation`;
 
 /** The search snippet, the JSON-LD description and the share text. Kept under
@@ -46,8 +46,8 @@ export const HOME_TITLE = `${SITE_NAME} — Live Q&A and surveys with free AI mo
  *  never falls on "within fair use" (L44, `2026-12-10`: 178 characters put
  *  the qualifier exactly there). */
 export const PITCH =
-  `${LANDING_HEADLINE} Live Q&A and surveys with no audience account, ` +
-  "and AI screening on every plan within fair use.";
+  `${LANDING_HEADLINE} Ask, vote and take surveys without an account. ` +
+  "AI screening is free on every plan within fair use.";
 
 /** Spread onto the root layout's metadata. Deliberately carries no `title`,
  *  `description`, `images` or `url`: each page owns those, and `og:url` in

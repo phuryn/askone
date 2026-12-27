@@ -102,6 +102,7 @@
   --font-display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
   --font-body:    "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
 
+  --fs-display-xl: 44px;   /* the landing headline beside the room */
   --fs-display-l:  34px;   /* the one line on an empty screen */
   --fs-display-m:  30px;   /* page title */
   --fs-display-s:  19px;   /* room name */

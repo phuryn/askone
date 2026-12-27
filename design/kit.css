@@ -1167,6 +1167,12 @@
    close controls share the kit's thumb floor, including portalled modals. Two
    class selectors beat the vendor's generated single-class geometry. */
 .clerk-tap.clerk-tap { min-width: var(--tap); min-height: var(--tap); }
+/* The two fee labels have named hooks. The annual switch's text is a
+   plain span, and See all features is a generic button inside the card. */
+.clerk-plan .cl-pricingTableCardFeePeriodNotice,
+.clerk-plan .cl-pricingTableCardFeePeriod,
+.clerk-plan .cl-pricingTableCardPeriodToggle span { font-size: var(--fs-label); }
+.clerk-plan .cl-button { min-height: var(--tap); }
 .cl-navbarMobileMenuButton.clerk-tap:is(:hover, :focus-visible) { color: var(--amber-text); }
 
 /* Clerk's edges. Clerk mixes every edge out of `colorBorder` at its own
@@ -1827,15 +1833,34 @@ html.site-nav-sheet-open { overflow: hidden; }
    landing's own column so the bar does not move between pages (2026-10-06). */
 .site-bar { width: 100%; max-width: 1080px; margin: 0 auto; padding: var(--s-8) var(--s-6) 0; }
 
-.lander__hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: var(--s-8); align-items: center; }
+.lander__hero { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: var(--s-8); align-items: center; }
 .lander__hero--top { align-items: start; }
 .lander__hero > * { min-width: 0; }
 .lander__title { text-wrap: balance; font-family: var(--font-display); font-size: var(--fs-display-l); line-height: 1.08; letter-spacing: -.015em; }
+.lander__title, .lander__head, .card__title { font-weight: var(--fw-semibold); }
+.lander__head { text-wrap: balance; }
+.lander__offer { margin-top: var(--s-5); font-weight: var(--fw-semibold); }
+.lander__disclosure { margin-top: var(--s-5); font-size: var(--fs-body); line-height: var(--lh-prose); color: var(--mute); }
 .lander__lede { margin-top: var(--s-5); font-size: var(--fs-display-xs); line-height: 1.45; color: var(--mute); max-width: 46ch; }
 .lander__cta { margin-top: var(--s-7); display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; }
 .lander__fine { margin-top: var(--s-4); font-family: var(--font-body); font-size: var(--fs-caption); color: var(--mute); }
 
 .lander__section { display: flex; flex-direction: column; gap: var(--s-6); }
+.lander__section > :is(.steps, .survey-specimens) + .lander__cta { margin-top: 0; }
+.lander__band {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--s-9);
+  padding-block: var(--s-9);
+  border-block: var(--hairline) solid var(--line);
+}
+.lander__band:has(.film) { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; }
+.lander__band .lander__head { line-height: var(--lh-tight); }
+.lander__band .film__caption a { display: inline-flex; align-items: center; min-height: var(--tap); }
+@media (hover: hover) and (pointer: fine) {
+  .lander__band .film__caption a { min-height: var(--tap-fine); }
+}
 .lander__head { font-family: var(--font-display); font-size: var(--fs-display-m); letter-spacing: -.01em; }
 .lander__sub { font-size: var(--fs-body); color: var(--mute); max-width: 62ch; }
 
@@ -1847,8 +1872,8 @@ html.site-nav-sheet-open { overflow: hidden; }
 
 /* ── 22. Compare — the before and the after, side by side ───────────────── */
 /* Two columns that must read as one claim, so they share a grid and differ
-   only in the one thing being compared. The "after" column is the only place
-   outside the marquee that is allowed to look lit. */
+   only in the one thing being compared. The "after" column shares the
+   accent with the claim cards and plan list icons. */
 
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); }
 .compare__col { padding: var(--s-6); border-radius: var(--r-3); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: var(--s-4); }
@@ -2032,6 +2057,62 @@ main.reading {
    The dark wall borrows only the projector rows, without viewport sizing. */
 .shot { min-width: 0; width: min(100%, var(--measure-survey)); margin-inline: auto; }
 .shot--phone { width: min(100%, var(--measure-popover)); }
+
+/* Keep the foreground phone clear of the wall's votes. Only the frame
+   overlaps on narrow screens. Both pictures grow with their contents. */
+.showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  isolation: isolate;
+}
+.showcase .shot--phone { width: min(90%, var(--measure-popover)); margin-top: calc(-1 * var(--s-5)); }
+.showcase .shot--wall { width: 100%; }
+.showcase .shot__stage { background: var(--panel); }
+.showcase .shot__wall { aspect-ratio: auto; padding-bottom: var(--s-6); }
+@media (width > 960px) {
+  .lander__hero .lander__title { font-size: var(--fs-display-xl); }
+  .showcase { grid-template-columns: minmax(0, 1fr) var(--s-8) minmax(0, 1fr); }
+  .showcase .shot--wall { grid-area: 1 / 1 / 2 / 3; }
+  .showcase .shot__wall { padding-inline-end: var(--s-8); }
+  .showcase .shot--phone { grid-area: 1 / 2 / 2 / 4; width: 100%; margin-top: var(--s-10); }
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4) var(--s-6);
+  counter-reset: step;
+}
+.steps__item { display: grid; grid-row: span 3; grid-template-rows: subgrid; counter-increment: step; }
+.steps__item .shot { width: 100%; }
+.steps__item .card__title::before { content: counter(step) ". "; color: var(--mute); font-variant-numeric: tabular-nums; }
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin-top: var(--s-6);
+  color: var(--mute);
+  font-size: var(--fs-caption);
+}
+.figures > div { display: grid; align-content: start; gap: var(--s-1); }
+.figures__value {
+  grid-row: 1;
+  font: var(--fw-semibold) var(--fs-numeral-m)/var(--lh-tight) var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+@media (max-width: 960px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); }
+  .steps__item { grid-row: auto; grid-template-rows: auto; gap: var(--s-3); }
+  .steps__item .shot { margin-inline: 0; }
+  .lander__band, .lander__band:has(.film) { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); padding-block: var(--s-8); }
+}
+@media (720px < width <= 960px) {
+  .steps__item { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
+  .steps__item .shot { grid-row: span 2; }
+  .steps__item .card__title { align-self: end; }
+}
 .compare.compare--shots { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--measure-popover)), 1fr)); }
 .shot__stage {
   border: var(--hairline) solid var(--line);
@@ -2327,6 +2408,8 @@ main.reading {
   .lander__lede { margin-top: var(--s-4); font-size: var(--fs-body); }
   .lander__cta { margin-top: var(--s-6); }
   .lander__head { font-size: var(--fs-display-s); }
+  .card__title { font-size: var(--fs-display-xs); }
+  .figures__value { font-size: var(--fs-display-s); }
 
   .cards { grid-template-columns: minmax(0, 1fr); }
   .compare { grid-template-columns: minmax(0, 1fr); }
@@ -2749,6 +2832,8 @@ main.reading {
 .shot__address p, .shot__result dd { font-size: var(--fs-body-s); }
 .shot__wall-join { display: flex; align-items: center; gap: var(--s-4); }
 .shot__wall-join .qr__code { width: calc(var(--s-10) + var(--s-6)); height: auto; aspect-ratio: 1; }
+/* The demo must scan at 1×. Its SVG already includes four quiet modules. */
+.shot__wall-join--demo .qr__code { width: calc(var(--s-10) * 2); padding: 0; }
 .shot__join-code {
   color: var(--amber-text);
   font: var(--fw-semibold) var(--fs-display-s)/var(--lh-tight) var(--font-display);

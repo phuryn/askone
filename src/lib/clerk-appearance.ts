@@ -4,6 +4,9 @@
 
 export const clerkAppearance = {
   elements: {
+    // The period toggle's text has no named element. Keep its descendant
+    // overrides and the generic Clerk button inside a pricing card only.
+    pricingTableCard: "clerk-plan",
     // This really accepts several addresses (comma/space/Enter or paste), so
     // retain the tall field. A class hook keeps descendant/state selectors in
     // real CSS: the loaded Clerk renderer flattened our nested appearance

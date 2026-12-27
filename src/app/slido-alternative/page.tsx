@@ -2,7 +2,7 @@ import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ComparisonTable, LanderHead, LanderSection, type ComparisonRow } from "@/components/kit";
-import { Film } from "@/components/kit/Film";
+import { DemoFilm } from "@/components/screens/DemoFilm";
 import { PairedShots, ReadingText } from "@/components/kit/Reading";
 import { ProductPage } from "@/components/screens/ProductPage";
 import { ProductShot } from "@/components/screens/ProductShot";
@@ -142,20 +142,7 @@ export default function SlidoAlternativePage() {
 
       <LanderSection id="demo-film">
         <LanderHead>Watch AskOne in {DEMO_FILM.seconds} seconds</LanderHead>
-        <Film
-          video={DEMO_FILM.video}
-          poster={DEMO_FILM.poster}
-          captions={DEMO_FILM.captions}
-          width={DEMO_FILM.width}
-          height={DEMO_FILM.height}
-          label={DEMO_FILM.title}
-          caption={
-            <>
-              {DEMO_FILM.title}. {DEMO_FILM.description} Narrated, with English captions. Also on{" "}
-              <a className="lander__detail-link" href={DEMO_FILM.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>.
-            </>
-          }
-        />
+        <DemoFilm />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLd(demoFilmStructuredData(siteUrl(), "/slido-alternative")) }}
