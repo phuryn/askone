@@ -9,16 +9,16 @@ import ZoomDocsPage from "@/app/docs/zoom/page";
 import MeetDocsPage from "@/app/docs/meet/page";
 import SlidesDocsPage from "@/app/docs/slides/page";
 import ChatGptDocsPage from "@/app/docs/chatgpt/page";
+import { FollowReview, FollowSuccess } from "@/components/screens/FollowReview";
 import { roomClosePrompt } from "@/components/screens/room-actions";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS, ROOM_RETENTION } from "@/lib/organization-retention";
 
 /* The organization-room retention promise, held to the code that keeps it —
  * the shape of `zoom-legal-agreement.test.ts` and `mcp-call-retention.test.ts`.
- * Five pages share the base rule. Only the legal pages explain later starts.
- * The number is the interval every
- * close transaction stamps into `purge_after`; reopen clears `purge_after`;
- * the purge and its read-only preview select by one predicate excluding the
- * demo room; and the purge rides the existing `askone-zoom-expiry` schedule
+ * Five pages share the base rule. Only the legal pages explain schedules.
+ * The number is the interval used when a deadline applies. Reopen clears it.
+ * The purge and its read-only preview both exclude the demo and repeating
+ * organization rooms. The purge rides the existing `askone-zoom-expiry` schedule
  * through `run_zoom_expiry()` with no second cron job (`AGENTS.md § 1.2`). */
 
 const MIGRATIONS = new URL("../../supabase/migrations/", import.meta.url);
@@ -26,6 +26,7 @@ const FILES = readdirSync(MIGRATIONS).filter(name => /^\d{14}_\w+\.sql$/.test(na
 const read = (name: string) => readFileSync(new URL(name, MIGRATIONS), "utf8");
 const PURGE_FILE = "20261211120000_organization_room_purge.sql";
 const PURGE = read(PURGE_FILE);
+const REPEATING = read("20261227100000_repeating_room_retention.sql");
 
 /** The current definition of a function: its body in the newest migration
  *  that (re)creates it, which is the one the database runs. */
@@ -46,17 +47,30 @@ const statements = STATEMENT_PAGES.map(page =>
 
 describe("the published organization-room retention promise", () => {
   it("keeps the schedule exception on privacy and terms alone", () => {
-    const later = `If a closed room has a later session scheduled, it is kept until at least ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after that session; for a repeating room that is its next session, and repeats that pass without the room opening don’t extend it. While it stays closed, changing or removing the schedule never brings that date forward. Reopening the room cancels deletion; closing it again starts over.`;
+    const days = ORGANIZATION_CLOSED_RETENTION_DAYS;
+    const later = `We keep a room while its schedule repeats and for at least ${days} days after the repeat ends. `
+      + `A later one-off session delays deletion until at least ${days} days after its scheduled start. `
+      + "Changing or removing the schedule never brings deletion forward while the room stays closed. "
+      + `Reopening cancels deletion. The ${days} days start over when the room closes again.`;
     expect(ROOM_RETENTION).toBe(`A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
     for (const statement of statements) expect(statement).toHaveLength(1);
     expect(statements[1]).toEqual(statements[0]);
     expect(statements[0][0]).toContain(`${ROOM_RETENTION} ${later}`);
     for (const guide of statements.slice(2)) expect(guide[0]).toBe(statements[0][0].replace(` ${later}`, ""));
-    for (const page of STATEMENT_PAGES) {
-      expect(renderToStaticMarkup(createElement(page))).not.toMatch(/days start at the next scheduled time|never brings deletion forward|Missed repeats|Reopening cancels deletion/);
+    for (const page of STATEMENT_PAGES.slice(2)) {
+      expect(renderToStaticMarkup(createElement(page))).not.toMatch(/days start at the next scheduled time|never brings deletion forward|repeat ends|Reopening cancels deletion/);
     }
+    expect(statements[0][0]).not.toMatch(/repeats that pass|next scheduled time/);
     expect(statements[0][0]).toContain("deleted automatically");
     expect(statements[0][0]).toContain("Google Slides");
+  });
+
+  it("explains when following ends without promising a deletion date", () => {
+    const props = { room: { code: "ABC123", name: "Team retro", branded: false }, email: "reader@example.com" };
+    const review = renderToStaticMarkup(createElement(FollowReview, { ...props, reviewer: "reader" }));
+    const success = renderToStaticMarkup(createElement(FollowSuccess, props));
+    expect(success).toContain("You can stop in the room or by email. Following ends when the room is deleted.");
+    expect(review + success).not.toContain(ROOM_RETENTION);
   });
 
   it("states the one-time notice the migration gives rooms already closed when it applies", () => {
@@ -78,7 +92,7 @@ describe("the published organization-room retention promise", () => {
     }
   });
 
-  it("states the interval every close transaction stamps into purge_after, and reopen clears it", () => {
+  it("uses the same interval for ordinary closes, schedule changes and ending a repeat", () => {
     // The member, API and token close, a Zoom room kept into an organization, and reopen.
     const deadline = current("organization_room_deadline").replace(/\s+/g, " ");
     expect(deadline).toContain("greatest(p_previous, greatest(p_closed_at,p_starts_at) + interval '"
@@ -86,15 +100,30 @@ describe("the published organization-room retention promise", () => {
     expect(current("close_room")).toContain("purge_after=public.organization_room_deadline(v_now,starts_at,schedule_auto_open,null)");
     expect(current("keep_zoom_rooms")).toContain("public.organization_room_deadline(closed_at,null,false,null)");
     expect(current("set_room_schedule")).toContain("public.organization_room_deadline(v_room.closed_at,p_starts_at,v_auto,v_room.purge_after)");
+    expect(current("retain_repeating_room").replace(/\s+/g, " ")).toContain(
+      "new.purge_after := public.organization_room_deadline( greatest(clock_timestamp(), new.closed_at), new.starts_at, new.schedule_auto_open, greatest(v_previous, old.purge_after))");
     expect(current("open_due_room")).toContain("closed_at=null,purge_after=null");
     expect(current("reopen_room")).toContain("closed_at=null,purge_after=null");
   });
 
-  it("is what the console says when a host closes a room", () => {
-    for (const revealing of [undefined, true, false]) {
-      const { description } = roomClosePrompt(revealing);
-      expect(description).toContain(ROOM_RETENTION);
-    }
+  it("backfills only dated, closed organization repeats under the same trigger as live writes", () => {
+    const sql = REPEATING.replace(/--.*$/gm, "").replace(/\s+/g, " ");
+    expect(sql).toContain("before insert or update of status, workspace_id, starts_at, schedule_repeat, schedule_auto_open, purge_after "
+      + "on public.rooms for each row execute function public.retain_repeating_room(); "
+      + "update public.rooms r set purge_after = null where r.status = 'closed' and r.purge_after is not null "
+      + "and r.starts_at is not null and r.schedule_repeat in ('week', '2weeks') "
+      + "and exists (select 1 from public.workspaces w where w.id = r.workspace_id and w.kind = 'organization') "
+      + "and not exists (select 1 from public.demo_room_resets d where d.room_id = r.id);");
+  });
+
+  it.each([undefined, true, false])("drops only the retention sentence from a repeating room's Close prompt (revealing %s)", revealing => {
+    const ordinary = roomClosePrompt(revealing);
+    expect(ordinary.description).toMatch(/only while its results are shared\./);
+    expect(ordinary.description.endsWith(` ${ROOM_RETENTION}`)).toBe(true);
+    expect(roomClosePrompt(revealing, false)).toEqual(ordinary);
+    expect(roomClosePrompt(revealing, true)).toEqual({
+      ...ordinary, description: ordinary.description.replace(` ${ROOM_RETENTION}`, ""),
+    });
   });
 });
 
@@ -106,7 +135,8 @@ describe("the purge selects expired, closed non-demo organization and personal r
   it("states every condition, excludes demo_room_resets, and preview matches purge", () => {
     const purge = predicate(current("purge_expired_organization_rooms"));
     expect(purge).toBe("r.status = 'closed' and r.purge_after is not null and r.purge_after <= <now> "
-      + "and exists (select 1 from public.workspaces w where w.id = r.workspace_id and w.kind in ('organization', 'personal')) "
+      + "and exists (select 1 from public.workspaces w where w.id = r.workspace_id "
+      + "and (w.kind = 'personal' or (w.kind = 'organization' and r.schedule_repeat = 'none'))) "
       + "and not exists (select 1 from public.demo_room_resets d where d.room_id = r.id) "
       + "and (p_workspace_id is null or r.workspace_id = p_workspace_id)");
     expect(predicate(current("organization_purge_preview"))).toBe(purge);
@@ -135,6 +165,7 @@ describe("one schedule: the purge rides askone-zoom-expiry through run_zoom_expi
   it("adds no second pg_cron schedule", () => {
     const statementsOnly = (sql: string) => sql.replace(/--.*$/gm, "");
     expect(statementsOnly(PURGE)).not.toMatch(/\bcron\./);
+    expect(statementsOnly(REPEATING)).not.toMatch(/\bcron\./);
     expect(statementsOnly(read("20261226100000_active_rooms.sql"))).not.toMatch(/\bcron\./);
     // Prove the guard can fire on the original schedule migration.
     expect(statementsOnly(read("20261001120000_anonymous_zoom_rooms.sql"))).toMatch(/\bcron\.schedule\(/);

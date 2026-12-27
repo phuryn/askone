@@ -5,7 +5,6 @@ import { ArrowLeft, Check, MessageCircle, Plus } from "lucide-react";
 import { Btn, Chip, Cluster, EmptyTitle, FieldError, FieldHint, Icon, Label, Page, Panel, PanelNote, PanelPane,
   PanelTitle, Screen, Stack } from "@/components/kit";
 import type { FollowRoom } from "@/lib/follow";
-import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { ANSWER_EMAIL, FOLLOW_BATCH, FOLLOW_DELIVERY, ROOM_LABELS } from "@/lib/room-copy";
 import { FollowPrivacy } from "./FollowPrivacy";
 
@@ -61,7 +60,7 @@ export function FollowSuccess({ room, email }: Receipt) {
       <p role="status">{FOLLOW_DELIVERY} They’ll go to {email}.</p>
       <PanelNote>{FOLLOW_BATCH} You can open the room to see everyone’s answered questions.</PanelNote>
       <FollowPrivacy />
-      <PanelNote>You can stop in the room or by email. Following ends when the room is deleted. {ROOM_RETENTION}</PanelNote>
+      <PanelNote>You can stop in the room or by email. Following ends when the room is deleted.</PanelNote>
       <Cluster><Btn variant="primary" tap href={`/r/${room.code}`} fullLoad><Icon glyph={ArrowLeft} /> Back to the room</Btn></Cluster>
       <FieldHint>You can also close this tab and return to your original tab.</FieldHint>
     </Stack></PanelPane></Panel>

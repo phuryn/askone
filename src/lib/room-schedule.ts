@@ -53,6 +53,11 @@ export type SessionSchedule = {
   carryOver: boolean;
 };
 
+/** A dated repeat keeps the room even if the host opens it by hand. */
+export function isRepeatingSession(startsAt: string | null | undefined, repeat: string | undefined) {
+  return !!startsAt && (repeat === "week" || repeat === "2weeks");
+}
+
 function sessionDate(instant: string, timeZone: string | undefined, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("en-US", { ...options, timeZone }).format(new Date(instant));
 }

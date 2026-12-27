@@ -64,7 +64,10 @@ it("ties both Stops and retention to the delete targets, group lookup and room c
     expect(page).toContain("account, questions and votes");
   }
   expect(policy).toContain("a hash of the Stop code");
-  expect(policy).toContain("If a closed room has a later session scheduled, it is kept until at least 30 days after that session; for a repeating room that is its next session, and repeats that pass without the room opening don't extend it. While it stays closed, changing or removing the schedule never brings that date forward. Reopening the room cancels deletion; closing it again starts over.");
+  expect(policy).toContain("We keep a room while its schedule repeats and for at least 30 days after the repeat ends.");
+  expect(policy).toContain("A later one-off session delays deletion until at least 30 days after its scheduled start.");
+  expect(policy).toContain("Changing or removing the schedule never brings deletion forward while the room stays closed.");
+  expect(policy).toContain("Reopening cancels deletion. The 30 days start over when the room closes again.");
   expect(policy).toContain("To request deletion of your account or questions");
   expect(policy).toContain("Until room deletion we keep send records");
   expect(policy).toContain("verified primary address is missing");

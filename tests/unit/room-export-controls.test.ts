@@ -64,7 +64,7 @@ it.each(["prepared", "open", "closed"] as const)("gives every %s dashboard room 
 it("links the console projector to the presenter only with question moderation", () => {
   const html = (canModerate: boolean) => renderToStaticMarkup(createElement(RoomActions, {
     room: { id: "room-a", code: "ABC123", status: "open" }, canManage: false, canModerate,
-    presentation: "console", revealing: false,
+    presentation: "console", revealing: false, repeating: false,
   }));
   expect(html(true)).toMatch(/data-room-action="projector" href="\/rooms\/ABC123\/present" target="_blank"/);
   expect(html(false)).toMatch(/data-room-action="projector" href="\/r\/ABC123\/projector" target="_blank"/);
@@ -76,7 +76,7 @@ it("puts the console's Close room in the danger tier behind a hairline, confirms
   // with the initial focus. `roomActionsFor` grants Close on `room:manage`,
   // the permission `closeRoom` checks, which only an organization admin holds.
   const render = (canManage: boolean) => renderToStaticMarkup(createElement(RoomActions, {
-    room: { id: "room-a", code: "ABC123", status: "open" }, canManage, canModerate: true, presentation: "console", revealing: false,
+    room: { id: "room-a", code: "ABC123", status: "open" }, canManage, canModerate: true, presentation: "console", revealing: false, repeating: false,
   }));
   const html = render(true);
   const close = html.indexOf('<div class="cluster push room-actions__close">');

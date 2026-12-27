@@ -22,6 +22,7 @@ import { FeedPages } from "@/components/screens/FeedPages";
 import { ModeratedQuestions } from "@/components/screens/ModeratedQuestions";
 import { TabLink } from "@/components/kit/RoomShell";
 import { MODERATION_CHOICES, moderationSummary } from "@/lib/moderation-copy";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { rankQuestions } from "@/lib/question-order";
 import type { Question } from "@/lib/rooms";
 
@@ -282,7 +283,7 @@ describe("member question views", () => {
 
   const weekly = { startsAt: "2099-01-08T09:00:00Z", startsTz: "Europe/Warsaw", repeat: "week",
     autoOpen: true, carryOver: false } as const;
-  const closed = { ...props.room, status: "closed", purgeNote: "deleted in 29 days" } as const;
+  const closed = { ...props.room, status: "closed", purgeNote: null } as const;
 
   it("keeps the invite and calendar link for a distant manual session in a closed room", () => {
     const workspace = { ...props.workspace, canManage: true };
@@ -318,7 +319,8 @@ describe("member question views", () => {
   it.each([true, false])("explains when a closed room opens automatically (can manage %s)", canManage => {
     const workspace = { ...props.workspace, canManage };
     for (const repeat of ["week", "2weeks", "none"] as const) {
-      const markup = html({ room: closed, workspace, nextSession: { ...weekly, repeat } });
+      const room = { ...closed, purgeNote: repeat === "none" ? "deleted in 29 days" : null };
+      const markup = html({ room, workspace, nextSession: { ...weekly, repeat } });
       const [consoleBody, foot] = markup.split('class="page__foot"');
       expect(foot).toContain("The room reopens on the first visit at or after the start time.");
       expect(foot).not.toMatch(/delet|if it stays closed/i);
@@ -330,19 +332,46 @@ describe("member question views", () => {
       expect(markup).not.toMatch(/the room is deleted in \d+ days|before this room is deleted|set to reopen by itself/i);
       expect(markup).not.toContain("Choose a time before");
     }
-
-    const live = html({ workspace, nextSession: { ...weekly } }).split('class="page__foot"')[1];
-    expect(live).toContain("A closed room is deleted automatically 30 days after it closes.");
-    expect(live).not.toMatch(/days start at the next scheduled time|later session scheduled/);
-    expect(live.includes("You can reopen")).toBe(canManage);
-    expect(live).not.toContain("The room is deleted 30 days after it closes.");
   });
 
-  it("keeps the countdown for a manual date", () => {
-    const markup = html({ room: closed, workspace: { ...props.workspace, canManage: true },
-      nextSession: { ...weekly, autoOpen: false } });
+  it.each([true, false])("omits only the open footer's deletion sentence for a dated repeat (can manage %s)", canManage => {
+    const workspace = { ...props.workspace, canManage };
+    const controls = canManage
+      ? "Closing stops questions, votes and survey answers. You can reopen the room."
+      : "Only an administrator can close the room or reopen it by hand.";
+    const foot = (nextSession?: typeof props.nextSession) => html({ workspace, nextSession })
+      .split('class="page__foot">')[1].split("</p>")[0].replace(/<[^>]+>/g, "").trim();
+    const ordinary = `${controls} ${ROOM_RETENTION}`;
+    expect(foot()).toBe(ordinary);
+    expect(foot({ ...weekly, repeat: "none" })).toBe(ordinary);
+    expect(foot({ ...weekly, startsAt: null })).toBe(ordinary);
+    expect(foot(weekly)).toBe(controls);
+    expect(foot({ ...weekly, repeat: "2weeks", autoOpen: false })).toBe(controls);
+  });
+
+  it.each([true, false])("omits deletion for a manual repeat (can manage %s)", canManage => {
+    for (const repeat of ["week", "2weeks"] as const) {
+      const markup = html({ room: closed, workspace: { ...props.workspace, canManage },
+        nextSession: { ...weekly, repeat, autoOpen: false } });
+      const foot = markup.split('class="page__foot"')[1];
+      expect(foot).toContain(canManage ? "You can reopen the room." : "Only an administrator can export it or reopen the room by hand.");
+      expect(foot).not.toMatch(/delet|before then|reopens on the first visit/i);
+    }
+  });
+
+  it("keeps the countdown for a manual one-off date", () => {
+    const markup = html({ room: { ...closed, purgeNote: "deleted in 29 days" }, workspace: { ...props.workspace, canManage: true },
+      nextSession: { ...weekly, repeat: "none", autoOpen: false } });
     expect(markup).toContain("and the room is deleted in 29 days. You can reopen it before then.");
     expect(markup).not.toMatch(/opens again by itself|reopens on the first visit/i);
+  });
+
+  it("ignores an older countdown if a manual repeat was saved between room and settings reads", () => {
+    const markup = html({ room: { ...closed, purgeNote: "due for deletion" },
+      nextSession: { ...weekly, autoOpen: false } });
+    const foot = markup.split('class="page__foot"')[1];
+    expect(foot).toContain("reopen the room by hand");
+    expect(foot).not.toMatch(/delet|before then/i);
   });
 
   it.each([false, true])("explains both outcomes with carry-over checked=%s", carryOver => {

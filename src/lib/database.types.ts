@@ -535,6 +535,15 @@ export type Database = {
         }
         Relationships: []
       }
+      room_purge_floors: {
+        Row: { room_id: string; previous_purge_after: string }
+        Insert: { room_id: string; previous_purge_after: string }
+        Update: { room_id?: string; previous_purge_after?: string }
+        Relationships: [
+          { foreignKeyName: "room_purge_floors_room_id_fkey"; columns: ["room_id"]; isOneToOne: true; referencedRelation: "rooms"; referencedColumns: ["id"] },
+          { foreignKeyName: "room_purge_floors_room_id_fkey"; columns: ["room_id"]; isOneToOne: true; referencedRelation: "room_stats"; referencedColumns: ["room_id"] },
+        ]
+      }
       room_sessions: {
         Row: { id: string; room_id: string; started_at: string; ended_at: string | null; scheduled_for: string | null }
         Insert: { id?: string; room_id: string; started_at: string; ended_at?: string | null; scheduled_for?: string | null }

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { demoRoomCode } from "./demo-config";
 import { apiEntitlements } from "./api-entitlements";
-import { timeZoneForRoom, type SessionSchedule } from "./room-schedule";
+import { isRepeatingSession, timeZoneForRoom, type SessionSchedule } from "./room-schedule";
 import { answerTransport } from "./answer-mail/transport";
 import { answerCounts, type AnswerCounts } from "./answer-mail/send";
 import { storedBrandScale, type BrandScale } from "./brand-scale";
@@ -113,10 +113,12 @@ export type Room = {
   nextAutoOpenAt?: string | null;
   startsAt: string | null;
   startsTz: string | null;
+  /** Live rows need this for Close. The console uses its later settings read. */
+  repeating?: boolean;
   closedOn: string | null;
   closedAt: string | null;
   /** A closed room's deletion, `purgeLabel` of its `purge_after`: "deleted in
-   *  24 days". Null for an open, prepared or configured demo room. */
+   *  24 days". Null for an open, prepared, repeating or configured demo room. */
   purgeNote: string | null;
   joinedTotal: number | null;
   currentSessionId?: string | null;
@@ -383,7 +385,7 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
   requireWorkspaceAccess(current.workspace, current.caller, "room:read");
 
   // Legacy reservations can still open above the plan limit. Show every holder.
-  const openQuery = db().from("rooms").select(ROOM_COLUMNS)
+  const openQuery = db().from("rooms").select(`${ROOM_COLUMNS}, schedule_repeat`)
     .eq("workspace_id", current.workspace.id).eq("status", "open")
     .order("opened_at", { ascending: false }).order("id", { ascending: false });
   const preparedQuery = db().from("rooms").select(ROOM_COLUMNS)
@@ -419,7 +421,10 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
   const stats = await statsFor(rows.filter((r) => r.status !== "prepared").map((r) => r.id));
   const now = new Date();
 
-  const open = rows.filter((r) => r.status === "open").map((r) => toRoom(r, stats.get(r.id), now));
+  const open = (opened.data ?? []).map(r => ({
+    ...toRoom(r, stats.get(r.id), now),
+    repeating: isRepeatingSession(r.starts_at, r.schedule_repeat),
+  }));
   const prepared = rows.filter((r) => r.status === "prepared").map((r) => toRoom(r, undefined, now));
   const reopening = scheduled.data.map(r => toRoom(r, stats.get(r.id), now));
   const closed = rows

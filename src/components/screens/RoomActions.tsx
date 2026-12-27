@@ -12,9 +12,10 @@ import { CloseRoomButton } from "./CloseRoomButton";
 import { ActiveRoomNotice, useOpeningNotice } from "./ActiveRoomNotice";
 import { projectorHref, roomActionsFor, roomClosePrompt, type RoomActionEntry } from "./room-actions";
 
-export function RoomActions({ room, canManage, presentation, deleteOnly = false, revealing, canModerate }: {
+export function RoomActions({ room, canManage, presentation, deleteOnly = false, revealing, repeating, canModerate }: {
   room: Pick<Room, "id" | "code" | "status">;
   canManage: boolean;
+  repeating: boolean;
   deleteOnly?: boolean;
 } & ({ presentation: "console"; revealing: boolean; canModerate: boolean }
   | { presentation: "popover"; revealing?: never; canModerate?: never })) {
@@ -73,9 +74,6 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
         target={action.id === "projector" ? "_blank" : undefined} fullLoad={action.id === "projector"}
         rel={action.id === "projector" ? "noreferrer" : undefined} onClick={() => more?.close()}>{content}</Btn>;
     }
-    if (action.id === "close" && presentation === "console") {
-      return <CloseRoomButton key={action.id} roomId={room.id} revealing={revealing} />;
-    }
     if (action.id === "delete") {
       return <MonoAction key={action.id} btn danger data-room-action={action.id} disabled={pending}
         onClick={() => more?.confirm({
@@ -84,11 +82,15 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
           action: "Delete", danger: true, onConfirm: () => run("delete"),
         })}>{content}</MonoAction>;
     }
-    // Rose at rest, as on the console: the same action may not be red in one
-    // place and grey in the other (design review `2026-11-06`). The menu's
-    // divider and its confirmation keep the distance from the other items.
-    if (action.id === "close") return <Btn key={action.id} variant="danger" size="sm" tap disabled={pending} data-room-action={action.id}
-      onClick={() => more?.confirm({ ...roomClosePrompt(revealing), action: "Close room", danger: true, onConfirm: () => run("close") })}>{content}</Btn>;
+    if (action.id === "close") {
+      const prompt = roomClosePrompt(revealing, repeating);
+      if (presentation === "console") return <CloseRoomButton key={action.id} roomId={room.id} prompt={prompt} />;
+      // Rose at rest, as on the console: the same action may not be red in one
+      // place and grey in the other (design review `2026-11-06`). The menu's
+      // divider and its confirmation keep the distance from the other items.
+      return <Btn key={action.id} variant="danger" size="sm" tap disabled={pending} data-room-action={action.id}
+        onClick={() => more?.confirm({ ...prompt, action: "Close room", danger: true, onConfirm: () => run("close") })}>{content}</Btn>;
+    }
     const id = action.id;
     return <Btn key={id} variant={id === "duplicate" ? "ghost" : "primary"} size="sm" tap
       data-room-action={id} disabled={pending} onClick={() => {

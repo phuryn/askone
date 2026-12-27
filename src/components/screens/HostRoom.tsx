@@ -55,7 +55,7 @@ import type { AiReviewProgress } from "@/lib/moderation-copy";
 import { RoomDescription } from "./RoomDescription";
 import { RoomActions } from "./RoomActions";
 import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
-import { automaticOpeningNote, formatRoomStarts } from "@/lib/room-schedule";
+import { automaticOpeningNote, formatRoomStarts, isRepeatingSession } from "@/lib/room-schedule";
 import { ROOM_RETENTION } from "@/lib/organization-retention";
 import type { Survey } from "@/lib/surveys";
 import { SurveysPanel } from "./SurveysPanel";
@@ -75,7 +75,7 @@ function openForValue(openFor: string | null | undefined) {
   return at < 0 ? openFor : <>{openFor.slice(0, at)}<small>{openFor.slice(at + 1)}</small></>;
 }
 
-function roomFoot(room: Room, canManage: boolean, automatic: boolean) {
+function roomFoot(room: Room, canManage: boolean, { automatic, repeating }: { automatic: boolean; repeating: boolean }) {
   if (room.status === "prepared") {
     if (automatic) return "Share the link in advance. The room page tells people when asking opens.";
     return canManage
@@ -86,17 +86,20 @@ function roomFoot(room: Room, canManage: boolean, automatic: boolean) {
     const controls = canManage
       ? "Closing stops questions, votes and survey answers. You can reopen the room."
       : "Only an administrator can close the room or reopen it by hand.";
-    return `${controls} ${ROOM_RETENTION}`;
+    return repeating ? controls : `${controls} ${ROOM_RETENTION}`;
   }
 
   const access = canManage ? "The Q&A remains available to read and export" : "The Q&A remains available to read";
   const adminOnly = "Only an administrator can export it or reopen the room by hand.";
-  if (room.purgeNote && !automatic) {
+  if (automatic) {
+    const controls = canManage ? "You can reopen the room by hand." : adminOnly;
+    return `${access}. ${controls} ${automaticOpeningNote("reopens")}`;
+  }
+  // The schedule is read after the room. A newly saved repeat can supersede its countdown.
+  if (room.purgeNote && !repeating) {
     return `${access}, and the room is ${room.purgeNote}. ${canManage ? "You can reopen it before then." : adminOnly}`;
   }
-  if (!room.purgeNote) return `${access}. ${canManage ? "You can reopen the room." : adminOnly}`;
-  const controls = canManage ? "You can reopen the room by hand." : adminOnly;
-  return `${access}. ${controls} ${automaticOpeningNote("reopens")}`;
+  return `${access}. ${canManage ? "You can reopen the room." : adminOnly}`;
 }
 
 export function HostRoom({
@@ -152,7 +155,8 @@ export function HostRoom({
   const open = room.status === "open";
   const prepared = room.status === "prepared";
   const closed = room.status === "closed";
-  const automatic = !!(nextSession?.startsAt && nextSession.autoOpen);
+  const automatic = !!nextSession?.startsAt && nextSession.autoOpen;
+  const repeating = isRepeatingSession(nextSession?.startsAt, nextSession?.repeat);
   const { canManage, canModerate, canBan } = workspace;
   const showEmailQueue = emailQueueEnabled && canModerate && view !== "audience";
   const showSendPanel = showEmailQueue && view === "moderate";
@@ -244,7 +248,7 @@ export function HostRoom({
       <Page><OpeningFeedback organization={workspace.organization}>
         <PageBack href="/rooms">All rooms</PageBack>
         <PageHead title={room.name}>
-          <RoomActions room={room} canManage={canManage} canModerate={canModerate} presentation="console"
+          <RoomActions room={room} canManage={canManage} canModerate={canModerate} presentation="console" repeating={repeating}
               revealing={surveys.some(survey => survey.kind !== "word_cloud" && survey.status === "live" && survey.resultsPublic)} />
         </PageHead>
 
@@ -329,7 +333,7 @@ export function HostRoom({
 
         <PageFoot>
           <Icon glyph={Trash} size={13} />{" "}
-          {roomFoot(room, canManage, automatic)}
+          {roomFoot(room, canManage, { automatic, repeating })}
         </PageFoot>
       </OpeningFeedback></Page>
     </Screen>

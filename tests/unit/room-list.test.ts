@@ -115,6 +115,18 @@ describe("dashboard room groups", () => {
     expect(queries.stats.in).toHaveBeenCalledWith("room_id", ["open", ...history.slice(0, 50).map(r => r.id)]);
   });
 
+  it("distinguishes a manual repeat from an automatic one-off for the live row's Close action", async () => {
+    const start = { starts_at: "2027-01-03T08:00:00Z", starts_tz: "UTC" };
+    const { roomQueries } = database([
+      row("repeat", "open", { ...start, schedule_repeat: "2weeks" }),
+      row("once", "open", { ...start, schedule_auto_open: true }),
+    ], [], [], 0);
+    const rooms = await listRooms();
+    const live = roomQueries.find(q => q.operations.some(op => op[0] === "eq" && op[2] === "open"))!;
+    expect(live.select).toHaveBeenCalledWith(expect.stringContaining("schedule_repeat"));
+    expect(rooms?.open).toMatchObject([{ id: "repeat", repeating: true }, { id: "once", repeating: false }]);
+  });
+
   it("shows a scheduled closed room outside paged history, once", async () => {
     const date = "2027-01-03T08:00:00Z";
     database([], [], [row("repeat", "closed", { schedule_auto_open: true, starts_at: date, starts_tz: "UTC" })], 0);

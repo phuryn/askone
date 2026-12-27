@@ -4,7 +4,7 @@ import { useId, useRef, useState, useTransition } from "react";
 import { closeRoom } from "@/app/actions";
 import { Btn, Cluster, FieldError, Icon, Label, Overlay, PanelNote, type OverlayHandle } from "@/components/kit";
 import { attempt } from "@/lib/action-call";
-import { ROOM_ACTIONS, roomClosePrompt } from "./room-actions";
+import { ROOM_ACTIONS, type roomClosePrompt } from "./room-actions";
 
 /** Closing always asks first. A live revealed survey makes the disclosure
  * explicit because closing publishes its results to every phone and the wall.
@@ -13,14 +13,13 @@ import { ROOM_ACTIONS, roomClosePrompt } from "./room-actions";
  * the meeting host panel: a destructive confirm is never the amber primary,
  * and Cancel stays ghost and keeps the initial focus. Rendered only under
  * `room:manage` (`roomActionsFor`), the permission `closeRoom` checks. */
-export function CloseRoomButton({ roomId, revealing }: { roomId: string; revealing: boolean }) {
+export function CloseRoomButton({ roomId, prompt }: { roomId: string; prompt: ReturnType<typeof roomClosePrompt> }) {
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const dialog = useRef<OverlayHandle>(null);
   const descriptionId = useId();
   const action = ROOM_ACTIONS.find(entry => entry.id === "close")!;
-  const prompt = roomClosePrompt(revealing);
 
   return <>
     <Btn variant="danger" size="sm" tap data-room-action={action.id}

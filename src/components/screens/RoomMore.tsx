@@ -5,7 +5,7 @@ import { RoomActions } from "./RoomActions";
 
 /** The dashboard presentation of the same actions the console renders. */
 export function RoomMore({ room, canManage, deleteOnly = false }: {
-  room: Pick<Room, "id" | "code" | "status">; canManage: boolean; deleteOnly?: boolean;
+  room: Pick<Room, "id" | "code" | "status" | "repeating">; canManage: boolean; deleteOnly?: boolean;
 }) {
-  return <RoomActions room={room} canManage={canManage} presentation="popover" deleteOnly={deleteOnly} />;
+  return <RoomActions room={room} canManage={canManage} presentation="popover" repeating={room.repeating ?? false} deleteOnly={deleteOnly} />;
 }

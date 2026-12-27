@@ -475,8 +475,7 @@ describe("member room mapping", () => {
   });
 
   // `purgeNote` was minted null and read by nothing until the purge existed
-  // (BACKLOG, `011` round 8). A closed room now carries its deletion countdown;
-  // an open, prepared or configured demo room has no date and says nothing.
+  // (BACKLOG, `011` round 8). Only closed rooms with a deadline get a countdown.
   it.each([
     { status: "closed", closed_at: "2026-09-16T13:29:30Z", purge_after: "2026-10-16T13:29:30Z", expected: "deleted in 29 days" },
     { status: "closed", closed_at: "2026-08-18T13:29:30Z", purge_after: "2026-09-17T13:29:30Z", expected: "deleted in 23 hours" },
@@ -486,6 +485,12 @@ describe("member room mapping", () => {
   ])("maps a $status room's purge_after $purge_after to its deletion note", async ({ status, closed_at, purge_after, expected }) => {
     mockHostRoom(roomRow({ status, closed_at, purge_after, ...(status === "prepared" ? { opened_at: null } : {}) }));
     expect((await hostRoomView("ABC123"))?.room.purgeNote).toBe(expected);
+  });
+
+  it("maps a closed repeating room without a deadline to no deletion note", async () => {
+    mockHostRoom(roomRow({ status: "closed", closed_at: "2026-09-16T13:29:30Z", purge_after: null,
+      starts_at: "2026-09-23T13:29:30Z", starts_tz: "UTC", schedule_repeat: "week" }));
+    expect((await hostRoomView("ABC123"))?.room.purgeNote).toBeNull();
   });
 
   it("withholds purgeNote on a closed configured demo room, which the purge excludes", async () => {

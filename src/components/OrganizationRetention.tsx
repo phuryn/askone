@@ -12,7 +12,12 @@ export function OrganizationRetention({ legal = false }: { legal?: boolean }) {
     <p data-retention="organization">
       An organization room, including one kept from Zoom, Google Meet, Google Slides or ChatGPT,
       keeps its data while open. {ROOM_RETENTION}
-      {legal && ` If a closed room has a later session scheduled, it is kept until at least ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after that session; for a repeating room that is its next session, and repeats that pass without the room opening don’t extend it. While it stays closed, changing or removing the schedule never brings that date forward. Reopening the room cancels deletion; closing it again starts over.`}{" "}
+      {legal && <>
+        {" "}We keep a room while its schedule repeats and for at least {ORGANIZATION_CLOSED_RETENTION_DAYS} days after the repeat ends.
+        A later one-off session delays deletion until at least {ORGANIZATION_CLOSED_RETENTION_DAYS} days after its scheduled start.
+        Changing or removing the schedule never brings deletion forward while the room stays closed.
+        Reopening cancels deletion. The {ORGANIZATION_CLOSED_RETENTION_DAYS} days start over when the room closes again.
+      </>}{" "}
       Deleting the room removes everything in it,
       including its questions and comments, votes, surveys and their answers, participant hashes
       and display names, and the copy of the Q&amp;A saved when it closed.

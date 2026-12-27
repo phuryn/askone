@@ -45,9 +45,8 @@ export function roomActionsFor(status: RoomStatus, capabilities: { canManage: bo
 
 /** The dashboard has no survey DTO, so its description states the possible
  * disclosure. The console knows whether closing will publish live results.
- * Every variant ends on the deletion clock closing starts, because this is
- * the moment the host decides to start it. */
-export function roomClosePrompt(revealing: boolean | undefined) {
+ * Closing a repeating room starts no deletion countdown. */
+export function roomClosePrompt(revealing: boolean | undefined, repeating = false) {
   return {
     label: "Close room",
     title: revealing ? "Stop taking questions and show the survey results?" : "Stop taking questions?",
@@ -57,6 +56,6 @@ export function roomClosePrompt(revealing: boolean | undefined) {
         ? "The questions and link stay. The live surveys close, and their revealed results become visible to everyone, including on the projector."
         : "The questions and link stay, and you can reopen the room. Live surveys close with it.")
       + " A quiz's correct answer is shown after it closes, only while its results are shared."
-      + ` ${ROOM_RETENTION}`,
+      + (repeating ? "" : ` ${ROOM_RETENTION}`),
   };
 }
