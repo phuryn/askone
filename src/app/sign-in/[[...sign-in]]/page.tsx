@@ -1,3 +1,4 @@
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
 import { Empty, EmptyBody, EmptyFine, EmptyTitle, Screen } from "@/components/kit";
@@ -33,8 +34,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           : keeping ? { forceRedirectUrl: "/keep", signUpForceRedirectUrl: "/keep" } : {})} />
         {!following && <EmptyFine>
           {FREE.planName} plan &middot;{" "}
-          {FREE.openRoomLimit === 1 ? "one room at a time" : `up to ${FREE.openRoomLimit} rooms at once`}{" "}
-          &middot; up to {FREE.participantCap.toLocaleString("en-US")} people
+          up to {FREE.activeRoomLimit} active rooms at a time{" "}
+          &middot; up to {FREE.participantCap.toLocaleString("en-US")} people per room.{" "}
+          {ACTIVE_ROOM_DEFINITION}
         </EmptyFine>}
       </Empty>
     </Screen>

@@ -47,7 +47,7 @@ describe("a later page of questions", () => {
         cap: 100, questionCount: 72, waiting: 1, answered: 0, moderated: true, openFor: "01:00", createdAt: at(0),
         openedAt: at(0), startsAt: null, startsTz: null, closedOn: null, closedAt: null, purgeNote: null, joinedTotal: 4 },
       report: null, surveys: [], questions: secondPage, options: { sort: "recent", cursor: afterFifty("moderate") }, nextCursor: null,
-      workspace: { organization: "org-a", label: "Organization", plan: "Premium", openRoomLimit: 10, participantCap: 1000, role: "admin",
+      workspace: { organization: "org-a", label: "Organization", plan: "Premium", activeRoomLimit: 10, participantCap: 1000, role: "admin",
         canManage: true, canTokens: true, canBilling: true, invoicesEnabled: true, canModerate: true, canSurvey: true, canBan: true },
       code: { url: "https://askone.example/r/ABC123", path: "", size: 21, quiet: 4, png: "" },
       emailSent: false, emailConfigured: false, canRetryEmail: false,

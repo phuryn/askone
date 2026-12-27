@@ -55,7 +55,7 @@ The host tools manage rooms, questions and surveys. Voting, answering polls and 
 4. **Retries reuse their `request_id`.** Pass a UUID on every `create_room` and `create_survey`, and resend the same one after a lost reply. For `ask_question`, use a free string and reuse it with the same room and question.
 5. **A room's code is its door.** Anyone with it can join. Give the join link to the host for the audience; never post a code in a public place the host didn't choose, such as an issue tracker.
 6. **Results are aggregates.** Survey results contain aggregate counts. Host Q&A may contain a participant's chosen display name but never a signed-in attendee's account or email.
-7. **On the Free plan, one room is open at a time.** `create_room` and `open_room` then fail with `room_limit_reached`. Ask before closing the open room, because someone may be using it.
+7. **A Free organization can have three rooms open at a time.** When every slot is in use, `create_room` and `open_room` fail with `room_limit_reached`. Ask before closing a room, because someone may be using it.
 
 ## Workflows
 
@@ -80,7 +80,7 @@ The host tools manage rooms, questions and surveys. Voting, answering polls and 
 
 ## Limits and errors (updated 2026-12-19)
 
-- **Plans:** Free runs 1 open room at a time with up to 100 participants per room; Premium 10 open rooms with up to 1,000 each, and branding. AI moderation is free on every plan. Read [the pricing page](https://askone.org/pricing) before quoting a price or a limit.
+- **Plans:** Free runs 3 open rooms at a time with up to 100 participants per room; Premium 10 open rooms with up to 1,000 each, and branding. AI moderation is free on every plan. Read [the pricing page](https://askone.org/pricing) before quoting a price or a limit.
 - **Per room:** 50 surveys, drafts included. One `get_room_qa` call covers up to 2,000 questions on the local package; the hosted server pages with `cursor`.
 - **Rate:** 60 requests a minute per API token; signed in, 60 a minute per person across every connected client and organization. Attendees also share the phone's question limit. `rate_limited` says how many seconds to wait.
 

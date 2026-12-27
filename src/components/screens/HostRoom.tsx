@@ -1,6 +1,7 @@
 import { SurveyPreview } from "./SurveyPreview";
 import { audienceSurveys } from "@/lib/surveys";
 import { CloseEmailStatus } from "./CloseEmailStatus";
+import { OpeningFeedback } from "./ActiveRoomNotice";
 import { AutoRefresh } from "./AutoRefresh";
 import { FeedPages } from "./FeedPages";
 import { questionFeedHref, rankBefore, type FeedOptions, type MemberFeedView } from "@/lib/feed";
@@ -31,15 +32,18 @@ import {
   PanelSplit,
   PanelTitle,
   Screen,
+  Stack,
   TabLink,
   TabsNavigation,
 } from "@/components/kit";
 import type { JoinCode } from "@/lib/qr";
-import type { ConsoleQuestion, Question, Room, WorkspaceView } from "@/lib/rooms";
+import type { ConsoleQuestion, EarlierPage, HostRoomView, Question, Room, WorkspaceView } from "@/lib/rooms";
+import { EarlierQuestions } from "./EarlierQuestions";
 import { CopyLink } from "./CopyLink";
 import { JoinQr } from "./JoinQr";
 import { ModeratedQuestions } from "./ModeratedQuestions";
 import { PreparedRoomEditor } from "./PreparedRoomEditor";
+import { NextSessionPanel } from "./NextSessionPanel";
 import { RoomNameEditor } from "./RoomNameEditor";
 import { RoomModeration } from "./RoomModeration";
 import { CLOSING_REMINDER, MODERATOR_EMAIL, ROOM_LABELS } from "@/lib/room-copy";
@@ -51,9 +55,8 @@ import type { AiReviewProgress } from "@/lib/moderation-copy";
 import { RoomDescription } from "./RoomDescription";
 import { RoomActions } from "./RoomActions";
 import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
-import { formatRoomStarts } from "@/lib/room-schedule";
-import { instantToWallTime } from "@/lib/time";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { automaticOpeningNote, formatRoomStarts } from "@/lib/room-schedule";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import type { Survey } from "@/lib/surveys";
 import { SurveysPanel } from "./SurveysPanel";
 import { RoomReport } from "./RoomReport";
@@ -72,8 +75,33 @@ function openForValue(openFor: string | null | undefined) {
   return at < 0 ? openFor : <>{openFor.slice(0, at)}<small>{openFor.slice(at + 1)}</small></>;
 }
 
+function roomFoot(room: Room, canManage: boolean, automatic: boolean) {
+  if (room.status === "prepared") {
+    if (automatic) return "Share the link in advance. The room page tells people when asking opens.";
+    return canManage
+      ? "Share the link in advance. Nobody can join until you open the room."
+      : "Share the link in advance. Nobody can join until an administrator opens the room.";
+  }
+  if (room.status === "open") {
+    const controls = canManage
+      ? "Closing stops questions, votes and survey answers. You can reopen the room."
+      : "Only an administrator can close the room or reopen it by hand.";
+    return `${controls} ${ROOM_RETENTION}`;
+  }
+
+  const access = canManage ? "The Q&A remains available to read and export" : "The Q&A remains available to read";
+  const adminOnly = "Only an administrator can export it or reopen the room by hand.";
+  if (room.purgeNote && !automatic) {
+    return `${access}, and the room is ${room.purgeNote}. ${canManage ? "You can reopen it before then." : adminOnly}`;
+  }
+  if (!room.purgeNote) return `${access}. ${canManage ? "You can reopen the room." : adminOnly}`;
+  const controls = canManage ? "You can reopen the room by hand." : adminOnly;
+  return `${access}. ${controls} ${automaticOpeningNote("reopens")}`;
+}
+
 export function HostRoom({
   room,
+  nextSession,
   answersByEmail,
   emailQueueEnabled,
   readyAnswers,
@@ -81,6 +109,8 @@ export function HostRoom({
   questions,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
+  roomRejectedCount,
+  earlier,
   questionSnapshot = null,
   upNextId = null,
   aiReviewProgress = null,
@@ -91,6 +121,7 @@ export function HostRoom({
   code, options, view = "moderate", nextCursor, emailSent, emailConfigured, canRetryEmail,
 }: {
   room: Room;
+  nextSession?: HostRoomView["nextSession"];
   answersByEmail?: boolean;
   emailQueueEnabled?: boolean;
   readyAnswers?: AnswerCounts;
@@ -101,6 +132,8 @@ export function HostRoom({
   questions: ConsoleQuestion[];
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
+  roomRejectedCount?: number;
+  earlier?: EarlierPage;
   questionSnapshot?: string | null;
   upNextId?: string | null;
   aiReviewProgress?: AiReviewProgress | null;
@@ -119,9 +152,12 @@ export function HostRoom({
   const open = room.status === "open";
   const prepared = room.status === "prepared";
   const closed = room.status === "closed";
+  const automatic = !!(nextSession?.startsAt && nextSession.autoOpen);
   const { canManage, canModerate, canBan } = workspace;
   const showEmailQueue = emailQueueEnabled && canModerate && view !== "audience";
   const showSendPanel = showEmailQueue && view === "moderate";
+  const views: MemberFeedView[] = canModerate ? ["moderate", "audience", "answered"] : ["moderate"];
+  if (earlier?.questionCount) views.push("earlier");
   const joinDetails = <Marquee code={room.code} className="panel__pane" label={<Label>Join code</Label>}>
     {/* Uniformity, not a repair — say so, or the next reader infers a bug here
         that never existed. This foot has one child and no sibling competing for
@@ -147,7 +183,10 @@ export function HostRoom({
   ];
 
   const status = prepared ? <Panel>
-    <PanelHead><Lamp /><Chip>Upcoming</Chip><PanelTitle>{formatRoomStarts(room.startsAt, room.startsTz) ?? "Ready when you are"}</PanelTitle></PanelHead>
+    <PanelHead><Lamp /><Chip>Upcoming</Chip><PanelTitle>{formatRoomStarts(
+      nextSession ? nextSession.startsAt : room.startsAt,
+      nextSession ? nextSession.startsTz : room.startsTz,
+    ) ?? "Ready when you are"}</PanelTitle></PanelHead>
     {joinDetails}
   </Panel> : <Panel>
     <PanelHead lit={open}>
@@ -179,11 +218,13 @@ export function HostRoom({
         </PanelPane>
       }
     /> : <PanelPane>
-      <Cluster>
-        <Btn variant="ghost" tap href={`/r/${room.code}`} target="_blank" rel="noopener noreferrer">Read the Q&A</Btn>
-        <CopyLink url={code.url} />
-      </Cluster>
-      <PanelNote>The Q&A stays readable after the room closes. New questions, votes and survey answers are off.</PanelNote>
+      <Stack gap="var(--s-4)">
+        <Cluster>
+          <Btn variant="ghost" tap href={`/r/${room.code}`} target="_blank" rel="noopener noreferrer">Read the Q&A</Btn>
+          <CopyLink url={code.url} />
+        </Cluster>
+        <PanelNote>The Q&A stays readable after the room closes. New questions, votes and survey answers are off.</PanelNote>
+      </Stack>
     </PanelPane>}
   </Panel>;
 
@@ -200,25 +241,29 @@ export function HostRoom({
           </Cluster>
         }
       />
-      <Page>
+      <Page><OpeningFeedback organization={workspace.organization}>
         <PageBack href="/rooms">All rooms</PageBack>
         <PageHead title={room.name}>
           <RoomActions room={room} canManage={canManage} canModerate={canModerate} presentation="console"
               revealing={surveys.some(survey => survey.kind !== "word_cloud" && survey.status === "live" && survey.resultsPublic)} />
         </PageHead>
 
-        {/* The segments sit under the room's state: the live join panel stays
-            on top of a phone's console, and a closed room's Report leads. */}
-        <ConsoleSections sections={sections} before={closed
-          ? canManage && <>
+        {/* Status and the schedule stay visible whichever phone section is selected. */}
+        <ConsoleSections sections={sections} initial={view === "earlier" ? "questions" : undefined} before={<>
+          {closed && canManage && <>
             {reminder && <Label>{CLOSING_REMINDER[reminder]}</Label>}
             <CloseEmailStatus code={room.code} sent={emailSent} configured={emailConfigured} canRetry={canRetryEmail} />
-          </>
-          : status}>
+          </>}
+          {(!closed || nextSession) && status}
+          {nextSession && <NextSessionPanel key={`${room.id}:${room.status}:${room.closedAt}`}
+            schedule={nextSession} closed={closed} code={room.code}
+            name={room.name} url={code.url} organization={workspace.organization} canManage={canManage}
+            limit={workspace.activeRoomLimit} fold={view === "earlier" || (open && (room.joinedTotal ?? 0) >= 3)} />}
+        </>}>
 
           {closed && report && <div data-section="report"><RoomReport report={report} code={room.code} canSurvey={workspace.canSurvey} /></div>}
 
-          {closed && status}
+          {closed && !nextSession && status}
 
           {!prepared && <div data-section="questions"><Panel>
             <PanelHead>
@@ -229,17 +274,18 @@ export function HostRoom({
                   {room.waiting > 0 ? `${room.waiting} waiting` : room.moderation === "ai" ? "AI first" : "Moderated"}
                 </Chip>
               )}
-              {canModerate && <Cluster push>
-                <TabsNavigation label="Question view">
-                  {(["moderate", "audience", "answered"] as const).map(mode => <TabLink key={mode} selected={view === mode}
+              {views.length > 1 && <Cluster push>
+                <TabsNavigation label="Question view" wrap={views.length > 3}>
+                  {views.map(mode => <TabLink key={mode} selected={view === mode} prefetch={false}
                     href={questionFeedHref(`/rooms/${room.code}`, { ...options, cursor: mode === view ? options.cursor : null }, mode)}>
-                    {mode === "moderate" ? ROOM_LABELS.moderate : mode === "audience" ? "Audience view" : `Answered (${room.answered})`}
+                    {mode === "earlier" ? `Earlier (${earlier?.questionCount ?? 0})` : mode === "answered" ? `Answered (${room.answered})`
+                      : mode === "audience" ? "Audience view" : canModerate ? ROOM_LABELS.moderate : "Questions"}
                   </TabLink>)}
                 </TabsNavigation>
               </Cluster>}
             </PanelHead>
-            {aiReviewProgress && <RoomAiReview code={room.code} progress={aiReviewProgress} />}
-            {aiModerationPaused && <PanelPane><PanelNote>{canModerate
+            {view !== "earlier" && aiReviewProgress && <RoomAiReview code={room.code} progress={aiReviewProgress} />}
+            {view !== "earlier" && aiModerationPaused && <PanelPane><PanelNote>{canModerate
               ? "AI moderation is paused for today. New questions wait for you."
               : "AI moderation is paused for today. New questions wait for a moderator."}</PanelNote></PanelPane>}
             {showSendPanel && canManage && readyAnswers ? <SendAnswers key={room.code}
@@ -250,26 +296,29 @@ export function HostRoom({
             </PanelPane>}
             {/* Keyed by what the list is, so a new view, sort or page starts with
                 every row known rather than holding them all as arrivals. */}
-            <ModeratedQuestions key={`${view}:${options.sort}:${options.cursor ?? ""}`}
+            {view === "earlier" ? <EarlierQuestions page={earlier} zone={room.sessionTimeZone ?? "UTC"}
+              moderate={canModerate ? { code: room.code, organization: workspace.organization,
+                currentSessionId: open ? room.currentSessionId ?? null : null } : undefined} />
+              : <ModeratedQuestions key={`${room.currentSessionId ?? ""}:${view}:${options.sort}:${options.cursor ?? ""}`}
               code={room.code} questions={questions} aiRejectedQuestions={aiRejectedQuestions}
               emailConfigured={emailConfigured}
               {...(showEmailQueue && { answersByEmail: true })}
-              aiRejectedCount={aiRejectedCount} snapshot={questionSnapshot} upNextId={upNextId} canModerate={canModerate} canBan={canBan} closed={closed}
-              sort={options.sort} view={view} atEnd={!nextCursor} rankFrom={rankBefore(options.cursor)} />
-            <FeedPages base={`/rooms/${room.code}`} cursor={options.cursor} nextCursor={nextCursor} sort={options.sort} view={view} />
+              aiRejectedCount={aiRejectedCount} roomRejectedCount={roomRejectedCount} snapshot={questionSnapshot} upNextId={upNextId} canModerate={canModerate} canBan={canBan} closed={closed}
+              sort={options.sort} view={view} atEnd={!nextCursor} rankFrom={rankBefore(options.cursor)} />}
+            <FeedPages base={`/rooms/${room.code}`} cursor={options.cursor}
+              nextCursor={view === "earlier" ? earlier?.nextCursor ?? null : nextCursor} sort={options.sort} view={view} />
           </Panel></div>}
 
           {/* Closed rooms have one rendition in Report, with reveal controls.
               Reopening restores drafting and launching in the management panel. */}
           {surveysShown && <div data-section="surveys">{view === "audience"
-            ? audienceSurveys(surveys, room.status).map(survey => <SurveyPreview key={survey.id} survey={survey} />)
-            : <SurveysPanel code={room.code} roomStatus={room.status} surveys={surveys} />}</div>}
+            ? audienceSurveys(surveys, room.status, room.currentSessionId).map(survey => <SurveyPreview key={survey.id} survey={survey} />)
+            : <SurveysPanel code={room.code} roomStatus={room.status} sessionId={room.currentSessionId} surveys={surveys} />}</div>}
 
           <div data-section="settings"><PanelDisclosure title={ROOM_LABELS.settings} hint={!canManage ? "Moderation and room details"
             : answersByEmail === undefined ? "Name, moderation, description" : "Name, moderation, answers by email, description"}>
             {canManage && <PanelPane divided>{prepared
-              ? <PreparedRoomEditor code={room.code} name={room.name}
-                  startsAt={room.startsAt && room.startsTz ? instantToWallTime(room.startsAt, room.startsTz) : ""} startsTz={room.startsTz} />
+              ? <PreparedRoomEditor code={room.code} name={room.name} />
               : <RoomNameEditor code={room.code} name={room.name} />}</PanelPane>}
             <RoomModeration code={room.code} moderated={room.moderated} moderation={room.moderation}
               canManage={canManage} />
@@ -280,33 +329,9 @@ export function HostRoom({
 
         <PageFoot>
           <Icon glyph={Trash} size={13} />{" "}
-          {/* Every branch here is split on `canManage` for the same reason the
-              open one is: export is `room:manage` and opening a prepared room
-              is `room:manage`, so the undivided sentences promised a moderator
-              two things the server would refuse them — on a screen that had
-              already worked out, one line above, that the two roles need
-              different words. (`2026-09-17`, reading the sweep: found in the
-              moderator's closed console, which `§ 1.6` records as a screen we
-              ship, test and had never once photographed.) */}
-          {prepared
-            ? canManage
-              ? "Share the link in advance. Nobody can join until you open the room."
-              : "Share the link in advance. Nobody can join until an administrator opens the room."
-            : open
-            ? canManage
-              ? `Closing stops questions, votes and survey answers, and you can reopen. The room is deleted ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`
-              : "Moderating changes what the room sees. Only an administrator can close or reopen it."
-            // A closed room says when the purge takes it (`purgeNote`), which
-            // is the date the host's "export before then" refers to.
-            : canManage
-            ? room.purgeNote
-              ? `The Q&A remains available to read and export, and the room is ${room.purgeNote}. You can reopen it before then.`
-              : "The Q&A remains available to read and export. You can reopen the room."
-            : room.purgeNote
-              ? `The Q&A remains available to read, and the room is ${room.purgeNote}. Only an administrator can export it or reopen the room.`
-              : "The Q&A remains available to read. Only an administrator can export it or reopen the room."}
+          {roomFoot(room, canManage, automatic)}
         </PageFoot>
-      </Page>
+      </OpeningFeedback></Page>
     </Screen>
   );
 }

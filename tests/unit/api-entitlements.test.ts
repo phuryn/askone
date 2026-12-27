@@ -80,7 +80,7 @@ describe("Clerk organization billing for a caller with no session", () => {
 
   it.each(features)("maps the independent feature %s through entitlementsFrom", feature => {
     const result = subscriptionEntitlements(recordedPaid, new Map([[paidItem.planId, [feature]]]));
-    expect(result).toEqual({ ...FREE, ...(feature === "rooms_10" ? { planName: "Premium", openRoomLimit: 10 }
+    expect(result).toEqual({ ...FREE, ...(feature === "rooms_10" ? { planName: "Premium", activeRoomLimit: 10 }
       : feature === "participants_1000" ? { planName: "Premium", participantCap: 1000 }
       : feature === "branding" ? { branding: true } : { aiQuestionLimit: 10000 }) });
   });
@@ -89,7 +89,7 @@ describe("Clerk organization billing for a caller with no session", () => {
     const three = new Map([["cplan_a", ["rooms_10"]], ["cplan_b", ["branding"]], ["cplan_c", features]]);
     expect(subscriptionEntitlements(withItems({ ...paidItem, planId: "cplan_a" }, { ...paidItem, planId: "cplan_b" },
       { ...paidItem, planId: "cplan_c", status: "upcoming" }), three))
-      .toEqual({ ...FREE, planName: "Premium", openRoomLimit: 10, branding: true });
+      .toEqual({ ...FREE, planName: "Premium", activeRoomLimit: 10, branding: true });
     expect(subscriptionEntitlements(recordedPaid, new Map())).toEqual(FREE);
     expect(subscriptionEntitlements(recordedPaid, new Map([[paidItem.planId, ["Premium", "unknown", "everything_in_the_free_plan"]]]))).toEqual(FREE);
     const userPlan = organizationPlanFeatures({ data: [{ id: paidItem.planId, forPayerType: "user", features: features.map(slug => ({ slug })) }] })!;

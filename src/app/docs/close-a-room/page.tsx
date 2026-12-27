@@ -8,7 +8,8 @@ import { ZoomRetention } from "@/components/ZoomRetention";
 import { docsEntry } from "@/lib/docs";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
+import { CARRY_OVER_HELP, SCHEDULE_VISITS, automaticOpeningNote } from "@/lib/room-schedule";
 
 const GUIDE = docsEntry("/docs/close-a-room");
 const sections = {
@@ -27,17 +28,11 @@ export const metadata: Metadata = {
 
 const CONTACT_EMAIL = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || "";
 
-/** Retention is the one part of this guide that is a promise, so none of it is
- *  written fresh. Organization rooms render the shared `OrganizationRetention`
- *  statement and anonymous rooms the shared `ZoomRetention` one: the same
- *  paragraphs `/privacy`, `/terms`, `/docs/zoom` and `/docs/meet` publish, with
- *  their numbers checked against SQL (`tests/unit/organization-retention.test.ts`,
- *  `zoom-legal-agreement.test.ts`). `tests/unit/docs-close-a-room.test.ts` pins
- *  the guide's own sentences around them. */
+/** The guides share the base deletion rule with privacy and terms. */
 export default function CloseARoomPage() {
   return (
     <DocsGuide
-      entry={GUIDE}
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Organization administrator",
@@ -69,24 +64,38 @@ export default function CloseARoomPage() {
               everyone, including on the projector;
             </li>
             <li>
-              keeps everything else: the link still opens the room to read its questions and its
-              Answered view, and the projector keeps working.
+              keeps the session&rsquo;s questions readable at the same link and on the projector.
             </li>
           </ul>
           <p>
-            Closing does not delete the room, its questions or its survey results, and a closed room no
-            longer counts toward your plan&rsquo;s open-room limit. It does start the{" "}
-            {ORGANIZATION_CLOSED_RETENTION_DAYS} days after which the room is deleted (below).
+            Closing does not delete the room, its questions or its survey results.
+            Closing frees an active room slot unless the room is set to open by itself. {ROOM_RETENTION}
           </p>
         </GuideStep>
 
         <GuideStep {...sections.reopen} shot={<GuideShot scene="reopen" />}>
           <p>
             <strong>Reopen for participants</strong>, on a closed room&rsquo;s console, lets people join,
-            ask, vote and answer again. It continues the same session: the questions, votes and results
-            are all still there, and the room&rsquo;s open time counts from the reopen. Reopening needs a free open-room slot, keeps the room&rsquo;s moderation
-            setting and does not relaunch closed surveys. It also applies your organization&rsquo;s
-            current plan to the room, so an upgrade since the room opened raises its participant limit.
+            ask, vote and answer again. The room starts a new session with a fresh participant count.
+            The code and link stay the same.
+          </p>
+          <p>
+            You can also schedule the room to reopen automatically. {automaticOpeningNote("reopens")}{" "}
+            {SCHEDULE_VISITS}
+          </p>
+          <p>
+            {CARRY_OVER_HELP.on} {CARRY_OVER_HELP.stays} {CARRY_OVER_HELP.off}{" "}
+            <strong>Earlier</strong> {CARRY_OVER_HELP.earlier} Your exports cover the whole room, including earlier survey results.
+          </p>
+          <p>
+            While the room is open, moderators and administrators can bring a question back from any past session.
+            In Earlier, open the question’s … menu and choose <strong>Move to the current session</strong>.
+            The question keeps its status, votes, comments and pin.
+          </p>
+          <p>
+            Reopening keeps the moderation setting and uses your current participant limit.
+            A room set to open by itself already counts as active, so you can reopen it at the limit.
+            If the room is inactive and all slots are taken, free a slot first.
             A room started without an account, in Zoom, Google Meet, Google Slides or ChatGPT, cannot be reopened
             unless you first keep it in an organization, as the{" "}
             <Link href="/docs/zoom">Zoom</Link> and <Link href="/docs/meet">Google Meet</Link> guides
@@ -96,14 +105,14 @@ export default function CloseARoomPage() {
 
         <GuideStep {...sections.duplicate} shot={<GuideShot scene="duplicate" />}>
           <p>
-            <strong>Duplicate</strong> starts a new session from an old one. The copy is an upcoming room
-            with a new code. It keeps the name, the description, the moderation setting and a draft of
+            <strong>Duplicate</strong> creates an upcoming room with a new code. Its first session
+            starts when you open it. It keeps the name, description, moderation setting and a draft of
             every survey, ready to launch again, but none of the start time, questions, votes,
             participants or answers. You can duplicate a room in any state, and the copy counts toward
             your {MAX_PREPARED_ROOMS} upcoming rooms.
           </p>
           <ReadingCallout kind="Tip">
-            <p>Reopen continues a session; Duplicate starts a new one.</p>
+            <p>Reopen keeps the same room and link. Duplicate gives the copy its own link.</p>
           </ReadingCallout>
         </GuideStep>
 
@@ -117,15 +126,14 @@ export default function CloseARoomPage() {
           </li>
           <li>The projector, which says the room is closed.</li>
           <li>
-            The room&rsquo;s console, for your organization&rsquo;s members, with the Report and, for
-            administrators, the exports (see <Link href="/docs/survey-results">View survey
-            results</Link>).
+            The room&rsquo;s console, with a <strong>Report</strong> for the session that ended.
+            Administrators can export the whole room with a Session column. If AskOne emails you a
+            copy when you close, it covers the session that just ended (see{" "}
+            <Link href="/docs/survey-results">View survey results</Link>).
           </li>
         </ul>
         <p>
-          Only upcoming rooms can be deleted from the console, with <strong>Delete room</strong>. A room
-          that has been opened stays readable as described here until it is deleted,{" "}
-          {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.
+          Only upcoming rooms can be deleted from the console, with <strong>Delete room</strong>. Once a room has opened, it stays readable until automatic deletion.
         </p>
       </DocsSection>
 

@@ -42,7 +42,8 @@ describe("Answers by email", () => {
     expect(guide).toContain("Only written answers are emailed.");
     expect(guide).toContain("Mark answered only changes what the room shows.");
     expect(guide).toContain("If the host answers aloud");
-    expect(guide).toContain("Moderate and Answered");
+    expect(guide).toContain(", Answered and Earlier");
+    expect(guide).toContain("without publishing it");
     // Pawel, 2026-12-18: "Press send when the answers are final. It will send all unsent answers."
     expect(guide).toContain("when your answers are final. It sends every written answer that hasn't been emailed yet.");
     expect(guide).toContain("An answer that was emailed is not sent again, even if you edit it.");

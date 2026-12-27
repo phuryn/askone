@@ -121,6 +121,7 @@ export const surveyResults = z.discriminatedUnion("kind", [
 ]);
 const memberBase = z.object({ id: z.uuid(), question: z.string().min(1).max(MAX_SURVEY_QUESTION),
   status: z.enum(["draft", "live", "closed"]), resultsPublic: z.boolean(), position: z.number().int().positive(), respondents: count,
+  sessionId: z.uuid().nullable().optional(),
   launchedAt: z.string().nullable().optional(), closedAt: z.string().nullable().optional() });
 export const memberSurvey = z.discriminatedUnion("kind", [
   memberBase.extend({ kind: z.literal("choice"), mode: z.enum(["single", "multiple"]), correctOptionId: z.uuid().nullable(), options: choiceAggregate.shape.options }),
@@ -154,10 +155,11 @@ export function unansweredSurvey(survey: Survey): PublicSurvey | null {
  * every live survey, otherwise the latest close batch — SQL's selection in
  * `public_room_snapshot`. A closed survey outside it is on no screen and can
  * never return to one, because nothing reopens a survey. */
-export function screenBatch<T extends Pick<Survey, "status" | "closedAt">>(surveys: T[]): T[] {
-  const live = surveys.filter(survey => survey.status === "live");
+export function screenBatch<T extends Pick<Survey, "status" | "closedAt" | "sessionId">>(surveys: T[], sessionId?: string | null): T[] {
+  const session = sessionId === undefined ? surveys : surveys.filter(survey => survey.sessionId === sessionId);
+  const live = session.filter(survey => survey.status === "live");
   if (live.length) return live;
-  const closed = surveys.filter(survey => survey.status === "closed");
+  const closed = session.filter(survey => survey.status === "closed");
   const batch = closed.map(survey => timestampKey(survey.closedAt)).sort().at(-1);
   return closed.filter(survey => timestampKey(survey.closedAt) === batch);
 }
@@ -167,9 +169,10 @@ export const SURVEY_SCREENS = {
   off: "Removed from participants and the projector. The results stay here.",
   superseded: "No longer on screens: a newer survey took its place.",
 } as const;
-export function audienceSurveys(surveys: Survey[], roomStatus: "prepared" | "open" | "closed"): PublicSurvey[] {
+export function audienceSurveys(surveys: Survey[], roomStatus: "prepared" | "open" | "closed", sessionId?: string | null): PublicSurvey[] {
   if (roomStatus === "prepared") return [];
-  return screenBatch(surveys)
+  return screenBatch(surveys, sessionId)
+    .filter(survey => survey.status === "live" || survey.resultsPublic)
     .sort((a, b) => timestampKey(a.launchedAt).localeCompare(timestampKey(b.launchedAt)) || a.id.localeCompare(b.id))
     .map(unansweredSurvey).filter((survey): survey is PublicSurvey => survey !== null);
 }

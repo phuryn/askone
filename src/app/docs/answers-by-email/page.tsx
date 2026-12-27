@@ -3,7 +3,7 @@ import Link from "next/link";
 import { DocsGuide, DocsSection } from "@/components/DocsGuide";
 import { GuideShot } from "@/components/guide/GuideShot";
 import { docsEntry } from "@/lib/docs";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { QUESTION_CONTROLS as question } from "@/lib/question-controls";
 import { ANSWER_EMAIL as email, FOLLOW_BATCH, FOLLOW_DELIVERY, FOLLOW_PRIVACY, HOST_INSTRUCTIONS, ROOM_LABELS } from "@/lib/room-copy";
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export default function AnswersByEmailPage() {
   return <DocsGuide
     entry={GUIDE}
-    updated="24 December 2026"
+    updated="26 December 2026"
     details={{
       facts: {
         who: "Room admins, moderators and askers",
@@ -58,9 +58,10 @@ export default function AnswersByEmailPage() {
 
     <DocsSection {...sections.replies}>
       <p>
-        In <strong>{ROOM_LABELS.moderate}</strong> and Answered, <strong>{email.waiting}</strong> means
-        someone is waiting for a written answer. After close, these questions come first on each page.
-        Choose <strong>{question.approve}</strong> first if a question needs approval.
+        In <strong>{ROOM_LABELS.moderate}</strong>, Answered and Earlier, <strong>{email.waiting}</strong> means
+        someone is waiting for a written answer. Choose <strong>{question.approve}</strong> before
+        writing a comment on a question still waiting in this session. Earlier lets you reply by email
+        to a question that was still waiting when its session ended, without publishing it.
       </p>
       <p>
         Only written answers are emailed. Admins and moderators can write a public{" "}
@@ -110,10 +111,11 @@ export default function AnswersByEmailPage() {
         If the admin never sends, you won’t get an answer email.
       </p>
       <p>
-        The email pairs only your own questions with the host’s latest public comment. If the host
+        The email pairs only your own questions with the host’s written reply. If the host
         answers aloud, you’ll only get an email about that question if they also write the answer.
-        If any questions are marked answered, a link takes you to that list. Nobody else’s question is copied
-        into your email.
+        If the host marked questions answered, the email links to Answered. If any are from a past
+        session, you get two links, one to this session’s Answered and one to Earlier.
+        Nobody else’s question is copied into your email.
       </p>
       <p>
         {FOLLOW_BATCH} If AskOne loses confirmation that the email went out, another send can
@@ -128,8 +130,7 @@ export default function AnswersByEmailPage() {
         <strong>{email.stopAll}</strong> in an email and confirm. Either way, your questions and votes stay.
       </p>
       <p>
-        Following ends when you stop, when AskOne deletes the room or if your account no longer has a verified primary address at send time. AskOne deletes organization
-        rooms {ORGANIZATION_CLOSED_RETENTION_DAYS} days after they close. Reopening cancels that deadline.
+        Following ends when you stop, when AskOne deletes the room or if your account no longer has a verified primary address at send time. {ROOM_RETENTION}
         For more about what AskOne keeps, see the <Link href="/privacy">Privacy Policy</Link>.
       </p>
     </DocsSection>

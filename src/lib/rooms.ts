@@ -2,6 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { demoRoomCode } from "./demo-config";
+import { apiEntitlements } from "./api-entitlements";
+import { timeZoneForRoom, type SessionSchedule } from "./room-schedule";
 import { answerTransport } from "./answer-mail/transport";
 import { answerCounts, type AnswerCounts } from "./answer-mail/send";
 import { storedBrandScale, type BrandScale } from "./brand-scale";
@@ -16,7 +18,7 @@ import {
 import { db } from "./db";
 import type { Tables } from "./database.types";
 import { env } from "./env";
-import { parseCursor, parseHistoryCursor, rankBefore, takesRank, type FeedCursor, type FeedOptions, type MemberFeedView, type PublicFeedView } from "./feed";
+import { parseCursor, parseEarlierCursor, parseHistoryCursor, rankBefore, takesRank, type FeedCursor, type FeedOptions, type MemberFeedView, type PhoneFeedView, type PublicFeedView } from "./feed";
 import { dayLabel, elapsedLabel, purgeLabel } from "./format";
 import { MAX_PREPARED_ROOMS } from "./limits";
 import { listSurveys } from "./member-surveys";
@@ -107,7 +109,8 @@ export type Room = {
   openFor: string | null;
   createdAt: string;
   openedAt: string | null;
-  /** An informational start instant and its host-selected IANA time zone. */
+  /** The saved occurrence and its host-selected IANA time zone. */
+  nextAutoOpenAt?: string | null;
   startsAt: string | null;
   startsTz: string | null;
   closedOn: string | null;
@@ -116,6 +119,8 @@ export type Room = {
    *  24 days". Null for an open, prepared or configured demo room. */
   purgeNote: string | null;
   joinedTotal: number | null;
+  currentSessionId?: string | null;
+  sessionTimeZone?: string;
 };
 
 /** What one visitor sees of a room. */
@@ -125,6 +130,8 @@ export type PublicRoom = Pick<Room, "code" | "name" | "status" | "here" | "cap" 
   branded: boolean;
   brand: BrandScale | null;
   logoKey?: string | null;
+  sessionStartedAt?: string | null;
+  nextAutoOpenAt?: string | null;
 };
 
 export type ProjectorView = {
@@ -169,6 +176,7 @@ export type HostRoomView = {
   readyAnswers?: AnswerCounts;
   /** Omitted entirely when unavailable. Never part of a phone or wall DTO. */
   answersByEmail?: boolean;
+  nextSession?: SessionSchedule;
   emailQueueEnabled: boolean;
   brand: BrandScale | null;
   room: Room;
@@ -178,6 +186,8 @@ export type HostRoomView = {
   questions: ConsoleQuestion[];
   aiRejectedQuestions: Question[];
   aiRejectedCount: number;
+  roomRejectedCount?: number;
+  earlier?: EarlierPage;
   questionSnapshot: string | null;
   upNextId: string | null;
   aiReviewProgress: import("./moderation-copy").AiReviewProgress | null;
@@ -200,9 +210,9 @@ export type WorkspaceView = {
    *  `<OrganizationSwitcher />` (`§ 1.5`), so this is only the bar's label. */
   label: string;
   plan: string;
-  /** How many rooms this workspace may have open at once, and how many it has.
+  /** How many active rooms this workspace may have at once.
    *  The screen uses them to explain the limit; the database enforces it. */
-  openRoomLimit: number;
+  activeRoomLimit: number;
   participantCap: number;
   /** **Screens must not branch on it.** A role is one step removed from what a
    *  screen actually needs: the mapping from role to capability belongs in
@@ -230,19 +240,20 @@ type RoomRow = Pick<Tables<"rooms">,
   "id" | "code" | "name" | "description" | "status" | "moderated" | "moderation" | "ai_question_allowance" | "participant_cap" |
   "ai_review_batch" |
   "opened_at" | "closed_at" | "purge_after" | "workspace_id" |
-  "created_at" | "starts_at" | "starts_tz"
+  "created_at" | "starts_at" | "starts_tz" | "current_session_id" | "schedule_auto_open" |
+  "session_time_zone" | "prepare_creation_start"
 >;
 
 type Stats = {
   here_now: number | null;
-  joined_total: number | null;
-  question_count: number | null;
-  waiting_count: number | null;
-  answered_count: number | null;
+  session_joined_total: number | null;
+  session_question_count: number | null;
+  session_waiting_count: number | null;
+  session_answered_count: number | null;
 };
 
 const ROOM_COLUMNS =
-  "id, code, name, description, status, participant_cap, moderated, moderation, ai_question_allowance, ai_review_batch, opened_at, closed_at, purge_after, workspace_id, created_at, starts_at, starts_tz";
+  "id, code, name, description, status, participant_cap, moderated, moderation, ai_question_allowance, ai_review_batch, opened_at, closed_at, purge_after, workspace_id, created_at, starts_at, starts_tz, current_session_id, schedule_auto_open, session_time_zone, prepare_creation_start";
 
 const WORKSPACE_COLUMNS = "id, kind, clerk_org_id";
 
@@ -335,6 +346,20 @@ export const currentWorkspace = cache(async (): Promise<{
   };
 });
 
+/** A dashboard visit uses the same verified organization features already
+ * read for its plan and branding. SQL finds every due room before paging. */
+export async function openDueRoomsForList(current: NonNullable<Awaited<ReturnType<typeof currentWorkspace>>>) {
+  requireWorkspaceAccess(current.workspace, current.caller, "room:read");
+  if (current.workspace.kind !== "organization") return;
+  const { entitlements } = current;
+  const { error } = await db().rpc("open_due_workspace_rooms", {
+    p_workspace_id: current.workspace.id, p_demo_code: demoRoomCode() ?? "",
+    p_participant_cap: entitlements.participantCap,
+    p_branding: entitlements.branding, p_ai_allowance: entitlements.aiQuestionLimit,
+  });
+  if (error) throw error;
+}
+
 /* ── the workspace's rooms ──────────────────────────────────────────────── */
 
 /** Every room the workspace owns, grouped by its actual lifecycle state.
@@ -347,6 +372,7 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
   nextCursor: string | null;
   open: Room[];
   prepared: Room[];
+  reopening: Room[];
   closed: Room[];
   closedCount: number;
   workspace: WorkspaceView;
@@ -356,22 +382,27 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
 
   requireWorkspaceAccess(current.workspace, current.caller, "room:read");
 
+  // Legacy reservations can still open above the plan limit. Show every holder.
   const openQuery = db().from("rooms").select(ROOM_COLUMNS)
     .eq("workspace_id", current.workspace.id).eq("status", "open")
-    .order("opened_at", { ascending: false }).order("id", { ascending: false }).limit(10);
+    .order("opened_at", { ascending: false }).order("id", { ascending: false });
   const preparedQuery = db().from("rooms").select(ROOM_COLUMNS)
     .eq("workspace_id", current.workspace.id).eq("status", "prepared")
     .order("starts_at", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(MAX_PREPARED_ROOMS);
+  // Keep every automatic reopening visible even on a later page of history.
+  const reopeningQuery = db().from("rooms").select(ROOM_COLUMNS)
+    .eq("workspace_id", current.workspace.id).eq("status", "closed").eq("schedule_auto_open", true)
+    .order("starts_at").order("id");
   let closedQuery = db().from("rooms").select(ROOM_COLUMNS)
-    .eq("workspace_id", current.workspace.id).eq("status", "closed")
+    .eq("workspace_id", current.workspace.id).eq("status", "closed").eq("schedule_auto_open", false)
     .order("closed_at", { ascending: false }).order("id", { ascending: false }).limit(51);
   const cursor = parseHistoryCursor(after);
   if (cursor) closedQuery = closedQuery.or(`closed_at.lt.${cursor.closedAt},and(closed_at.eq.${cursor.closedAt},id.lt.${cursor.id})`);
   const closedCountQuery = db().from("rooms").select("id", { count: "exact", head: true })
-    .eq("workspace_id", current.workspace.id).eq("status", "closed");
-  const [opened, upcoming, history, closedTotal, preference] = await Promise.all([
-    openQuery, preparedQuery, closedQuery, closedCountQuery,
+    .eq("workspace_id", current.workspace.id).eq("status", "closed").eq("schedule_auto_open", false);
+  const [opened, upcoming, history, closedTotal, scheduled, preference] = await Promise.all([
+    openQuery, preparedQuery, closedQuery, closedCountQuery, reopeningQuery,
     current.view.canManage && env().ANSWER_FOLLOWS === "on"
       ? db().from("workspaces").select("last_answers_by_email").eq("id", current.workspace.id).single()
       : null,
@@ -380,20 +411,22 @@ export async function listRooms(after: string | null = null, resolved?: NonNulla
   if (opened.error) throw opened.error;
   if (upcoming.error) throw upcoming.error;
   if (history.error) throw history.error;
+  if (scheduled.error) throw scheduled.error;
   if (closedTotal.error) throw closedTotal.error;
   const historyRows = history.data ?? [];
   const nextCursor = historyRows.length > 50 ? JSON.stringify({ closedAt: historyRows[49].closed_at, id: historyRows[49].id }) : null;
-  const rows = [...(opened.data ?? []), ...(upcoming.data ?? []), ...historyRows.slice(0, 50)] as RoomRow[];
+  const rows = [...(opened.data ?? []), ...(upcoming.data ?? []), ...scheduled.data, ...historyRows.slice(0, 50)] as RoomRow[];
   const stats = await statsFor(rows.filter((r) => r.status !== "prepared").map((r) => r.id));
   const now = new Date();
 
   const open = rows.filter((r) => r.status === "open").map((r) => toRoom(r, stats.get(r.id), now));
   const prepared = rows.filter((r) => r.status === "prepared").map((r) => toRoom(r, undefined, now));
+  const reopening = scheduled.data.map(r => toRoom(r, stats.get(r.id), now));
   const closed = rows
-    .filter((r) => r.status === "closed")
+    .filter((r) => r.status === "closed" && !r.schedule_auto_open)
     .map((r) => toRoom(r, stats.get(r.id), now));
 
-  return { open, prepared, closed, closedCount: closedTotal.count ?? 0, nextCursor, workspace: current.view,
+  return { open, prepared, reopening, closed, closedCount: closedTotal.count ?? 0, nextCursor, workspace: current.view,
     ...(preference && { lastAnswersByEmail: preference.data.last_answers_by_email ?? false }) };
 }
 
@@ -446,13 +479,33 @@ function withWorkspace({ workspace, ...room }: RoomWithWorkspace) {
   return { room: room as RoomRow, workspace };
 }
 
+type ScheduledRoom = Pick<RoomRow, "id" | "code" | "status" | "purge_after" | "starts_at" | "schedule_auto_open">;
+
+/** The page already has the schedule. Only a due organization room spends a
+ * billing lookup and asks SQL to make the transition at the saved instant. */
+export async function openScheduledRoom({ room, workspace }: { room: ScheduledRoom; workspace: WorkspaceRef }) {
+  const now = Date.now();
+  const { starts_at: startsAt } = room;
+  if (!room.schedule_auto_open || !startsAt || Date.parse(startsAt) > now
+    || (room.status === "closed" && room.purge_after && Date.parse(room.purge_after) <= now)
+    || workspace.kind !== "organization" || !workspace.clerk_org_id || room.code === demoRoomCode()) return null;
+  const entitlements = await apiEntitlements(workspace.clerk_org_id);
+  const { data, error } = await db().rpc("open_due_room", {
+    p_workspace_id: workspace.id, p_room_id: room.id, p_expected_start: startsAt, p_demo_code: demoRoomCode() ?? "",
+    p_participant_cap: entitlements.participantCap,
+    p_branding: entitlements.branding, p_ai_allowance: entitlements.aiQuestionLimit,
+  });
+  if (error) throw error;
+  return data?.id ? data : null;
+}
+
 /** What this visitor sees of the room behind a code.
  *
  *  Live contains approved questions and this visitor's own pending rows;
  *  Answered contains public answered history. Neither view can return another
  *  visitor's pending row (`AGENTS.md § 2.6`). */
 export async function roomView(code: string, options: FeedOptions = { sort: "top", cursor: null }, view: PublicFeedView = "audience"): Promise<RoomView | null> {
-  return publicSnapshot(code, await visitorTokenHash(), options, 50, view);
+  return (await publicSnapshot(code, await visitorTokenHash(), options, 50, view))?.view ?? null;
 }
 
 /** What the wall shows. Deliberately **not** `roomView`.
@@ -470,36 +523,38 @@ export async function roomView(code: string, options: FeedOptions = { sort: "top
  *  everybody. The projector shows what the room has agreed to show.
  *  (`2026-09-04`.) */
 export async function projectorView(code: string): Promise<ProjectorView | null> {
-  return wallSnapshot(code, true);
+  return (await wallSnapshot(code, true))?.view ?? null;
 }
 
 /** The presenter authorizes the room before calling this. The same wall feed
  * and slot budget apply, but its poll never runs the demo's lazy reset. */
 export async function presenterSnapshot(code: string, roomId: string, held: string[] = []): Promise<ProjectorView | null> {
-  const view = await wallSnapshot(code, false);
-  if (!view) return null;
+  const snapshot = await wallSnapshot(code, false);
+  if (!snapshot) return null;
+  const { view, sessionId } = snapshot;
   const missing = held.filter(id => !view.questions.some(q => q.id === id));
-  if (missing.length === 0 || view.room.status === "prepared") return view;
+  if (missing.length === 0 || !sessionId || view.room.status === "prepared") return view;
   // A row can fall off the prefix after a vote or a new pin. Read only the
   // requested public rows in the authorized room before dropping its slot.
   const { data, error } = await db().from("questions")
-    .select("id,body,status,pinned,vote_count,created_at,answer_body,marked_answered_at,participants!questions_participant_id_fkey(display_name)")
-    .eq("room_id", roomId).in("id", missing).in("status", ["approved", "answered"]);
+    .select("id,body,status,pinned,vote_count,created_at,answer_body,unpublished_email_reply,marked_answered_at,participants!questions_participant_id_fkey(display_name)")
+    .eq("room_id", roomId).eq("session_id", sessionId).in("id", missing).in("status", ["approved", "answered"]);
   if (error) throw error;
   return { ...view, heldQuestions: data.map(q => ({
     id: q.id, text: q.body, status: q.status as QuestionStatus,
     pinned: q.pinned, votes: q.vote_count, createdAt: q.created_at,
-    answer: q.answer_body, answeredAt: q.status === "answered" ? q.marked_answered_at : null,
+    answer: q.unpublished_email_reply ? null : q.answer_body, answeredAt: q.status === "answered" ? q.marked_answered_at : null,
     byName: q.participants?.display_name ?? null, mine: false, voted: false, participantId: null,
   })) };
 }
 
-async function wallSnapshot(code: string, resetDemo: boolean): Promise<ProjectorView | null> {
+async function wallSnapshot(code: string, resetDemo: boolean): Promise<{ view: ProjectorView; sessionId: string | null } | null> {
   const snapshot = await publicSnapshot(code, null, { sort: "top", cursor: null }, 8, undefined, resetDemo);
-  return snapshot ? { room: snapshot.room,
-    upNextId: topPinId(snapshot.questions[0]),
-    questions: snapshot.surveys.length > 0 ? snapshot.questions.slice(0, 5) : snapshot.questions,
-    survey: snapshot.survey, surveys: snapshot.surveys } : null;
+  if (!snapshot) return null;
+  const { room, questions, survey, surveys } = snapshot.view;
+  return { sessionId: snapshot.sessionId, view: {
+    room, upNextId: topPinId(questions[0]), questions: surveys.length > 0 ? questions.slice(0, 5) : questions, survey, surveys,
+  } };
 }
 
 /** One room, for a member of the workspace that owns it. Resolve the room from
@@ -509,8 +564,9 @@ async function wallSnapshot(code: string, resetDemo: boolean): Promise<Projector
  *
  *  A moderator gets here too: `room:read` is what the screen needs, and the
  *  controls it renders are gated separately on `room:manage`. */
-export async function hostRoomView(code: string, options: FeedOptions = { sort: "top", cursor: null }, view: MemberFeedView = "moderate"): Promise<HostRoomView | null> {
-  const resolved = await resolveRoom(code);
+export async function hostRoomView(code: string, options: FeedOptions = { sort: "top", cursor: null },
+  view: MemberFeedView = "moderate"): Promise<HostRoomView | null> {
+  let resolved = await resolveRoom(code);
   if (!resolved) return null;
 
   const caller = await currentCaller();
@@ -520,7 +576,9 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   if (!role || !hasPermission(resolved.workspace, caller, "room:read")) return null;
   if (view === "answered" && !hasPermission(resolved.workspace, caller, "question:moderate")) return null;
 
-  const { room } = resolved;
+  const scheduled = await openScheduledRoom(resolved);
+  if (scheduled) resolved = { room: scheduled, workspace: resolved.workspace };
+  const { room, workspace } = resolved;
   const prepared = roomStatus(room.status) === "prepared";
   const closed = room.status === "closed";
   const canSurvey = hasPermission(resolved.workspace, caller, "survey:manage");
@@ -531,24 +589,28 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   const canModerate = hasPermission(resolved.workspace, caller, "question:moderate");
   // Batch independent reads. Only the optional follow lookup needs both the
   // selected page and the room setting before it can run.
-  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId, email] = await Promise.all([
+  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId, settings, earlier] = await Promise.all([
     // A prepared room has never admitted an audience; the member console needs
     // only its settings. Opened rooms still read their current feed and counts.
     // Audience mode is still a member read, with public visibility applied in
     // SQL before pagination. No visitor identity or participant cookie is read.
-    prepared ? Promise.resolve({ questions: [], nextCursor: null, rejected: [], rejectedCount: 0, snapshot: null })
+    prepared || view === "earlier" ? Promise.resolve({ questions: [], nextCursor: null, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })
       : canModerate && moderate ? consoleQuestionPage(room.id, options, view)
       : questionsIn(room.id, null, moderate, options, 50, view)
-        .then(page => ({ ...page, rejected: [], rejectedCount: 0, snapshot: null })),
+        .then(page => ({ ...page, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })),
     prepared ? Promise.resolve(new Map<string, Stats>()) : statsFor([room.id]),
     currentEntitlements().then(async entitlements => ({
       entitlements,
-      brand: await memberBrand(resolved.workspace, caller, entitlements),
+      brand: await memberBrand(workspace, caller, entitlements),
     })),
     // A closed console needs one shared report/survey snapshot. Open/prepared
     // consoles need only management data and retain survey:manage authorization.
     closed
-      ? roomReportForRoom(resolved, caller).then(report => ({ report, surveys: canSurvey ? report.surveys : [] }))
+      ? roomReportForRoom(resolved, caller).then(report => ({ report, surveys: canSurvey ? report.surveys : [] }), error => {
+        // A scheduled visit can reopen the room between resolution and Report.
+        if (error?.code === "PT404") return { report: null, surveys: [] };
+        throw error;
+      })
       : (canSurvey ? listSurveys(resolved, caller) : Promise.resolve([])).then(surveys => ({ report: null, surveys })),
     room.moderation === "ai"
       ? db().from("ai_moderation_usage").select("count").eq("workspace_id", resolved.workspace.id)
@@ -562,20 +624,17 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     canModerate && room.moderation === "ai" && room.ai_review_batch
       ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
       : Promise.resolve(null),
-    prepared || closed || view === "answered" ? null : roomTopPin(room.code),
-    resolved.workspace.kind === "organization" && room.code !== demoRoomCode()
-      ? db().from("rooms").select("answers_by_email,demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id)")
-        .eq("workspace_id", resolved.workspace.id).eq("id", room.id).maybeSingle()
-      : null,
+    prepared || closed || view === "answered" || view === "earlier" ? null : roomTopPin(room),
+    memberRoomSettings(resolved, caller),
+    prepared ? emptyEarlierPage : readEarlier(room.code, view === "earlier", options.cursor, { workspaceId: workspace.id, canModerate }),
   ]);
-  if (email?.error) throw email.error;
   if (usage?.error) throw usage.error;
   if (aiReview?.error) throw aiReview.error;
 
-  const answersByEmail = email?.data && !email.data.demo ? email.data.answers_by_email : undefined;
+  const answersByEmail = settings?.answersByEmail;
   const showWaiting = canModerate && moderate && answersByEmail && resolved.workspace.kind === "organization";
   const [questions, readyAnswers, reminder] = await Promise.all([
-    showWaiting ? markEmailWaiting(room.id, feed.questions) : feed.questions,
+    showWaiting ? markEmailWaiting(room.id, view === "earlier" ? earlier.groups.flatMap(group => group.questions) : feed.questions) : feed.questions,
     showWaiting && view === "moderate" && hasPermission(resolved.workspace, caller, "room:manage") && answerTransport()
       ? answerCounts(resolved.workspace.id, room.id) : null,
     closeReceipt?.data && room.closed_at
@@ -590,14 +649,17 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       reminder: reminder.data.result === "accepted" ? "sent" as const : "unsent" as const,
     }),
     ...(env().ANSWER_FOLLOWS === "on" && answersByEmail !== undefined && { answersByEmail }),
+    ...(settings && { nextSession: settings.schedule }),
     emailQueueEnabled: !!showWaiting,
     ...(readyAnswers && { readyAnswers }),
     room: toRoom(room, stats.get(room.id), new Date()),
-    questions,
+    questions: view === "earlier" ? [] : questions,
+    earlier: view === "earlier" && showWaiting ? withEarlierEmailWaiting(earlier, questions) : earlier,
     nextCursor: feed.nextCursor,
     ...aggregates,
     aiRejectedQuestions: feed.rejected,
     aiRejectedCount: feed.rejectedCount,
+    roomRejectedCount: feed.roomRejectedCount,
     questionSnapshot: feed.snapshot,
     upNextId,
     aiReviewProgress: (aiReview?.data ?? null) as HostRoomView["aiReviewProgress"],
@@ -605,6 +667,26 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       && (usage?.data?.count ?? 0) >= room.ai_question_allowance,
     workspace: workspaceView(resolved.workspace, caller, entitlements, role),
   };
+}
+
+export async function memberRoomSettings(
+  { room, workspace }: NonNullable<Awaited<ReturnType<typeof resolveRoom>>>, caller: Caller | null,
+) {
+  if (workspace.kind !== "organization" || room.code === demoRoomCode()
+    || !hasPermission(workspace, caller, "room:read")) return null;
+  const { data, error } = await db().from("rooms")
+    .select("answers_by_email,starts_at,starts_tz,schedule_repeat,schedule_auto_open,schedule_carry_over,demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id)")
+    .eq("workspace_id", workspace.id).eq("id", room.id).maybeSingle();
+  if (error) throw error;
+  if (!data || data.demo) return null;
+  const schedule: SessionSchedule = {
+    startsAt: data.starts_at,
+    startsTz: data.starts_tz,
+    repeat: data.schedule_repeat === "week" || data.schedule_repeat === "2weeks" ? data.schedule_repeat : "none",
+    autoOpen: data.schedule_auto_open,
+    carryOver: data.schedule_carry_over,
+  };
+  return { schedule, answersByEmail: data.answers_by_email };
 }
 
 function workspaceView(
@@ -617,7 +699,7 @@ function workspaceView(
     organization: workspace.clerk_org_id ?? "",
     label: "Organization",
     plan: entitlements.planName,
-    openRoomLimit: entitlements.openRoomLimit,
+    activeRoomLimit: entitlements.activeRoomLimit,
     participantCap: entitlements.participantCap,
     role,
     canManage: hasPermission(workspace, caller, "room:manage"),
@@ -671,9 +753,58 @@ function pageFrom(rows: FeedRow[], limit: number, moderator: boolean, view: Memb
   };
 }
 
-/** Only the authorized Moderate or Answered page can carry this bit. Shared feeds derive
+/** Only the authorized Moderate, Answered or Earlier page can carry this bit. Shared feeds derive
  * their contracts from Question, so keep the extension local to the console. */
 export type ConsoleQuestion = Question & { emailWaiting?: boolean };
+
+export type EarlierGroup = { sessionId: string; startedAt: string; questionCount: number; answered: number; questions: ConsoleQuestion[] };
+export type EarlierPage = { questionCount: number; groups: EarlierGroup[]; nextCursor: string | null };
+const emptyEarlierPage: EarlierPage = { questionCount: 0, groups: [], nextCursor: null };
+
+type EarlierRow = Pick<FeedRow, "id" | "body" | "status" | "vote_count" | "created_at" | "display_name" | "answer_body" | "marked_answered_at"> & {
+  sessionId: string; sessionStartedAt: string; sessionCount: number; sessionAnswered: number;
+};
+
+async function readEarlier(code: string, page: boolean, cursor: string | null,
+  member?: { workspaceId: string; canModerate: boolean }, hash?: string | null): Promise<EarlierPage> {
+  const { data, error } = await db().rpc("earlier_question_page", {
+    p_code: code, p_limit: page ? ROOM_PAGE_SIZE : 0,
+    p_workspace_id: member?.workspaceId, p_moderator: member?.canModerate,
+    p_token_hash: hash ?? undefined, p_after: page ? parseEarlierCursor(cursor) ?? undefined : undefined,
+  });
+  if (error) throw error;
+  if (!data) return emptyEarlierPage;
+  const { count, questions } = data as unknown as { count: number; questions: EarlierRow[] };
+  const groups = new Map<string, EarlierGroup>();
+  const rows = questions.slice(0, ROOM_PAGE_SIZE);
+  for (const q of rows) {
+    let group = groups.get(q.sessionId);
+    if (!group) {
+      group = {
+        sessionId: q.sessionId, startedAt: q.sessionStartedAt,
+        questionCount: q.sessionCount, answered: q.sessionAnswered, questions: [],
+      };
+      groups.set(q.sessionId, group);
+    }
+    group.questions.push({
+      id: q.id, text: q.body, status: q.status, votes: q.vote_count, byName: q.display_name,
+      createdAt: q.created_at, answer: q.answer_body, answeredAt: q.marked_answered_at ?? null,
+      mine: false, voted: false, pinned: false, participantId: null,
+    });
+  }
+  const last = rows.at(-1);
+  const nextCursor = questions.length > rows.length && last ? JSON.stringify({
+    sessionId: last.sessionId, sessionStartedAt: last.sessionStartedAt, createdAt: last.created_at, id: last.id,
+  }) : null;
+  return { questionCount: count, groups: [...groups.values()], nextCursor };
+}
+
+function withEarlierEmailWaiting(earlier: EarlierPage, questions: ConsoleQuestion[]): EarlierPage {
+  const marked = new Map(questions.map(q => [q.id, q]));
+  return { ...earlier, groups: earlier.groups.map(group => ({
+    ...group, questions: group.questions.map(q => marked.get(q.id) ?? q),
+  })) };
+}
 
 async function markEmailWaiting(roomId: string, page: Question[]): Promise<ConsoleQuestion[]> {
   // Only a row without a written answer can wait. An Answered page is often all
@@ -694,12 +825,13 @@ async function consoleQuestionPage(roomId: string, options: FeedOptions, view: M
     p_after: parseCursor(options.cursor) ?? undefined,
   });
   if (error) throw error;
-  const page = data as unknown as { snapshot: string; questions: FeedRow[]; rejected: FeedRow[]; rejectedCount: number };
+  const page = data as unknown as { snapshot: string; questions: FeedRow[]; rejected: FeedRow[]; rejectedCount: number; roomRejectedCount?: number };
   return {
     ...pageFrom(page.questions, limit, true, view, rankBefore(options.cursor)),
     snapshot: page.snapshot,
     rejected: pageFrom(page.rejected, limit, true).questions,
     rejectedCount: page.rejectedCount,
+    roomRejectedCount: page.roomRejectedCount ?? page.rejectedCount,
   };
 }
 
@@ -712,16 +844,19 @@ type SnapshotRoom =
     closed_at: string | null;
     starts_at: string | null;
     starts_tz: string | null;
+    next_auto_open_at?: string | null;
   };
 type PublicSnapshot = {
   room: SnapshotRoom;
   questions: FeedRow[]; visitorName: string | null; banned: boolean; bannedUntil: string | null; nameBlockedUntil: string | null;
   waitingOnModeration: number;
   answeredCount?: number;
+  sessionId?: string | null;
+  upNextId?: string | null;
   survey: unknown;
   surveys?: unknown;
 };
-async function publicSnapshot(code: string, hash: string | null, options: FeedOptions, limit: number, view?: PublicFeedView, resetDemo = true): Promise<RoomView | null> {
+async function publicSnapshot(code: string, hash: string | null, options: FeedOptions, limit: number, view?: PublicFeedView, resetDemo = true) {
   /* The demo room's lazy reset runs beside the read, not before it. It is a
      no-op on all but one render in six hours, and awaiting it first put a whole
      database round trip in front of every render and every five-second poll of
@@ -740,7 +875,8 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
   if (resetResult?.error) throw resetResult.error;
   if (error) throw error;
   if (!data) return null;
-  return mapVisitorSnapshot(data as unknown as PublicSnapshot, hash, options, limit, view);
+  const snapshot = data as unknown as PublicSnapshot;
+  return { view: mapVisitorSnapshot(snapshot, hash, options, limit, view), sessionId: snapshot.sessionId ?? null };
 }
 
 function resetDemoForPage(code: string) {
@@ -759,7 +895,8 @@ function mapSnapshotRoom(r: SnapshotRoom, now: Date): PublicRoom {
     openFor: prepared ? null : status === "closed" ? "-" : r.opened_at === null ? null : elapsedLabel(r.opened_at, now),
     closedOn: !prepared && r.closed_at ? dayLabel(r.closed_at) : null,
     branded, brand: branded ? storedBrandScale(r.brand?.scheme, r.brand?.color) : null,
-    startsAt: r.starts_at, startsTz: r.starts_tz, logoKey: typeof r.logoKey === "string" && /^[0-9a-f-]{36}$/.test(r.logoKey) ? r.logoKey : null };
+    startsAt: r.starts_at, startsTz: r.starts_tz, sessionStartedAt: r.opened_at, nextAutoOpenAt: r.next_auto_open_at ?? null,
+    logoKey: typeof r.logoKey === "string" && /^[0-9a-f-]{36}$/.test(r.logoKey) ? r.logoKey : null };
 }
 
 function mapVisitorSnapshot(value: PublicSnapshot, hash: string | null, options: FeedOptions, limit: number, view?: PublicFeedView, now = new Date()): RoomView {
@@ -791,28 +928,44 @@ export async function audienceRoomView(
   code: string, options: FeedOptions, view: PublicFeedView, resetDemo = false,
 ): Promise<AudienceRoomView | null> {
   const hash = await visitorTokenHash();
-  const [snapshot, upNextId] = await Promise.all([
-    audienceSnapshot(code, options, view, hash, resetDemo),
-    view === "answered" ? null : roomTopPin(code),
-  ]);
-  return snapshot && { ...snapshot, upNextId: snapshot.banned || snapshot.room.status !== "open" ? null : upNextId };
+  return audienceSnapshot(code, options, view, hash, resetDemo);
 }
 
 export type RoomFollowMode = "off" | "after-ask" | "check" | "stop";
 
 /** Only the browser page needs this decision. Keep it out of embeds, action
  * receipts and the shared feed. On Live, use the existing top-pin round trip. */
-export async function audienceRoomPage(code: string, options: FeedOptions, view: PublicFeedView) {
+export async function audienceRoomPage(code: string, options: FeedOptions, view: PhoneFeedView) {
   const hash = await visitorTokenHash();
   const enabled = env().ANSWER_FOLLOWS === "on";
   const canonical = code.toUpperCase();
-  const skip = canonical === demoRoomCode() || (!enabled && !hash);
-  const [snapshot, { details, pin }] = await Promise.all([
-    audienceSnapshot(code, options, view, hash, true),
-    skip ? pinOnly(code, view) : pageDetails(canonical, hash, view, enabled),
+  const demo = canonical === demoRoomCode();
+  const skipDetails = demo || (!enabled && !hash);
+  const activeView = view === "answered" ? "answered" : "audience";
+  const activeOptions = view === "earlier" ? { ...options, cursor: null } : options;
+  let [snapshot, details] = await Promise.all([
+    audienceSnapshot(code, activeOptions, activeView, hash, true),
+    skipDetails ? null : pageDetails(canonical, hash, enabled),
   ]);
   if (!snapshot) return null;
+  if (!demo && skipDetails && snapshot.room.startsAt) {
+    details = await pageDetails(canonical, hash, enabled);
+  }
+  const opening = details?.workspace && !details.demo
+    ? await openScheduledRoom({ room: details, workspace: details.workspace as WorkspaceRef })
+    : null;
+  if (opening?.status === "open") {
+    snapshot = await audienceSnapshot(code, activeOptions, activeView, hash, false);
+    if (!snapshot) return null;
+  }
   const { room, banned } = snapshot;
+  const plan = opening ?? details;
+  const nextOpening = plan && !details?.demo
+    && details?.workspace?.kind === "organization" && plan.schedule_auto_open && plan.starts_at
+    && (room.status !== "closed" || !plan.purge_after ||
+      Date.parse(plan.purge_after) > Date.now())
+    ? { startsAt: plan.starts_at }
+    : null;
   let follow: RoomFollowMode = "off";
   if (details?.workspace.kind === "organization" && room.status !== "prepared") {
     const visitor = details.visitor[0];
@@ -825,34 +978,26 @@ export async function audienceRoomPage(code: string, options: FeedOptions, view:
       follow = following || visitor?.ask.length ? "check" : "after-ask";
     } else if (following) follow = "stop";
   }
-  const upNextId = banned || room.status !== "open" || view === "answered" ? null : pin;
-  return { feed: { ...snapshot, upNextId }, follow };
+  const earlier = demo || banned || room.status === "prepared" ? emptyEarlierPage
+    : await readEarlier(canonical, view === "earlier", options.cursor, undefined, hash);
+  return { feed: snapshot, follow, nextOpening, earlier };
 }
 
-async function pinOnly(code: string, view: PublicFeedView) {
-  return { details: null, pin: view === "answered" ? null : await roomTopPin(code) };
-}
-
-async function pageDetails(code: string, hash: string | null, view: PublicFeedView, enabled: boolean) {
-  const pin = { referencedTable: "pin" };
+async function pageDetails(code: string, hash: string | null, enabled: boolean) {
   const { data, error } = await db().from("rooms").select(`
-    answers_by_email,workspace:workspaces!rooms_workspace_id_fkey(kind),
+    id,code,status,purge_after,starts_at,schedule_auto_open,
+    answers_by_email,workspace:workspaces!rooms_workspace_id_fkey(${WORKSPACE_COLUMNS}),
     demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id),
     visitor:participants!participants_room_id_fkey(
       answer_follows!answer_follows_participant_id_room_id_fkey(room_id),
       ask:questions!questions_participant_id_fkey(id)
-    ),
-    pin:questions!questions_room_id_fkey(id)
+    )
   `).eq("code", code)
     // No signed cookie means no matching participant. Token hashes are 64 hex digits.
     .eq("visitor.token_hash", hash ?? "")
-    .limit(enabled ? 1 : 0, { referencedTable: "visitor.ask" })
-    .eq("pin.status", "approved").eq("pin.pinned", true)
-    .order("vote_count", { ...pin, ascending: false }).order("created_at", pin).order("id", pin)
-    .limit(view === "answered" ? 0 : 1, pin).maybeSingle();
+    .limit(enabled ? 1 : 0, { referencedTable: "visitor.ask" }).maybeSingle();
   // A failure in the optional joins must not take asking or ranking down.
-  if (error) return pinOnly(code, view);
-  return { details: data, pin: data?.pin[0]?.id ?? null };
+  return error ? null : data;
 }
 
 async function audienceSnapshot(code: string, options: FeedOptions, view: PublicFeedView, hash: string | null, resetDemo: boolean) {
@@ -869,14 +1014,16 @@ async function audienceSnapshot(code: string, options: FeedOptions, view: Public
   const ownWaiting = snapshot.banned || snapshot.room.status === "prepared" ? [] : value.questions
     .filter(row => row.mine && (row.status === "pending" || (row.status === "hidden" && row.moderation_source === "ai")))
     .map(row => ({ question: pageFrom([row], 1, false).questions[0], cursor: row.cursor }));
-  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting };
+  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting,
+    upNextId: view === "answered" || snapshot.banned || snapshot.room.status !== "open" ? null : value.upNextId ?? null };
 }
 
 /** Match the approved pinned Top cursor (votes, oldest ask, ID). The private
  * page may start with a waiting row, be sorted by Recent, or be past page one. */
-async function roomTopPin(code: string): Promise<string | null> {
-  const { data, error } = await db().from("questions").select("id,rooms!inner()")
-    .eq("rooms.code", code.toUpperCase()).eq("rooms.status", "open")
+async function roomTopPin(room: RoomRow): Promise<string | null> {
+  if (!room.current_session_id) return null;
+  const { data, error } = await db().from("questions").select("id")
+    .eq("room_id", room.id).eq("session_id", room.current_session_id)
     .eq("status", "approved").eq("pinned", true)
     .order("vote_count", { ascending: false }).order("created_at").order("id").limit(1).maybeSingle();
   if (error) throw error;
@@ -920,6 +1067,17 @@ export async function sharedRoomFeed(code: string, resetDemo = false): Promise<F
   return data ? mapSharedRoomFeed(data) : null;
 }
 
+/** The wall's initial page can open a due room. Its shared HTTP feed still
+ * only reads, including when a wall remains mounted between sessions. */
+export async function publicWallPage(code: string) {
+  const view = await sharedRoomFeed(code, true);
+  const startsAt = view?.feed.room.startsAt;
+  if (!startsAt || Date.parse(startsAt) > Date.now() || view?.feed.room.code === demoRoomCode()) return view;
+  const resolved = await resolveRoom(code);
+  if (!resolved || !await openScheduledRoom(resolved)) return view;
+  return sharedRoomFeed(code);
+}
+
 /** Explicit allowlist: host notes and internal IDs never enter public props. */
 export function publicRoom(room: Room): PublicRoom {
   const status = roomStatus(room.status);
@@ -936,7 +1094,7 @@ async function statsFor(roomIds: string[]): Promise<Map<string, Stats>> {
   if (roomIds.length === 0) return new Map();
   const { data, error } = await db()
     .from("room_stats")
-    .select("room_id, here_now, joined_total, question_count, waiting_count, answered_count")
+    .select("room_id, here_now, session_joined_total, session_question_count, session_waiting_count, session_answered_count")
     .in("room_id", roomIds);
   if (error) throw error;
 
@@ -961,20 +1119,23 @@ function toRoom(row: RoomRow, stats: Stats | undefined, now: Date): Room {
     // The schema retains a placeholder cap while prepared. Only opening stamps
     // the actual allowance, so an unopened room must not advertise that number.
     cap: prepared ? null : row.participant_cap,
-    questionCount: stats?.question_count ?? 0,
-    waiting: stats?.waiting_count ?? 0,
-    answered: stats?.answered_count ?? 0,
+    questionCount: stats?.session_question_count ?? 0,
+    waiting: stats?.session_waiting_count ?? 0,
+    answered: stats?.session_answered_count ?? 0,
     moderation: moderationMode(row.moderation),
     moderated: row.moderated,
     openFor: prepared ? null : closed ? "—" : row.opened_at === null ? null : elapsedLabel(row.opened_at, now),
     createdAt: row.created_at,
     openedAt: row.opened_at,
+    nextAutoOpenAt: row.schedule_auto_open ? row.starts_at : null,
     startsAt: row.starts_at,
     startsTz: row.starts_tz,
     closedOn: row.closed_at ? dayLabel(row.closed_at) : null,
     closedAt: row.closed_at,
     purgeNote: closed && row.code !== demoRoomCode() ? purgeLabel(row.purge_after, now) : null,
-    joinedTotal: stats?.joined_total ?? 0,
+    joinedTotal: stats?.session_joined_total ?? 0,
+    currentSessionId: row.current_session_id,
+    sessionTimeZone: timeZoneForRoom(row),
   };
 }
 

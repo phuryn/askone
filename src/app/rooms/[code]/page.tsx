@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic";
 
 type RoomProps = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-const readHostRoom = cache(async (code: string, sort: FeedOptions["sort"], cursor: FeedOptions["cursor"], feedView: MemberFeedView) => {
+const readHostRoom = cache(async (code: string, sort: FeedOptions["sort"], cursor: FeedOptions["cursor"],
+  feedView: MemberFeedView) => {
   const caller = await currentCaller();
   const view = caller ? await hostRoomView(code, { sort, cursor }, feedView) : null;
   return { caller, view };
@@ -32,9 +33,11 @@ const readHostRoom = cache(async (code: string, sort: FeedOptions["sort"], curso
 
 async function requestRoom({ params, searchParams }: RoomProps) {
   const [{ code }, query] = await Promise.all([params, searchParams]);
-  const feedView: MemberFeedView = query.view === "audience" || query.view === "answered" ? query.view : "moderate";
+  const feedView: MemberFeedView = query.view === "audience" || query.view === "answered" || query.view === "earlier" ? query.view : "moderate";
   const options = feedOptions(query, feedView);
-  const room = /^[A-Za-z0-9]{6}$/.test(code) ? await readHostRoom(code, options.sort, options.cursor, feedView) : null;
+  const room = /^[A-Za-z0-9]{6}$/.test(code)
+    ? await readHostRoom(code, options.sort, options.cursor, feedView)
+    : null;
   return { code, feedView, options, room };
 }
 
@@ -53,7 +56,6 @@ export default async function HostRoomPage(props: RoomProps) {
   if (!caller) redirect(`/sign-in?redirect_url=${encodeURIComponent(`/rooms/${code}`)}`);
 
   if (!view) notFound();
-
   // The close-email receipt arrives with the view, read in the same parallel
   // batch rather than after it.
   const receipt = view.closeReceipt;
@@ -68,9 +70,12 @@ export default async function HostRoomPage(props: RoomProps) {
       emailQueueEnabled={view.emailQueueEnabled}
       readyAnswers={view.readyAnswers}
       room={view.room}
+      nextSession={view.nextSession}
       questions={view.questions}
       aiRejectedQuestions={view.aiRejectedQuestions}
       aiRejectedCount={view.aiRejectedCount}
+      roomRejectedCount={view.roomRejectedCount}
+      earlier={view.earlier}
       questionSnapshot={view.questionSnapshot}
       upNextId={view.upNextId}
       aiReviewProgress={view.aiReviewProgress}

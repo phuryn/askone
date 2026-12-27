@@ -25,7 +25,9 @@ function row(id: string, status: string, overrides: Partial<Row> = {}): Row {
     ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true, request_id: null,
     created_at: "2026-09-16T10:00:00Z", opened_at: status === "prepared" ? null : "2026-09-16T11:00:00Z",
     closed_at: status === "closed" ? "2026-09-16T12:00:00Z" : null,
-    starts_at: null, starts_tz: null, purge_after: null, ...overrides,
+    starts_at: null, starts_tz: null, purge_after: null,
+    current_session_id: null, prepare_creation_start: null, session_time_zone: null, schedule_anchor: null, schedule_open_blocked: false,
+    schedule_repeat: "none", schedule_auto_open: false, schedule_carry_over: false, ...overrides,
   };
 }
 type QueryResult = { data: unknown; error: unknown; count?: number };
@@ -56,7 +58,7 @@ beforeEach(() => {
 
 function database(open: Row[], prepared: Row[], closed: Row[], closedCount: number) {
   const roomQueries: ReturnType<typeof query>[] = [];
-  const stats = query(() => ({ data: [...open, ...closed].map(r => ({ room_id: r.id, here_now: 2, joined_total: 4, question_count: 3, waiting_count: 1 })), error: null }));
+  const stats = query(() => ({ data: [...open, ...closed].map(r => ({ room_id: r.id, here_now: 2, session_joined_total: 4, session_question_count: 3, session_waiting_count: 1 })), error: null }));
   const workspaces = query(() => ({ data: workspace, error: null }));
   mocks.from.mockImplementation((table: string) => {
     if (table === "workspaces") return workspaces;
@@ -65,7 +67,7 @@ function database(open: Row[], prepared: Row[], closed: Row[], closedCount: numb
     const rooms = query(() => {
       const isCount = rooms.operations.some(([method, , options]) => method === "select" && (options as { head?: boolean } | undefined)?.head);
       const status = rooms.operations.find(([method, field]) => method === "eq" && field === "status")?.[2];
-      return { data: isCount ? null : status === "open" ? open : status === "prepared" ? prepared : closed, error: null, count: isCount ? closedCount : undefined };
+      return { data: isCount ? null : status === "open" ? open : status === "prepared" ? prepared : closed.filter(row => row.schedule_auto_open === rooms.operations.find(op => op[1] === "schedule_auto_open")?.[2]), error: null, count: isCount ? closedCount : undefined };
     });
     roomQueries.push(rooms);
     return rooms;
@@ -87,7 +89,7 @@ describe("dashboard room groups", () => {
     expect(workspaces.eq).toHaveBeenCalledWith("id", workspace.id);
   });
 
-  it("returns all three scoped groups and a total closed count independent of the history page", async () => {
+  it("returns all scoped groups and a total closed count independent of the history page", async () => {
     const dated = row("prepared-dated", "prepared", { starts_at: "2026-09-23T16:00:00Z", starts_tz: "Europe/Warsaw" });
     const undatedNew = row("prepared-new", "prepared", { created_at: "2026-09-16T12:00:00Z" });
     const undatedOld = row("prepared-old", "prepared");
@@ -100,7 +102,7 @@ describe("dashboard room groups", () => {
     expect(result?.closed).toHaveLength(50);
     expect(result?.closedCount).toBe(123);
     expect(result?.nextCursor).toBe(JSON.stringify({ closedAt: history[49].closed_at, id: history[49].id }));
-    expect(queries.roomQueries).toHaveLength(4);
+    expect(queries.roomQueries).toHaveLength(5);
     for (const rooms of queries.roomQueries) expect(rooms.eq).toHaveBeenCalledWith("workspace_id", workspace.id);
     const preparedQuery = queries.roomQueries.find(q => q.operations.some(op => op[0] === "eq" && op[2] === "prepared"))!;
     expect(preparedQuery.order.mock.calls).toEqual([
@@ -109,8 +111,14 @@ describe("dashboard room groups", () => {
     ]);
     expect(preparedQuery.limit).toHaveBeenCalledWith(20);
     const openQuery = queries.roomQueries.find(q => q.operations.some(op => op[0] === "eq" && op[2] === "open"))!;
-    expect(openQuery.limit).toHaveBeenCalledWith(10);
+    expect(openQuery.limit).not.toHaveBeenCalled();
     expect(queries.stats.in).toHaveBeenCalledWith("room_id", ["open", ...history.slice(0, 50).map(r => r.id)]);
+  });
+
+  it("shows a scheduled closed room outside paged history, once", async () => {
+    const date = "2027-01-03T08:00:00Z";
+    database([], [], [row("repeat", "closed", { schedule_auto_open: true, starts_at: date, starts_tz: "UTC" })], 0);
+    expect(await listRooms()).toMatchObject({ reopening: [{ id: "repeat", nextAutoOpenAt: date }], closed: [], closedCount: 0 });
   });
 
   it("offers invoices unless the deployment switched the invoice service off", async () => {

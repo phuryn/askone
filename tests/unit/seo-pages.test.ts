@@ -225,8 +225,8 @@ describe("SEO comparison and About pages", () => {
     }));
     vi.doMock("server-only", () => ({}));
     vi.doMock("@/lib/plan", () => ({
-      FREE: { ...FREE, openRoomLimit: 2, participantCap: 173 },
-      PREMIUM: { ...PREMIUM, openRoomLimit: 14, participantCap: 2450 },
+      FREE: { ...FREE, activeRoomLimit: 2, participantCap: 173 },
+      PREMIUM: { ...PREMIUM, activeRoomLimit: 14, participantCap: 2450 },
     }));
     vi.doMock("@/lib/limits", async importOriginal => ({
       ...await importOriginal<typeof import("@/lib/limits")>(),
@@ -234,7 +234,7 @@ describe("SEO comparison and About pages", () => {
       MAX_SURVEYS_PER_ROOM: 77,
       MAX_MODERATION_CONTEXT: 345,
     }));
-    vi.doMock("@/lib/organization-retention", () => ({ ORGANIZATION_CLOSED_RETENTION_DAYS: 45 }));
+    vi.doMock("@/lib/organization-retention", () => ({ ORGANIZATION_CLOSED_RETENTION_DAYS: 45, ROOM_RETENTION: "A closed room is deleted automatically 45 days after it closes." }));
     vi.doMock("@/lib/ban", async importOriginal => ({
       ...await importOriginal<typeof import("@/lib/ban")>(),
       BAN_DURATION_HOURS: 36,
@@ -251,8 +251,8 @@ describe("SEO comparison and About pages", () => {
     for (const copy of [slido, menti, about]) {
       expect(copy).toContain("173");
       expect(copy).toContain("2,450");
-      expect(copy).toContain("2 open rooms");
-      expect(copy).toContain("14 open rooms");
+      expect(copy).toContain("2 active rooms");
+      expect(copy).toContain("14 active rooms");
       expect(copy).toContain("77");
       expect(copy).toContain("45 days");
       expect(copy).toContain("345 characters");

@@ -4,7 +4,7 @@ import { BrandBanner } from "@/components/screens/BrandBanner";
 import { RoomBrandStyle } from "@/components/RoomBrandStyle";
 import { showBrandBanner } from "@/lib/branding";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
-import { currentWorkspace, listRooms } from "@/lib/rooms";
+import { currentWorkspace, listRooms, openDueRoomsForList } from "@/lib/rooms";
 import { hasSignupSource, withoutSignupSource } from "@/lib/signup-source";
 import { memberBrand, workspaceBrand } from "@/lib/workspace-brand";
 
@@ -40,6 +40,9 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
   // dashboard's address, its history entry and Clarity's page address never
   // carry it beside the member's own rooms.
   if (hasSignupSource(query)) redirect(withoutSignupSource(query));
+  // A visit to the list opens its due rooms. A Link prefetch of `/rooms` may do
+  // the same a moment early; the rooms are due either way (`2026-12-25`).
+  await openDueRoomsForList(current);
   const maySeeBanner = showBrandBanner(current.view.canManage, current.entitlements.branding, null, null);
   const [rooms, branding, brand] = await Promise.all([
     listRooms(cursor, current),
@@ -55,6 +58,7 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
       lastAnswersByEmail={rooms.lastAnswersByEmail}
       open={rooms.open}
       prepared={rooms.prepared}
+      reopening={rooms.reopening}
       closed={rooms.closed}
       closedCount={rooms.closedCount}
       workspace={rooms.workspace}

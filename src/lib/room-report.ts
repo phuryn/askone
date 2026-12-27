@@ -4,7 +4,7 @@ import { memberSurvey } from "./surveys";
 
 const count = z.number().int().nonnegative();
 
-/** Member-only aggregate allowlist. Identities, answer rows and future RPC
+/** Host aggregate allowlist. Identities, answer rows and future RPC
  * fields never become report props. Survey counts include private results. */
 export const roomReport = z.object({
   participants: count,

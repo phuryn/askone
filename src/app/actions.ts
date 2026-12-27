@@ -17,6 +17,8 @@ import { OrganizationChanged, requireBoundOrganization } from "@/lib/organizatio
 import { newRoomCode } from "@/lib/room-code";
 import { DEFAULT_ROOM_NAME } from "@/lib/room-request";
 import { currentWorkspace, resolveRoom, resolveRoomById, roomView } from "@/lib/rooms";
+import type { Database } from "@/lib/database.types";
+import { readReservation, roomLimitRefusal, type ActiveRoom } from "@/lib/room-limit";
 import { currentCaller } from "@/lib/session";
 import type { PublicSurvey } from "@/lib/surveys";
 import {
@@ -25,6 +27,7 @@ import {
   roomCode,
   roomDescription,
   roomSchedule,
+  nextSessionInput,
   moderationConfirmation,
   roomModerationInput,
   type ModerationConfirmation,
@@ -34,17 +37,18 @@ import {
   surveyAnswer,
   wordCloudAnswer,
   type SurveyInput,
-  type PreparedRoomInput,
+  type NextSessionInput,
   id as uuid,
 } from "@/lib/validation";
-import { hostPreparedRoomInput, hostQuestionAnswer, hostRoomName, hostSurveyInput } from "@/lib/host-text";
-import { canonicalizeTimeZone, instantToWallTime, timestampKey } from "@/lib/time";
+import { hostQuestionAnswer, hostRoomName, hostSurveyInput } from "@/lib/host-text";
+import { instantToWallTime, timestampKey } from "@/lib/time";
+import type { SessionSchedule } from "@/lib/room-schedule";
 import { type Visitor, requireVisitor, visitorTokenHash } from "@/lib/visitor";
 import { participantBanExpiry, participantBanMessage } from "@/lib/ban";
 import { acceptsWordCloudResponse, moderationClassifier, nameModerationOutcome } from "@/lib/moderation-ai";
 import { askParticipantQuestion, participantAdmissionRefusal, questionVerdict } from "@/lib/participant-questions";
 import { hasBlocklistedWord } from "@/lib/moderation-blocklist";
-import { QUESTION_MOVED_ON } from "@/lib/presenter-controls";
+import { EARLIER_QUESTION, QUESTION_MOVED_ON } from "@/lib/presenter-controls";
 import type { ConsoleDecision, HeldQuestionState, ModerationReceipt } from "@/lib/console-moderation";
 import type { QuestionStatus } from "@/lib/rooms";
 import { cleanVisibleText, isBlankText } from "@/lib/visible-text";
@@ -106,7 +110,29 @@ const bannedRefusal = (message: string) => participantBanMessage(participantBanE
 
 /* ── the host and the moderator ─────────────────────────────────────────── */
 
-export type OpenRoomState = { error?: string; retryAfter?: number };
+type OpeningResult = { activeRooms?: ActiveRoom[]; openingNotice?: string };
+export type OpenRoomState = OpeningResult & { error?: string; retryAfter?: number };
+type OpenPreparedResult = ActionResult & OpeningResult;
+
+const RESERVATION_CHANGED = "That room or its schedule changed. Press Open now again to see which rooms are active.";
+
+function reservationArgs(form: FormData, organization: string) {
+  const choice = readReservation(form);
+  if (choice === null) return null;
+  if (!choice || choice.organization !== organization) return false;
+  return { p_release_code: choice.code, p_expected_start: choice.start,
+    p_expected_zone: choice.zone, p_demo_code: demoRoomCode() ?? "" };
+}
+
+type OpeningReceipt = Database["public"]["Functions"]["open_using_reservation"]["Returns"][number];
+
+function openingResult(receipt: OpeningReceipt) {
+  revalidateRoom(receipt.opened_code);
+  const opened = `Opened “${receipt.opened_name}” (${receipt.opened_code}).`;
+  if (!receipt.released_code) return { openingNotice: opened };
+  revalidateRoom(receipt.released_code);
+  return { openingNotice: `${opened} “${receipt.released_name}” (${receipt.released_code}) no longer opens by itself. Its date is unchanged. Turn opening by itself back on under Next session in that room.` };
+}
 
 export async function duplicateRoom(form: FormData): Promise<ActionResult & { code?: string }> {
   await assertSameOrigin();
@@ -160,8 +186,9 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
   if (!intent.success) return { error: "Choose Open now or Prepare." };
   const requestId = uuid.safeParse(form.get("requestId"));
   if (!requestId.success) return { error: "Refresh the page and try creating this room again." };
-  // Starts is informational for prepared rooms. Opening now deliberately does
-  // not parse it: even an unfinished date field must not prevent opening.
+  // Save as upcoming reserves a slot when dated. Open now ignores the date.
+  const release = reservationArgs(form, current.workspace.clerk_org_id!);
+  if (release === false || (release && intent.data !== "open")) return { error: RESERVATION_CHANGED };
   const schedule = intent.data === "prepare" ? roomSchedule.safeParse({
     startsAt: form.get("startsAt") ?? "", startsTz: form.get("startsTz") ?? "",
   }) : null;
@@ -193,29 +220,36 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
       p_request_id: requestId.data,
       p_branding: roomBrandingStamp(code, current.entitlements.branding),
     };
-    const { error } = intent.data === "prepare" ? await db().rpc("prepare_room", {
+    const opening = {
+      p_participant_cap: current.entitlements.participantCap,
+      p_open_limit: current.entitlements.activeRoomLimit,
+    };
+    const result = release ? await db().rpc("open_using_reservation", {
+      ...release, ...opening, p_workspace_id: common.p_workspace_id, p_name: name, p_code: code,
+      p_branding: common.p_branding, p_moderation: moderation.data, p_request_id: requestId.data,
+      p_ai_allowance: common.p_ai_allowance, p_answers_by_email: common.p_answers_by_email,
+    }) : intent.data === "prepare" ? await db().rpc("prepare_room", {
       ...common,
+      p_active_limit: current.entitlements.activeRoomLimit,
       p_prepared_limit: MAX_PREPARED_ROOMS,
       // These defaults mean no schedule; quota is always explicitly supplied.
       p_starts_at: schedule?.success ? schedule.data.startsAt ?? undefined : undefined,
       p_starts_tz: schedule?.success ? schedule.data.startsTz ?? undefined : undefined,
-    }) : await db().rpc("open_room", {
-      ...common,
-      p_participant_cap: current.entitlements.participantCap,
-      // The plan says how many; the transaction counts and refuses (`§ 1.1`).
-      p_open_limit: current.entitlements.openRoomLimit,
-    });
+    }) : await db().rpc("open_room", { ...common, ...opening });
 
+    const { error, data } = result;
     if (!error) {
+      if (Array.isArray(data)) return openingResult(data[0]);
       revalidatePath("/rooms");
       return {};
     }
-
+    if (error.message === "reservation_changed") return { error: RESERVATION_CHANGED };
     if (error.message.includes("prepared_room_limit_reached")) {
       return { error: `You already have ${MAX_PREPARED_ROOMS} upcoming rooms. Open or delete one first.` };
     }
     if (error.message.includes("room_limit_reached")) {
-      return { error: atLimit(current.entitlements.openRoomLimit) };
+      return roomLimitRefusal(current.entitlements.activeRoomLimit, error.details,
+        intent.data === "open" ? current.workspace.clerk_org_id! : undefined);
     }
     if (error.message.includes("request_conflict")) {
       return { error: "This retry differs from the original room. Edit it and try again." };
@@ -229,58 +263,36 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
 
 /** Opening a prepared room stamps today's session allowance, not the allowance
  * from when its shareable link was created. SQL makes the retry idempotent. */
-export async function openPreparedRoom(form: FormData): Promise<ActionResult> {
+export async function openPreparedRoom(form: FormData): Promise<OpenPreparedResult> {
   await assertSameOrigin();
   const resolved = await resolveRoomById(uuid.parse(form.get("roomId")));
   const current = await preparedRoomAccess(resolved);
   const limited = await rateLimit(resolved!.workspace.id, current.caller.userId, "room", 30);
   if (limited) return limited;
-  const { error } = await db().rpc("open_prepared_room", {
+  const release = reservationArgs(form, current.workspace.clerk_org_id!);
+  if (release === false) return { error: RESERVATION_CHANGED };
+  const opening = {
     p_room_id: resolved!.room.id,
-    p_open_limit: current.entitlements.openRoomLimit,
+    p_open_limit: current.entitlements.activeRoomLimit,
     p_branding: roomBrandingStamp(resolved!.room.code, current.entitlements.branding),
     p_participant_cap: current.entitlements.participantCap,
-  });
+  };
+  const { error, data } = release
+    ? await db().rpc("open_using_reservation", { ...release, ...opening, p_workspace_id: resolved!.workspace.id })
+    : await db().rpc("open_prepared_room", opening);
   if (error) {
-    if (error.message.includes("room_limit_reached")) return { error: atLimit(current.entitlements.openRoomLimit) };
+    if (error.message === "reservation_changed") return { error: RESERVATION_CHANGED };
+    if (error.message.includes("room_limit_reached")) {
+      return roomLimitRefusal(current.entitlements.activeRoomLimit, error.details, current.workspace.clerk_org_id!);
+    }
     return preparedRoomError(error);
   }
+  if (Array.isArray(data)) return { ok: true, ...openingResult(data[0]) };
   revalidateRoom(resolved!.room.code);
   return { ok: true };
 }
 
-export async function updatePreparedRoom(code: string, input: PreparedRoomInput): Promise<ActionResult> {
-  await assertSameOrigin();
-  const resolved = await resolveRoom(roomCode.parse(code));
-  const current = await preparedRoomAccess(resolved);
-  const limited = await rateLimit(resolved!.workspace.id, current.caller.userId, "room", 30);
-  if (limited) return limited;
-  const parsed = hostPreparedRoomInput.safeParse(input);
-  if (!parsed.success) return { error: hostTextError(parsed.error) ?? "Use a room name of at most 80 characters and a valid start date." };
-  const schedule = roomSchedule.safeParse(parsed.data);
-  if (!schedule.success) return { error: "Enter a valid start date and time zone." };
-  let startsAt = schedule.data.startsAt;
-  const startsTz = schedule.data.startsTz;
-  // The repeated autumn hour has two instants but one wall-time string. Saving
-  // an unrelated field must retain a stored later occurrence. A changed wall
-  // time or zone is a new choice and uses the documented compatible policy.
-  if (startsAt && startsTz && resolved!.room.starts_at && resolved!.room.starts_tz &&
-    canonicalizeTimeZone(resolved!.room.starts_tz) === startsTz &&
-    instantToWallTime(resolved!.room.starts_at, startsTz) === parsed.data.startsAt) {
-    startsAt = resolved!.room.starts_at;
-  }
-  const { error } = await db().rpc("update_prepared_room", {
-    p_room_id: resolved!.room.id,
-    p_name: parsed.data.name || DEFAULT_ROOM_NAME,
-    // Omission invokes SQL's null schedule defaults, including when clearing.
-    p_starts_at: startsAt ?? undefined, p_starts_tz: startsTz ?? undefined,
-  });
-  if (error) return preparedRoomError(error);
-  revalidateRoom(resolved!.room.code);
-  return { ok: true };
-}
-
-/** Name edits are independent of moderation and the prepared-only schedule. */
+/** Name edits are independent of moderation and the schedule. */
 export async function updateRoomName(code: string, name: string): Promise<ActionResult> {
   const { resolved, limited } = await roomSettingsAccess(code);
   if (limited) return limited;
@@ -291,6 +303,66 @@ export async function updateRoomName(code: string, name: string): Promise<Action
   });
   if (error) return preparedRoomError(error);
   revalidateRoom(resolved.room.code);
+  return { ok: true };
+}
+
+export async function saveNextSession(
+  code: string, request: { organization: string; schedule: NextSessionInput | null; expected: SessionSchedule },
+): Promise<ActionResult & { stale?: boolean; activeRooms?: ActiveRoom[] }> {
+  await assertSameOrigin();
+  const current = await currentWorkspace();
+  if (!current) notFound();
+  try {
+    requireBoundOrganization(current.workspace, request);
+  } catch (error) {
+    if (error instanceof OrganizationChanged) return { error: error.message };
+    throw error;
+  }
+  const parsedCode = roomCode.safeParse(code);
+  if (!parsedCode.success) notFound();
+  const resolved = await resolveRoom(parsedCode.data);
+  const demo = demoRoomCode();
+  if (!resolved || resolved.workspace.kind !== "organization" || resolved.room.code === demo) notFound();
+  try {
+    requireWorkspaceAccess(resolved.workspace, current.caller, "room:manage");
+  } catch (error) {
+    if (error instanceof NotAllowed) notFound();
+    throw error;
+  }
+
+  const limited = await rateLimit(resolved.workspace.id, current.caller.userId, "room", 30);
+  if (limited) return limited;
+  const input = nextSessionInput.nullable().safeParse(request?.schedule);
+  if (!input.success) return { error: "Enter a valid next session date and schedule." };
+  const draft = input.data;
+  const { room, workspace } = resolved;
+  let startsAt: string | undefined;
+  let startsTz: string | undefined;
+  if (draft) {
+    const parsed = roomSchedule.safeParse({ ...draft, startsTz: room.starts_tz ?? draft.startsTz });
+    if (!parsed.success || !parsed.data.startsAt || !parsed.data.startsTz) {
+      return { error: "Enter a valid start date and time zone." };
+    }
+    startsTz = parsed.data.startsTz;
+    // Keep an unchanged stored occurrence of the repeated autumn hour.
+    startsAt = room.starts_at && instantToWallTime(room.starts_at, startsTz) === draft.startsAt
+      ? room.starts_at : parsed.data.startsAt;
+  }
+  const { error } = await db().rpc("save_room_schedule", {
+    p_expected: request.expected ?? null, p_active_limit: current.entitlements.activeRoomLimit,
+    p_workspace_id: workspace.id, p_room_id: room.id, p_demo_code: demo ?? "",
+    p_starts_at: startsAt, p_starts_tz: startsTz,
+    p_repeat: draft?.repeat, p_auto_open: draft?.autoOpen, p_carry_over: draft?.carryOver,
+  });
+  if (error?.code === "PT404") notFound();
+  if (error?.message === "schedule_changed") {
+    revalidateRoom(room.code);
+    return { stale: true, error: "The schedule changed. Review the current schedule before saving again." };
+  }
+  if (error?.message === "room_limit_reached") return roomLimitRefusal(current.entitlements.activeRoomLimit, error.details);
+  if (error?.message === "invalid_room_schedule") return { error: "Enter a valid start date and time zone." };
+  if (error) throw error;
+  revalidateRoom(room.code);
   return { ok: true };
 }
 
@@ -571,11 +643,12 @@ export async function closeRoom(form: FormData): Promise<ActionResult> {
   // Only the winning transition can remind. CSV retains its own retry path.
   const close = data?.[0];
   if (close?.receipt.recipient_hash === hash) {
+    const { workspace, room } = resolved;
     const { receipt } = close;
     await Promise.all([
-      deliverCloseEmail(receipt, closer, resolved.workspace.id, resolved.room.code),
+      deliverCloseEmail(receipt, closer, workspace.id, room.code),
       close.did_close && sendClosingNotice({
-        workspaceId: resolved.workspace.id, roomId: resolved.room.id, code: resolved.room.code,
+        workspaceId: workspace.id, roomId: room.id, code: room.code,
         name: receipt.room_name, closedAt: receipt.closed_at, closer, hash,
       }),
     ]);
@@ -584,10 +657,7 @@ export async function closeRoom(form: FormData): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Closing stops participation and nothing else (`§ 2.8`, revised
- *  `2026-08-27`): the questions stay, the link stays, and this is the door
- *  back. Reopening counts against the same allowance as opening, so a
- *  workspace at its limit is refused here too. */
+/** Reopening a room set to open by itself uses its existing slot. */
 export async function reopenRoom(_prev: OpenRoomState, form: FormData): Promise<OpenRoomState> {
   await assertSameOrigin();
 
@@ -603,14 +673,14 @@ export async function reopenRoom(_prev: OpenRoomState, form: FormData): Promise<
 
   const { error } = await db().rpc("reopen_room", {
     p_room_id: resolved.room.id,
-    p_open_limit: current.entitlements.openRoomLimit,
+    p_open_limit: current.entitlements.activeRoomLimit,
     p_branding: roomBrandingStamp(resolved.room.code, current.entitlements.branding),
     p_participant_cap: current.entitlements.participantCap,
   });
 
   if (error) {
     if (error.message.includes("room_limit_reached")) {
-      return { error: atLimit(current.entitlements.openRoomLimit) };
+      return roomLimitRefusal(current.entitlements.activeRoomLimit, error.details);
     }
     if (error.message.includes("room_not_closed")) return {};
     throw error;
@@ -703,13 +773,14 @@ export async function readHeldConsoleQuestions(code: string, ids: string[]): Pro
   if (!resolved) notFound();
   requireWorkspaceAccess(resolved.workspace, await currentCaller(), "question:moderate");
   const parsed = z.array(uuid).min(1).max(100).parse(ids);
+  if (!resolved.room.current_session_id) return [];
   const { data, error } = await db().from("questions")
-    .select("id,status,pinned,vote_count,answer_body,marked_answered_at,moderation_source")
-    .eq("room_id", resolved.room.id).in("id", parsed);
+    .select("id,status,pinned,vote_count,answer_body,unpublished_email_reply,marked_answered_at,moderation_source")
+    .eq("room_id", resolved.room.id).eq("session_id", resolved.room.current_session_id).in("id", parsed);
   if (error) throw error;
   return data.map(row => ({
     id: row.id, status: row.status as QuestionStatus, pinned: row.pinned, votes: row.vote_count,
-    answer: row.status === "hidden" ? null : row.answer_body,
+    answer: row.status === "hidden" || row.unpublished_email_reply ? null : row.answer_body,
     answeredAt: row.status === "answered" ? row.marked_answered_at : null,
     moderationSource: row.moderation_source === "ai" ? "ai" : "person",
   }));
@@ -719,6 +790,43 @@ export async function readHeldConsoleQuestions(code: string, ids: string[]): Pro
  *  through too quickly does not have to reject it to take it off the screen. */
 export async function unapproveQuestion(code: string, questionId: string): Promise<ActionResult> {
   return moderate(code, questionId, ["approved"], "pending");
+}
+
+export async function moveQuestionToCurrentSession(
+  code: string, request: { organization: string; questionId: string },
+): Promise<ActionResult> {
+  await assertSameOrigin();
+  const current = await currentWorkspace();
+  if (!current) notFound();
+  try {
+    requireBoundOrganization(current.workspace, request);
+  } catch (error) {
+    if (error instanceof OrganizationChanged) return { error: error.message };
+    throw error;
+  }
+
+  const parsed = roomCode.safeParse(code);
+  const questionId = uuid.safeParse(request.questionId);
+  const resolved = parsed.success ? await resolveRoom(parsed.data) : null;
+  if (!resolved || !questionId.success) notFound();
+  try {
+    requireWorkspaceAccess(resolved.workspace, current.caller, "question:moderate");
+  } catch (error) {
+    if (error instanceof NotAllowed) notFound();
+    throw error;
+  }
+
+  const limited = await rateLimit(resolved.workspace.id, current.caller.userId, "moderate", 120);
+  if (limited) return limited;
+  const { error } = await db().rpc("move_question_to_current_session", {
+    p_workspace_id: resolved.workspace.id, p_room_id: resolved.room.id, p_question_id: questionId.data,
+  });
+  if (error?.code === "PT404") notFound();
+  if (error?.message === "room_not_open") return { error: "The room is no longer open." };
+  if (error?.message === "question_already_current") return { error: "That question is already in the current session." };
+  if (error) throw error;
+  revalidateRoom(resolved.room.code);
+  return { ok: true };
 }
 
 type DeleteQuestionsResult = { ok: true; deleted: number } | { error: string; retryAfter?: number };
@@ -785,6 +893,7 @@ async function moderate(
   });
 
   if (error) {
+    if (error.message === "question_earlier_session") return { error: EARLIER_QUESTION };
     // Someone else moderated it first, or it is not in this room.
     if (error.message.includes("question_not_moderatable")) {
       return { error: "That question has already moved on." };
@@ -799,7 +908,7 @@ async function moderate(
 /** Ban an anonymous participant from every room this workspace owns, and take
  *  their questions down with them — a ban that left them on the projector
  *  would be a ban in name only. Both happen in one transaction. */
-export async function banParticipant(code: string, participantId: string): Promise<ActionResult> {
+export async function banParticipant(code: string, participantId: string, questionId: string): Promise<ActionResult> {
   await assertSameOrigin();
 
   const resolved = await resolveRoom(roomCode.parse(code));
@@ -811,13 +920,15 @@ export async function banParticipant(code: string, participantId: string): Promi
   const limited = await rateLimit(resolved.workspace.id, current.caller.userId, "ban", 20);
   if (limited) return limited;
 
-  const { data, error } = await db().rpc("ban_participant", {
+  const { data, error } = await db().rpc("ban_question_author", {
+    p_question_id: uuid.parse(questionId),
     p_room_id: resolved.room.id,
     p_participant_id: uuid.parse(participantId),
     p_banned_by: current.caller.userId,
   });
 
   if (error) {
+    if (error.message === "question_earlier_session") return { error: EARLIER_QUESTION };
     if (error.message.includes("participant_not_found")) {
       return { error: "That person has already left the room." };
     }
@@ -1086,20 +1197,16 @@ function revalidateRoom(code: string): void {
   revalidatePath(`/r/${code}/projector`);
 }
 
-function atLimit(limit: number): string {
-  return limit === 1
-    ? "You already have a room open — close it first. Free is one room at a time."
-    : `You have ${limit} rooms open, which is all your plan allows. Close one first.`;
-}
-
 export async function markAnswered(code: string, questionId: string): Promise<ActionResult> {
   return moderate(code, questionId, ["approved"], "answered");
 }
+const PRIVATE_REPLY_MOVED = "That question was moved into this session, so your reply was not saved. Copy it if you need it.";
 export async function saveQuestionAnswer(
   code: string,
   questionId: string,
   answer: string,
   markAnswered = false,
+  privateReply = false,
 ): Promise<ActionResult> {
   await assertSameOrigin();
   const resolved = await resolveRoom(roomCode.parse(code));
@@ -1110,6 +1217,17 @@ export async function saveQuestionAnswer(
   if (limited) return limited;
   const parsed = hostQuestionAnswer.safeParse(answer);
   if (!parsed.success) return { error: hostTextError(parsed.error) ?? "A comment is at most 1000 characters." };
+  // A reply typed as private (a waiting question in Earlier) must never be saved
+  // as a public comment because a colleague moved the question into this session
+  // meanwhile (round 71). The SQL decides privacy from the row's state at save.
+  if (z.boolean().parse(privateReply)) {
+    const { data: row, error: readError } = await db().from("questions").select("status, session_id")
+      .eq("id", uuid.parse(questionId)).eq("room_id", resolved.room.id).maybeSingle();
+    if (readError) throw readError;
+    if (row && (row.status !== "pending" || row.session_id === resolved.room.current_session_id)) {
+      return { error: PRIVATE_REPLY_MOVED };
+    }
+  }
   const { error } = await db().rpc("save_question_answer", {
     p_room_id: resolved.room.id,
     p_question_id: uuid.parse(questionId),
@@ -1117,6 +1235,7 @@ export async function saveQuestionAnswer(
     p_mark_answered: z.boolean().parse(markAnswered),
   });
   if (error) {
+    if (error.message === "question_earlier_session") return { error: EARLIER_QUESTION };
     if (error.message.includes("question_not_commentable")) return { error: "Approve the question before commenting." };
     if (error.message.includes("question_not_moderatable")) return { error: "That question is no longer available." };
     throw error;
@@ -1139,6 +1258,7 @@ export async function setPinned(code: string, questionId: string, pinned: boolea
     p_room_id: resolved.room.id, p_question_id: uuid.parse(questionId), p_pinned: z.boolean().parse(pinned),
   });
   if (error) {
+    if (error.message === "question_earlier_session") return { error: EARLIER_QUESTION };
     if (error.message.includes("question_not_moderatable")) return { error: QUESTION_MOVED_ON };
     throw error;
   }

@@ -9,8 +9,9 @@ import {
 import type { Room, WorkspaceView } from "@/lib/rooms";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
 import { pluralLabel } from "@/lib/format";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
-import { formatRoomStartTime } from "@/lib/room-schedule";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
+import { ACTIVE_ROOM_DEFINITION, formatRoomStartTime } from "@/lib/room-schedule";
+import { OpeningFeedback } from "./ActiveRoomNotice";
 import { AutoRefresh } from "./AutoRefresh";
 import { AssistantPromotion } from "./AssistantPromotion";
 import { NewRoom } from "./OpenRoomForm";
@@ -19,23 +20,24 @@ import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
 
 /** All rooms have the same route and sibling action region. The dashboard is
  * a scan of the workspace; the marquee and working console belong to the room. */
-export function HostRooms({ open, prepared, closed, closedCount, workspace, nextCursor, cursor, promotion, lastAnswersByEmail, startNew }: {
+export function HostRooms({ open, prepared, reopening = [], closed, closedCount, workspace, nextCursor, cursor, promotion, lastAnswersByEmail, startNew }: {
   startNew?: boolean;
   lastAnswersByEmail?: boolean;
-  open: Room[]; prepared: Room[]; closed: Room[]; closedCount: number;
+  open: Room[]; prepared: Room[]; reopening?: Room[]; closed: Room[]; closedCount: number;
   nextCursor: string | null; cursor: string | null; workspace: WorkspaceView;
   promotion?: ReactNode;
 }) {
   const { canManage } = workspace;
-  const empty = open.length === 0 && prepared.length === 0 && closedCount === 0;
+  const active = open.length + prepared.filter(room => room.nextAutoOpenAt).length + reopening.length;
+  const empty = active === 0 && prepared.length === 0 && closedCount === 0;
   return <Screen>
     <AutoRefresh />
     <Bar live={open.length > 0} plan={workspace.plan} account={<Cluster>
       <WorkspaceOrganizationSwitcher organization={workspace.organization} canManage={workspace.canManage} canTokens={workspace.canTokens} canBilling={workspace.canBilling} invoicesEnabled={workspace.invoicesEnabled} /><UserButton />
     </Cluster>} />
-    <Page>
+    <Page><OpeningFeedback organization={workspace.organization}>
       {promotion}
-      <NewRoom canManage={canManage} organization={workspace.organization} disabled={open.length >= workspace.openRoomLimit} limit={workspace.openRoomLimit}
+      <NewRoom canManage={canManage} organization={workspace.organization} limit={workspace.activeRoomLimit}
         startNew={startNew} lastAnswersByEmail={lastAnswersByEmail}
         preparedDisabled={prepared.length >= MAX_PREPARED_ROOMS}
         actions={canManage ? <Btn variant="ghost" tap href="/rooms/branding">Branding</Btn> : undefined}
@@ -45,8 +47,10 @@ export function HostRooms({ open, prepared, closed, closedCount, workspace, next
           </Cluster>
         </PageHead>} />
       {empty ? <NoRoom canManage={canManage} workspace={workspace} /> : <>
+        <PageFoot>{active} active {active === 1 ? "room" : "rooms"} · {workspace.plan} allows up to {workspace.activeRoomLimit}. {ACTIVE_ROOM_DEFINITION}</PageFoot>
         <RoomGroup title="Live" rooms={open} count={open.length} canManage={canManage} empty="No rooms live." />
         <RoomGroup title="Upcoming" rooms={prepared} count={prepared.length} canManage={canManage} empty="No upcoming rooms." />
+        {reopening.length > 0 && <RoomGroup title="Closed until next session" rooms={reopening} count={reopening.length} canManage={canManage} empty="" />}
         <RoomGroup title="Past" rooms={closed} count={closedCount} canManage={canManage} empty="No past rooms on this page." />
       </>}
       {(cursor || nextCursor) && <Cluster>
@@ -55,24 +59,26 @@ export function HostRooms({ open, prepared, closed, closedCount, workspace, next
       </Cluster>}
       {workspace.canTokens && <AssistantPromotion organizationId={workspace.organization} />}
       {!empty && <PageFoot>{canManage
-        ? `Upcoming rooms open only when you choose Open now. Closing keeps the Q&A and its link for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days.`
+        ? `Open an upcoming room from its console or schedule it under Next session. Closing keeps the Q&A and its link. ${ROOM_RETENTION}`
         : "Open a room to moderate its questions. An administrator manages the room's lifecycle."}</PageFoot>}
-    </Page>
+    </OpeningFeedback></Page>
   </Screen>;
 }
 
 function RoomGroup({ title, rooms, count, canManage, empty }: {
   title: string; rooms: Room[]; count: number; canManage: boolean; empty: string;
 }) {
+  const scheduled = title !== "Live" && title !== "Past";
   return <Panel>
     <PanelHead>{title === "Live" && <Lamp state={count > 0 ? "live" : undefined} />}<PanelTitle>{title}</PanelTitle><PanelCount>{count}</PanelCount></PanelHead>
-    <Table rooms cols={title === "Upcoming" ? "minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, 1.5fr) minmax(0, 1fr)" : "minmax(0, 1.6fr) minmax(0, .8fr) repeat(3, minmax(0, .7fr)) minmax(0, 1fr)"}>
-      <TableHead columns={title === "Upcoming" ? ["Room", "Code", "Starts", "Moderation"] : ["Room", "Code", "Questions", "Waiting", "Participants", title === "Live" ? "Open for" : "Closed on"]} />
-      {rooms.map((room) => <TableRow key={room.code} href={`/rooms/${room.code}`}
+    <Table rooms cols={scheduled ? "minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, 1.5fr) minmax(0, 1fr)" : "minmax(0, 1.6fr) minmax(0, .8fr) repeat(3, minmax(0, .7fr)) minmax(0, 1fr)"}>
+      <TableHead columns={scheduled ? ["Room", "Code", "Starts", "Moderation"] : ["Room", "Code", "Questions", "Waiting", "Participants", title === "Live" ? "Open for" : "Closed on"]} />
+      {rooms.map((room) => <TableRow key={room.code} href={`/rooms/${room.code}`} prefetch={false}
         actions={<RoomMore room={room} canManage={canManage} />}>
         <TableName>{room.name}</TableName><TableCode>{room.code}</TableCode>
-        {room.status === "prepared" ? <>
-          <TableStat label="Starts">{formatRoomStartTime(room.startsAt, room.startsTz) ?? "Not set"}</TableStat>
+        {scheduled ? <>
+          <TableStat label="Starts">{room.nextAutoOpenAt ? "Opens by itself · " : room.startsAt ? "Manual · " : ""}
+            {formatRoomStartTime(room.startsAt, room.startsTz) ?? "Not set"}</TableStat>
           <TableStat label="Moderation">{room.moderation === "ai" ? "AI first" : room.moderated ? "Held for review" : "Questions appear immediately"}</TableStat>
         </> : <>
           <TableStat label={pluralLabel(room.questionCount, "question")}>{room.questionCount}</TableStat>
@@ -81,7 +87,7 @@ function RoomGroup({ title, rooms, count, canManage, empty }: {
               design review call 7). */}
           {room.waiting > 0 ? <TableStat label="waiting" waiting={room.status !== "closed"}>{room.waiting}</TableStat> : <span />}
           <TableStat label={pluralLabel(room.joinedTotal ?? 0, "participant")}>{room.joinedTotal ?? 0}</TableStat>
-          <TableStat label={room.status === "open" ? "Open for" : "Closed on"}>{room.status === "open" ? room.openFor ?? "—" : room.closedOn ?? "—"}</TableStat>
+          <TableStat label={room.status === "open" ? "Open for" : "Closed on"}>{room.status === "open" ? (room.nextAutoOpenAt ? `${room.openFor ?? "—"} · Opens by itself on ${formatRoomStartTime(room.nextAutoOpenAt, room.startsTz)}` : room.openFor ?? "—") : room.closedOn ?? "—"}</TableStat>
         </>}
       </TableRow>)}
     </Table>
@@ -98,7 +104,7 @@ function NoRoom({ canManage, workspace }: { canManage: boolean; workspace: Works
       <EmptyBody>{canManage
         ? "Open now to take questions, or save an upcoming room and share its link ahead of time. Your audience needs no account."
         : "When an administrator opens a room or saves an upcoming one, it appears here."}</EmptyBody>
-      <EmptyFine>{workspace.plan} plan · {workspace.openRoomLimit === 1 ? "one room at a time" : `up to ${workspace.openRoomLimit} rooms at once`} · up to {workspace.participantCap.toLocaleString("en-US")} people</EmptyFine>
+      <EmptyFine>{workspace.plan} plan · up to {workspace.activeRoomLimit} active rooms at a time · up to {workspace.participantCap.toLocaleString("en-US")} people per room. {ACTIVE_ROOM_DEFINITION}</EmptyFine>
     </Empty>
   </Panel>;
 }

@@ -1,3 +1,4 @@
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { ADDRESS_LINE, COMPANY } from "@/lib/legal";
 import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { siteUrl } from "@/lib/site-url";
 import { ISSUE_TRACKER_URL, STATUS_PAGE_URL } from "@/lib/status-page";
@@ -85,11 +86,11 @@ export default function AboutPage() {
               human approval by an administrator or moderator. Every plan includes moderation and
               administrator and moderator roles. A room started without an account, from Zoom, Google Meet
               or the other apps below, is always on AI moderation, and its host approves or hides
-              the questions it holds for a person. {FREE.planName} rooms support{" "}
-              {FREE.openRoomLimit} open {roomWord(FREE.openRoomLimit)} at a time and up to {freeCap}{" "}
+              the questions it holds for a person. {ACTIVE_ROOM_DEFINITION} {FREE.planName} supports{" "}
+              {FREE.activeRoomLimit} active {roomWord(FREE.activeRoomLimit)} at a time and up to {freeCap}{" "}
               participants per room with no credit card or trial clock. {PREMIUM.planName} covers an
-              entire organization with up to {PREMIUM.openRoomLimit} open{" "}
-              {roomWord(PREMIUM.openRoomLimit)} at a time, up to {premiumCap} participants per room
+              entire organization with up to {PREMIUM.activeRoomLimit} active{" "}
+              {roomWord(PREMIUM.activeRoomLimit)} at a time, up to {premiumCap} participants per room
               and <Link href="/custom-branding">custom branding</Link> ({PREMIUM_BRANDING_OFFER}).
             </p>
             <p>
@@ -159,8 +160,7 @@ export default function AboutPage() {
             </li>
             <li>
               <strong>Room lifetimes.</strong> An organization room stays open until an
-              administrator closes it, and is deleted {ORGANIZATION_CLOSED_RETENTION_DAYS} days
-              after it closes. For anonymous rooms started without an account in Zoom, Google Meet,
+              administrator closes it. {ROOM_RETENTION} For anonymous rooms started without an account in Zoom, Google Meet,
               Google Slides ({SLIDES_FRESH_INSTALL_SHORT}) or ChatGPT: {ZOOM_LIFETIME_SENTENCE}
             </li>
             <li>
@@ -228,7 +228,7 @@ export default function AboutPage() {
           <h3>Is AskOne free to use?</h3>
           <p>
             Yes. AskOne has a permanent {FREE.planName} plan with no credit card and no trial clock.
-            It includes {FREE.openRoomLimit} open {roomWord(FREE.openRoomLimit)} at a time, up to{" "}
+            It includes {FREE.activeRoomLimit} active {roomWord(FREE.activeRoomLimit)} at a time, up to{" "}
             {freeCap} participants per room, live Q&amp;A, up to {MAX_SURVEYS_PER_ROOM} surveys per
             room (polls, quizzes, ratings and word clouds), the projector wall, AI and human
             moderation, administrator and moderator roles, and CSV export by administrators.
@@ -237,7 +237,7 @@ export default function AboutPage() {
           <h3>How much is the {PREMIUM.planName} plan?</h3>
           <p>
             One {PREMIUM.planName} plan covers your whole organization (nobody pays per presenter)
-            and adds up to {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)} at a time,
+            and adds up to {PREMIUM.activeRoomLimit} active {roomWord(PREMIUM.activeRoomLimit)} at a time,
             up to {premiumCap} participants per room, {PREMIUM_BRANDING_OFFER}, and no AskOne
             invitations in rooms opened on {PREMIUM.planName}. See <Link href="/pricing">Pricing</Link> for current rates handled
             by Clerk.

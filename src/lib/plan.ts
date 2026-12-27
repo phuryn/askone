@@ -35,8 +35,8 @@ export const FEATURE_AI_QUESTIONS_10000 = "ai_questions_10000";
 export type Entitlements = {
   /** What the workspace bar shows. Not a gate — the features are the gate. */
   planName: string;
-  /** How many rooms may be open in one workspace at the same time. */
-  openRoomLimit: number;
+  /** Open or set to open automatically. Each room counts once. */
+  activeRoomLimit: number;
   /** How many participants one room admits. */
   participantCap: number;
   /** Daily UTC allowance stamped onto an AI-moderated room by a verified
@@ -45,19 +45,19 @@ export type Entitlements = {
   branding: boolean;
 };
 
-/** `§ 2.6` — Free is one room at a time and 100 participants. */
+/** Free organizations can have three active rooms with 100 participants per room. */
 export const FREE: Entitlements = {
   planName: "Free",
-  openRoomLimit: 1,
+  activeRoomLimit: 3,
   participantCap: 100,
   aiQuestionLimit: 1000,
   branding: false,
 };
 
-/** `§ 2.6` — Premium is ten open rooms and 1,000 participants in each. */
+/** `§ 2.6` — Premium is ten active rooms and 1,000 participants in each. */
 export const PREMIUM: Entitlements = {
   planName: "Premium",
-  openRoomLimit: 10,
+  activeRoomLimit: 10,
   participantCap: 1000,
   aiQuestionLimit: 10000,
   branding: true,
@@ -77,7 +77,7 @@ export function entitlementsFrom(has: HasFeature): Entitlements {
 
   return {
     planName: rooms || participants ? PREMIUM.planName : FREE.planName,
-    openRoomLimit: rooms ? PREMIUM.openRoomLimit : FREE.openRoomLimit,
+    activeRoomLimit: rooms ? PREMIUM.activeRoomLimit : FREE.activeRoomLimit,
     participantCap: participants ? PREMIUM.participantCap : FREE.participantCap,
     aiQuestionLimit: has(FEATURE_AI_QUESTIONS_10000) ? PREMIUM.aiQuestionLimit : FREE.aiQuestionLimit,
     branding: has(FEATURE_BRANDING),

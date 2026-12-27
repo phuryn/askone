@@ -1,3 +1,4 @@
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import { LanderSection } from "@/components/kit";
 import { ReadingText } from "@/components/kit/Reading";
 import { ProductShot } from "@/components/screens/ProductShot";
@@ -38,10 +39,9 @@ export default function ZoomPage() {
       <LanderSection>
         <ReadingText>
           <h2>Free rooms and what you can keep</h2>
-          <p>{FREE.planName} limits apply. Keep {FREE.openRoomLimit} open {FREE.openRoomLimit === 1 ? "room" : "rooms"} at
-            a time with up to {FREE.participantCap.toLocaleString("en-US")} participants per room.{" "}
+          <p>Start one room at a time from Zoom, with up to {FREE.participantCap.toLocaleString("en-US")} participants per room.{" "}
             {ZOOM_LIFETIME_SENTENCE} Choose <strong>{ZOOM_KEEP_ACTION}</strong>, then sign in or create an account
-            and confirm the move to your AskOne organization.</p>
+            and confirm the move to your AskOne organization. Your organization can have up to {FREE.activeRoomLimit} active rooms at a time on {FREE.planName}. {ACTIVE_ROOM_DEFINITION}</p>
         </ReadingText>
       </LanderSection>
     </WorksWithPage>

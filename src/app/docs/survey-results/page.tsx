@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export default function SurveyResultsPage() {
   return (
     <DocsGuide
-      entry={GUIDE}
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Administrators and moderators read results. Administrators export.",
@@ -75,8 +75,8 @@ export default function SurveyResultsPage() {
             <li>a word cloud is visible to everyone, projector included, from its first saved response.</li>
           </ul>
           <p>
-            Unticked, the results stay in your console. Shared results stay on the screens until a newer
-            survey takes their place or you choose <strong>Remove from screens</strong>; see{" "}
+            Unticked, the results stay in your console. Shared results leave the screens when a new
+            session starts, another survey takes their place or you choose <strong>Remove from screens</strong>. See{" "}
             <Link href="/docs/publish-a-survey">Publish a survey</Link>.
           </p>
         </GuideStep>
@@ -84,27 +84,29 @@ export default function SurveyResultsPage() {
         <GuideStep {...sections.report} shot={<GuideShot scene="survey-report" />}>
           <p>
             When a room closes, its console shows a <strong>Report</strong>, which administrators and
-            moderators can read:
+            moderators can read for the session that ended:
           </p>
           <ul>
             <li>
               <strong>Participants</strong> and <strong>Engagement</strong>: how many people took part,
-              and how many of them asked, held a vote or answered a survey.
+              and how many of them asked a question, cast a vote they still hold or answered a
+              survey during this session.
             </li>
             <li>
               <strong>Questions</strong>: how many were approved, answered, still waiting, and hidden.
             </li>
             <li>
-              <strong>Participation</strong>: upvotes, askers, and people holding a vote now.
+              <strong>Participation</strong>: upvotes, askers and voters. A carried vote adds to
+              upvotes. Only votes cast this session and still in place count toward voters or engagement.
             </li>
             <li>
-              <strong>Survey results</strong> for every survey, including those whose results were never
+              <strong>Survey results</strong> for surveys launched this session, including those whose results were never
               shared.
             </li>
           </ul>
           <ReadingCallout kind="Note">
             <p>
-              The figures are current rather than frozen: moderation after closing can change them.
+              Moderation after closing can change the figures.
               Someone who only read the room is not counted. Reopening the room replaces the Report with
               the live figures until it closes again.
             </p>
@@ -114,7 +116,8 @@ export default function SurveyResultsPage() {
         <GuideStep {...sections.exports} shot={<GuideShot scene="export" />}>
           <p>
             Administrators can download a room&rsquo;s data as CSV from the <strong>Export</strong> menu
-            on its console:
+            on its console. Both exports cover the whole room and have a <strong>Session</strong>{" "}
+            column with the start time in the room&rsquo;s time zone. Unlaunched drafts have an empty session cell.
           </p>
           <ul>
             <li>
@@ -129,8 +132,8 @@ export default function SurveyResultsPage() {
             </li>
             <li>
               <strong>Copy answers link</strong>, on a closed room: copies the public link to its
-              answered questions, to share after the session. It needs no account to read, and it shows
-              later changes.
+              current Answered tab. The link follows the room into the next session and shows
+              later changes. Anyone with the link can read it.
             </li>
           </ul>
           <ReadingCallout kind="Note">

@@ -1,3 +1,4 @@
+import { roomLimitRefusal } from "./room-limit";
 import "server-only";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -7,6 +8,7 @@ import { requireApiWrite, type ApiPrincipal } from "./api-tokens";
 import { db } from "./db";
 import { demoRoomCode, roomBrandingStamp } from "./demo-config";
 import { parseCursor } from "./feed";
+import { EARLIER_QUESTION } from "./presenter-controls";
 import { memberSurvey } from "./surveys";
 import { MAX_PREPARED_ROOMS, MAX_SURVEYS_PER_ROOM } from "./limits";
 import { apiEntitlements } from "./api-entitlements";
@@ -29,14 +31,14 @@ async function roomDtos(rows: { id: string; code: string; name: string; status: 
   created_at: string; opened_at: string | null; closed_at: string | null }[]) {
   if (!rows.length) return [];
   const { data, error } = await db().from("room_stats")
-    .select("room_id,question_count,waiting_count,answered_count,joined_total,here_now").in("room_id", rows.map(row => row.id));
+    .select("room_id,question_count,waiting_count,answered_count,joined_total,room_here_now").in("room_id", rows.map(row => row.id));
   if (error) throw error;
   return rows.map(row => {
     const stats = data.find(stats => stats.room_id === row.id);
     return { code: row.code, name: row.name, status: row.status, description: row.description,
       created_at: row.created_at, opened_at: row.opened_at, closed_at: row.closed_at,
       counts: { questions: stats?.question_count ?? 0, pending: stats?.waiting_count ?? 0,
-        answered: stats?.answered_count ?? 0, participants: stats?.joined_total ?? 0, active: stats?.here_now ?? 0 } };
+        answered: stats?.answered_count ?? 0, participants: stats?.joined_total ?? 0, active: stats?.room_here_now ?? 0 } };
   });
 }
 
@@ -129,12 +131,17 @@ async function organization(principal: ApiPrincipal) {
   return data.clerk_org_id;
 }
 
-function writeError(error: { message: string }): never {
-  for (const code of ["prepared_room_limit_reached", "room_limit_reached", "survey_limit_reached", "request_conflict", "room_not_open", "survey_not_draft",
+function writeError(error: { message: string; details?: string }, limit?: number): never {
+  if (error.message === "room_limit_reached" && limit) {
+    const refusal = roomLimitRefusal(limit, error.details);
+    const rooms = refusal.activeRooms.map(room => `${JSON.stringify(room.name)} (${room.code}) — ${room.state}.`);
+    throw new ApiError(409, "room_limit_reached", [refusal.error, ...rooms].join(" "));
+  }
+  if (error.message === "question_earlier_session") throw new ApiError(409, "question_not_moderatable", EARLIER_QUESTION);
+  for (const code of ["prepared_room_limit_reached", "survey_limit_reached", "request_conflict", "room_not_open", "survey_not_draft",
     "survey_not_live", "question_not_moderatable", "question_not_commentable"]) {
     if (error.message === code) throw new ApiError(409, code, {
       prepared_room_limit_reached: "The organization has reached its prepared-room limit.",
-      room_limit_reached: "The organization has reached its open-room limit. Close a room first.",
       survey_limit_reached: "This room already has 50 surveys.",
       request_conflict: "This request_id was already used for a different room creation.",
       room_not_open: "This room is not open.", survey_not_draft: "This survey is no longer a draft.",
@@ -159,13 +166,13 @@ export async function apiCreateRoom(principal: ApiPrincipal, input: unknown) {
     const { data, error } = await db().rpc("api_create_room", {
       p_workspace_id: principal.workspaceId, p_code: code, p_name: name,
       p_description: args.description ?? undefined, p_moderation: args.moderation === "human" ? "manual" : args.moderation,
-      p_open: args.open, p_request_id: requestId, p_open_limit: allowance.openRoomLimit,
+      p_open: args.open, p_request_id: requestId, p_open_limit: allowance.activeRoomLimit,
       p_prepared_limit: MAX_PREPARED_ROOMS, p_participant_cap: allowance.participantCap,
       p_branding: roomBrandingStamp(code, allowance.branding), p_ai_allowance: allowance.aiQuestionLimit,
     });
     if (!error) return { room: (await roomDtos([data]))[0], ...roomLinks(data.code), request_id: requestId };
     if (error.code === "23505" && error.message.includes("rooms_code_key")) continue;
-    writeError(error);
+    writeError(error, allowance.activeRoomLimit);
   }
   throw new ApiError(500, "internal_error", "The request could not be completed.");
 }
@@ -242,7 +249,8 @@ export async function apiAnswerQuestion(principal: ApiPrincipal, code: string, q
   });
   if (error) writeError(error);
   return { room: (await roomDtos([room]))[0], question: {
-    id: data.id, status: data.status, answer: data.answer_body, answered_at: data.answered_at,
+    id: data.id, status: data.status, answer: data.unpublished_email_reply ? null : data.answer_body,
+    answered_at: data.unpublished_email_reply ? null : data.answered_at,
   }, ...roomLinks(room.code) };
 }
 
@@ -252,9 +260,9 @@ export async function apiOpenRoom(principal: ApiPrincipal, code: string, input: 
   apiOpenRoomInput.parse(input);
   const allowance = await apiEntitlements(orgId);
   const { data, error } = await db().rpc("api_open_room", {
-    p_workspace_id: principal.workspaceId, p_room_id: room.id, p_open_limit: allowance.openRoomLimit,
+    p_workspace_id: principal.workspaceId, p_room_id: room.id, p_open_limit: allowance.activeRoomLimit,
     p_participant_cap: allowance.participantCap, p_branding: roomBrandingStamp(room.code, allowance.branding),
   });
-  if (error) writeError(error);
+  if (error) writeError(error, allowance.activeRoomLimit);
   return { room: (await roomDtos([data]))[0], ...roomLinks(data.code) };
 }

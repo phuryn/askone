@@ -168,7 +168,7 @@ export async function getMyQuestions(identity: ParticipantIdentity, room: string
   // Filter the active ban in the same snapshot as the questions, including
   // when a room has moved into an organization since resolveRoom.
   const { data, error } = await db().from("questions")
-    .select(`id,body,status,vote_count,answer_body,created_at,marked_answered_at,
+    .select(`id,body,status,vote_count,answer_body,unpublished_email_reply,created_at,marked_answered_at,
       participants!questions_participant_id_fkey!inner(),
       rooms!questions_room_id_fkey!inner(workspaces!rooms_workspace_id_fkey!inner(participant_bans()))`)
     .eq("room_id", resolved.room.id).eq("participants.room_id", resolved.room.id).eq("participants.token_hash", hash)
@@ -183,7 +183,7 @@ export async function getMyQuestions(identity: ParticipantIdentity, room: string
   return {
     ...empty, truncated: data.length > MAX_MY_QUESTIONS,
     questions: data.slice(0, MAX_MY_QUESTIONS).map(row => ({
-      id: row.id, text: row.body, votes: row.vote_count, answer: row.answer_body,
+      id: row.id, text: row.body, votes: row.vote_count, answer: row.unpublished_email_reply ? null : row.answer_body,
       status: row.status === "answered" ? "answered" : row.status === "approved" ? "live" : row.status === "pending" ? "waiting" : "not_accepted",
       createdAt: row.created_at, answeredAt: row.status === "answered" ? row.marked_answered_at : null,
     })),

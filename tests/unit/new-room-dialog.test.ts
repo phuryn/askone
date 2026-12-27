@@ -2,7 +2,7 @@ import { createElement, isValidElement, useState, type ComponentProps, type Reac
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/actions", () => ({ openRoom: vi.fn(), updatePreparedRoom: vi.fn() }));
+vi.mock("@/app/actions", () => ({ openRoom: vi.fn() }));
 vi.mock("react", async importOriginal => {
   const react = await importOriginal<typeof import("react")>();
   return { ...react, useState: vi.fn(react.useState) };
@@ -152,13 +152,13 @@ describe("New room dialog persistence and rebinding", () => {
     sameTabB.render();
     sameTabB.open();
     sameTabB.close();
-    sameTabB.render({ organization: "org-b", disabled: true, limit: 10 });
+    sameTabB.render({ organization: "org-b", preparedDisabled: true, limit: 10 });
     expect(sameTabB.overlay()?.props.open).toBe(false);
     const openedB = sameTabB.open();
     expect(sameTabB.overlay()?.props.open).toBe(true);
     expect(sameTabB.form()?.key).toBe("org-b");
     expect(sameTabB.form()?.props.organization).toBe("org-b");
-    expect(sameTabB.form()?.props.disabled).toBe(true);
+    expect(sameTabB.form()?.props.preparedDisabled).toBe(true);
     expect(openedB).toContain('value="org-b"');
     expect(openedB).not.toContain('value="org-a"');
   });

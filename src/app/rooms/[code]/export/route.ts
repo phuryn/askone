@@ -3,7 +3,8 @@ import { currentCaller } from "@/lib/session";
 import { resolveRoom } from "@/lib/rooms";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
-import { CSV_HEADER, csvRow } from "@/lib/export";
+import { SESSION_CSV_HEADER, csvRow } from "@/lib/export";
+import { sessionCsvTime, timeZoneForRoom } from "@/lib/room-schedule";
 import { roomExportFile } from "@/lib/export-name";
 export const dynamic = "force-dynamic";
 
@@ -16,19 +17,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   const limited = await rateLimit(resolved.workspace.id, caller!.userId, "export", 10);
   if (limited) return new Response(limited.error, { status: 429, headers: { "Retry-After": String(limited.retryAfter) } });
   const encoder = new TextEncoder();
+  const zone = timeZoneForRoom(resolved.room);
   let after: string | null = null;
   let started = false;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        if (!started) { controller.enqueue(encoder.encode("\uFEFF" + CSV_HEADER)); started = true; }
+        if (!started) { controller.enqueue(encoder.encode("\uFEFF" + SESSION_CSV_HEADER)); started = true; }
         let query = db().from("questions")
-          .select("id,body,answer_body,answered_at,status,vote_count,pinned,created_at,participants!questions_participant_id_fkey(display_name)")
+          .select("id,body,answer_body,answered_at,status,vote_count,pinned,created_at,participants!questions_participant_id_fkey(display_name),session:room_sessions!questions_session_fkey(started_at)")
           .eq("room_id", resolved.room.id).in("status", ["pending", "approved", "answered"]).order("id").limit(250);
         if (after) query = query.gt("id", after);
         const { data, error } = await query;
         if (error) throw error;
-        for (const q of data ?? []) controller.enqueue(encoder.encode(csvRow({ ...q, display_name: q.participants?.display_name ?? null })));
+        for (const q of data ?? []) controller.enqueue(encoder.encode(csvRow({ ...q, display_name: q.participants?.display_name ?? null },
+          sessionCsvTime(q.session?.started_at, zone))));
         if (!data || data.length < 250) controller.close();
         else after = data[data.length - 1].id;
       } catch { controller.error(new Error("Export could not be completed. Please retry.")); }

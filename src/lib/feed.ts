@@ -12,8 +12,9 @@ const cursorSchema = z.object({
 });
 export type FeedOptions = { sort: "top" | "recent"; cursor: string | null };
 export type FeedCursor = z.infer<typeof cursorSchema>;
-export type MemberFeedView = "moderate" | "audience" | "answered";
+export type MemberFeedView = "moderate" | "audience" | "answered" | "earlier";
 export type PublicFeedView = Extract<MemberFeedView, "audience" | "answered">;
+export type PhoneFeedView = PublicFeedView | "earlier";
 
 /** Question-view navigation keeps the selected sort; callers explicitly
  * discard a cursor when changing the view it was issued for. */
@@ -36,8 +37,22 @@ export function feedOptions(params: Record<string, string | string[] | undefined
   // live and answered sets always returns to that view's first page.
   return {
     sort: params.sort === "recent" ? "recent" : "top",
-    cursor: cursor && (view === undefined || cursor.view === undefined || cursor.view === view) ? rawCursor : null,
+    cursor: view === "earlier" ? (parseEarlierCursor(rawCursor) ? rawCursor : null)
+      : cursor && (view === undefined || cursor.view === undefined || cursor.view === view) ? rawCursor : null,
   };
+}
+
+const earlierCursorSchema = z.object({
+  sessionStartedAt: z.iso.datetime({ offset: true }), sessionId: z.uuid(),
+  createdAt: z.iso.datetime({ offset: true }), id: z.uuid(),
+});
+
+export function parseEarlierCursor(value: string | null) {
+  if (!value || value.length > 500) return null;
+  try {
+    const result = earlierCursorSchema.safeParse(JSON.parse(value));
+    return result.success ? result.data : null;
+  } catch { return null; }
 }
 /** Only an approved row takes a number in a question list; waiting, answered
  * and AI-rejected rows wear an icon. The server counts with this when it mints

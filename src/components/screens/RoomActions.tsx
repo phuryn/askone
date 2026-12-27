@@ -3,43 +3,54 @@
 import { Fragment, useRef, useState, useTransition } from "react";
 import { ChevronDown, Download } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { closeRoom, deletePreparedRoom, duplicateRoom, openPreparedRoom, reopenRoom } from "@/app/actions";
+import { closeRoom, deletePreparedRoom, duplicateRoom, openPreparedRoom, reopenRoom, type ActionResult } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
 import type { Room } from "@/lib/rooms";
-import { Btn, Cluster, FieldError, Icon, MonoAction, More, type MoreActions } from "@/components/kit";
+import type { ActiveRoom } from "@/lib/room-limit";
+import { Btn, Cluster, FieldError, Icon, MonoAction, More, Overlay, type MoreActions } from "@/components/kit";
 import { CloseRoomButton } from "./CloseRoomButton";
+import { ActiveRoomNotice, useOpeningNotice } from "./ActiveRoomNotice";
 import { projectorHref, roomActionsFor, roomClosePrompt, type RoomActionEntry } from "./room-actions";
 
 export function RoomActions({ room, canManage, presentation, deleteOnly = false, revealing, canModerate }: {
   room: Pick<Room, "id" | "code" | "status">;
   canManage: boolean;
   deleteOnly?: boolean;
-} & ({ presentation: "console"; revealing: boolean; canModerate: boolean } | { presentation: "popover"; revealing?: never; canModerate?: never })) {
+} & ({ presentation: "console"; revealing: boolean; canModerate: boolean }
+  | { presentation: "popover"; revealing?: never; canModerate?: never })) {
+  const announce = useOpeningNotice();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [holders, setHolders] = useState<ActiveRoom[]>();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const duplicateRequest = useRef<string | null>(null);
   const entries = roomActionsFor(room.status, { canManage }).filter(action => !deleteOnly || action.id === "delete");
 
-  function run(action: "open" | "close" | "reopen" | "delete" | "duplicate") {
+  function run(action: "open" | "close" | "reopen" | "delete" | "duplicate", reservation?: string) {
     setError(null);
+    setHolders(undefined);
     start(async () => {
       const form = new FormData();
       form.set("roomId", room.id);
+      if (reservation) form.set("reservation", reservation);
       if (action === "duplicate") {
         duplicateRequest.current ??= crypto.randomUUID();
         form.set("requestId", duplicateRequest.current);
       }
-      const result = await attempt(async () => {
+      const result = await attempt(async (): Promise<ActionResult & { activeRooms?: ActiveRoom[]; openingNotice?: string; code?: string }> => {
         if (action === "open") return openPreparedRoom(form);
         if (action === "close") return closeRoom(form);
         if (action === "delete") return deletePreparedRoom(form);
         if (action === "duplicate") return duplicateRoom(form);
         const reopened = await reopenRoom({}, form);
-        return reopened.error ? { error: reopened.error } : { ok: true as const };
+        return reopened.error ? { error: reopened.error, activeRooms: reopened.activeRooms } : { ok: true as const };
       });
-      if ("error" in result && result.error) setError(result.error);
+      if ("error" in result && result.error) {
+        setError(result.error);
+        if ("activeRooms" in result) setHolders(result.activeRooms);
+      }
+      else if ("openingNotice" in result && result.openingNotice) announce(result.openingNotice);
       else if (action === "delete") router.push("/rooms");
       else if (action === "duplicate" && "code" in result && typeof result.code === "string") {
         duplicateRequest.current = null;
@@ -86,15 +97,19 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
   }
 
   if (!entries.length) return null;
+  const refusal = error && <ActiveRoomNotice error={error} rooms={holders} pending={pending} target={room.code}
+    onRelease={room.status === "prepared" ? reservation => run("open", reservation) : undefined} />;
   if (presentation === "popover") return <>
     <More disabled={pending}>{more => entries.map(action => <Fragment key={action.id}>
       {action.id === "close" && <hr className="overlay__rule" />}{renderAction(action, more)}
     </Fragment>)}</More>
     {copied && <span role="status">Answers link copied.</span>}
-    {error && <FieldError>{error}</FieldError>}
+    {error && (holders ? <Overlay presentation="dialog" open label="Active rooms" title="Active rooms" onClose={() => setError(null)}>
+      {refusal}
+    </Overlay> : <FieldError>{error}</FieldError>)}
   </>;
 
-  return <Cluster label="Room actions" className="room-actions">
+  return <><Cluster label="Room actions" className="room-actions">
     {entries.filter(action => action.id !== "delete" && action.id !== "close" && !action.id.startsWith("export-")).map(action => renderAction(action))}
     {entries.some(action => action.id.startsWith("export-")) && <More label="Export"
       trigger={<><Icon glyph={Download} size={15} /> Export <Icon glyph={ChevronDown} size={13} /></>}>
@@ -109,6 +124,7 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
       {more => entries.filter(action => action.id === "delete").map(action => renderAction(action, more))}
     </More>}
     {copied && <span role="status">Answers link copied.</span>}
-    {error && <FieldError>{error}</FieldError>}
-  </Cluster>;
+  </Cluster>
+    {refusal}
+  </>;
 }

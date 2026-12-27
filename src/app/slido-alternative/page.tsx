@@ -1,3 +1,4 @@
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ComparisonTable, LanderHead, LanderSection, type ComparisonRow } from "@/components/kit";
@@ -16,7 +17,7 @@ import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
 import { siteUrl } from "@/lib/site-url";
 import { demoFilmStructuredData, jsonLd } from "@/lib/structured-data";
@@ -56,7 +57,7 @@ export default function SlidoAlternativePage() {
     },
     {
       feature: "Active rooms or events",
-      ours: `${FREE.openRoomLimit} open ${roomWord(FREE.openRoomLimit)} at a time (${PREMIUM.openRoomLimit} on ${PREMIUM.planName})`,
+      ours: `${FREE.activeRoomLimit} active ${roomWord(FREE.activeRoomLimit)} at a time (${PREMIUM.activeRoomLimit} on ${PREMIUM.planName}). ${ACTIVE_ROOM_DEFINITION}`,
       theirs: SLIDO_FACTS.activeRooms,
     },
     {
@@ -96,14 +97,14 @@ export default function SlidoAlternativePage() {
     },
     {
       feature: "Post-session export",
-      ours: `Closed-room Report (totals), readable Q&A in the room for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after close, and CSV export of Q&A and aggregate survey results (by admins on ${FREE.planName} and ${PREMIUM.planName})`,
+      ours: `Closed-room Report (totals), readable Q&A in the room until deletion, and CSV export of Q&A and aggregate survey results (by admins on ${FREE.planName} and ${PREMIUM.planName})`,
       theirs: SLIDO_FACTS.postSessionExport,
     },
     {
       feature: "Paid entry point",
       ours: (
         <>
-          {PREMIUM.planName}: up to {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)},{" "}
+          {PREMIUM.planName}: up to {PREMIUM.activeRoomLimit} active {roomWord(PREMIUM.activeRoomLimit)},{" "}
           up to {premiumCap} participants per room, custom branding, one plan for the whole
           organization. See <Link href="/pricing">Pricing</Link>.
         </>
@@ -266,9 +267,9 @@ export default function SlidoAlternativePage() {
         <p>
           AskOne&rsquo;s {FREE.planName} plan has no credit card and no trial clock. Each room admits
           up to {freeCap} participants, and there is no monthly participant pool or reset. When you
-          outgrow {FREE.openRoomLimit} open {roomWord(FREE.openRoomLimit)} or {freeCap} participants
+          outgrow {FREE.activeRoomLimit} active {roomWord(FREE.activeRoomLimit)} or {freeCap} participants
           per room, one {PREMIUM.planName} plan covers your whole organization, up to{" "}
-          {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)} at a time, up to{" "}
+          {PREMIUM.activeRoomLimit} active {roomWord(PREMIUM.activeRoomLimit)} at a time, up to{" "}
           {premiumCap} participants per room, and <Link href="/custom-branding">custom branding</Link>{" "}
           ({PREMIUM_BRANDING_OFFER}). Nobody pays per presenter. See{" "}
           <Link href="/pricing">Pricing</Link> for current rates handled by Clerk.
@@ -290,9 +291,9 @@ export default function SlidoAlternativePage() {
           <p>
             Put one link and QR code on your opening slide so in-room and remote attendees use the
             same room for both Q&amp;A and polls. Put the separate projector wall on the hall screen
-            or share it in your call while you moderate from the host console. Running several tracks
-            at once requires {PREMIUM.planName} (up to {PREMIUM.openRoomLimit} open{" "}
-            {roomWord(PREMIUM.openRoomLimit)}).
+            or share it in your call while you moderate from the host console. Run one track per room, with up to{" "}
+            {FREE.activeRoomLimit} active rooms at a time on {FREE.planName}, or up to{" "}
+            {PREMIUM.activeRoomLimit} on {PREMIUM.planName}.
           </p>
 
           <h3>Company all-hands and town halls</h3>
@@ -310,8 +311,7 @@ export default function SlidoAlternativePage() {
             {FREE.planName} rooms admit up to {freeCap} students with no student accounts. Use
             upvotes to surface the questions most of the class wants answered, or run a choice poll
             so students vote on which topic to cover next. When an administrator closes the room,
-            anyone with the link can still read approved and answered questions for{" "}
-            {ORGANIZATION_CLOSED_RETENTION_DAYS} days before automatic deletion.
+            anyone with the link can still read approved and answered questions until deletion. {ROOM_RETENTION}
           </p>
         </ReadingText>
         <PairedShots>
@@ -382,8 +382,9 @@ export default function SlidoAlternativePage() {
         <p>
           In-room attendees scan the QR code on AskOne&rsquo;s projector wall from their phones,
           while remote attendees open the same link in a browser or inside Zoom or Google Meet.
-          Everyone votes in one ranked queue. For multi-track conferences, {PREMIUM.planName} allows
-          up to {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)} at once and up to{" "}
+          Everyone votes in one ranked queue. For multi-track conferences, {FREE.planName} allows{" "}
+          {FREE.activeRoomLimit} active {roomWord(FREE.activeRoomLimit)} at a time. {PREMIUM.planName} allows
+          up to {PREMIUM.activeRoomLimit} at once and up to{" "}
           {premiumCap} participants per room.
         </p>
 
@@ -391,12 +392,10 @@ export default function SlidoAlternativePage() {
         <p>
           You can prepare an organization room and share its link before a session starts. Once
           opened, an organization room stays open until an administrator closes it, so it can stay
-          open between sessions or across multi-day events within your plan&rsquo;s open-room limit.
+          open between sessions or across multi-day events within your plan&rsquo;s active room limit.
           Once an administrator closes the room, asking and voting stop while anyone with the link
-          can still read approved and answered questions for {ORGANIZATION_CLOSED_RETENTION_DAYS}{" "}
-          days before automatic deletion, the closed-room Report shows the question and survey
-          totals, and administrators can export the Q&amp;A and aggregate survey results as CSV
-          (reopening stops the deletion clock). Rooms started without an account in Zoom, Google
+          can still read approved and answered questions until deletion. {ROOM_RETENTION} The closed-room Report shows the question and survey
+          totals, and administrators can export the Q&amp;A and aggregate survey results as CSV. Rooms started without an account in Zoom, Google
           Meet, ChatGPT or Google Slides ({SLIDES_FRESH_INSTALL_SHORT}) follow a shorter anonymous
           lifecycle: {ZOOM_LIFETIME_SENTENCE}{" "}
           See <Link href="/docs/close-a-room">closing and keeping rooms</Link>.
@@ -421,8 +420,8 @@ export default function SlidoAlternativePage() {
         <p>
           For rooms up to {freeCap} participants, AskOne includes moderation free, compared with
           Slido Professional at {SLIDO_FACTS.professionalAnnualUs}. For larger rooms up to{" "}
-          {premiumCap} participants and up to {PREMIUM.openRoomLimit} open{" "}
-          {roomWord(PREMIUM.openRoomLimit)} at once, AskOne {PREMIUM.planName} covers your whole
+          {premiumCap} participants and up to {PREMIUM.activeRoomLimit} active{" "}
+          {roomWord(PREMIUM.activeRoomLimit)} at once, AskOne {PREMIUM.planName} covers your whole
           organization under one plan with no per-presenter fees. See{" "}
           <Link href="/pricing">AskOne pricing</Link> for current rates handled by Clerk.
         </p>

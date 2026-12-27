@@ -5,8 +5,7 @@ import { attempt } from "@/lib/action-call";
 import { MAX_ROOM_NAME, roomName } from "@/lib/validation";
 import { InlineEdit } from "@/components/kit";
 
-/** HostRoom renders this only under room:manage and only after preparation:
- * prepared rooms save name and Starts together in PreparedRoomEditor. */
+/** Prepared rooms use Save details for the name in PreparedRoomEditor. */
 export function RoomNameEditor({ code, name }: { code: string; name: string }) {
   return <InlineEdit label="Room name" inputLabel="Room name" editLabel="Edit room name"
     value={name} canEdit maxLength={MAX_ROOM_NAME} onSave={async draft => {

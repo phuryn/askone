@@ -70,6 +70,13 @@ describe("the first product page and guide on the reading kit", () => {
     expect(links(markup(LiveQaPage))).toContain("/docs/answers-by-email");
   });
 
+  it("explains the opening plan's limit beside the Live Q&A capacities", () => {
+    const paragraphs = [...markup(LiveQaPage).matchAll(/<p\b[^>]*>(.*?)<\/p>/gs)].map(match => text(match[1]));
+    const capacity = paragraphs.find(copy => /211 participants.*Free.*3,200.*Premium/.test(copy));
+    expect(capacity).toMatch(/keeps the participant limit[^.]*plan[^.]*opened/i);
+    expect(capacity).toMatch(/upgrade from Free[^.]*211[^.]*until[^.]*reopen/i);
+  });
+
   it("uses enforced question length and capacities and describes room permissions", () => {
     const page = text(markup(LiveQaPage));
     // Deliberately different fixture limits, to catch a number copied from the offer.

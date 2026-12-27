@@ -24,8 +24,8 @@ const ALREADY_EMAILED = "AskOne skips answers it has recorded as sent.";
 export const FOLLOW_BATCH = `One email can hold several answers. ${ALREADY_EMAILED}`;
 export const HOST_PRIVACY = "You never see followers’ emails.";
 const HOST_SEND = `In Moderate, choose ${ANSWER_EMAIL.send}.`;
-const WRITE_ANSWER = "Use Comment to write a public answer. Mark answered alone sends nothing.";
-export const HOST_INSTRUCTIONS = `To send your public comments, choose ${ANSWER_EMAIL.send} in Moderate. ${HOST_PRIVACY}`;
+const WRITE_ANSWER = "Use Comment to write an answer. Mark answered alone sends nothing.";
+export const HOST_INSTRUCTIONS = `To send written answers, choose ${ANSWER_EMAIL.send} in Moderate. ${HOST_PRIVACY}`;
 export const HOST_MODERATE = `${WRITE_ANSWER} ${HOST_SEND} ${ALREADY_EMAILED} ${HOST_PRIVACY}`;
 export const MODERATOR_EMAIL = `${WRITE_ANSWER} An admin sends written answers by email. ${HOST_PRIVACY}`;
 

@@ -5,19 +5,22 @@ import type { Tables } from "@/lib/database.types";
 // Real room mappers and workspace authorization; database, verified session and
 // visitor cookie adapters are mocked. These are not Postgres integration tests.
 const mocks = vi.hoisted(() => ({
-  from: vi.fn(), rpc: vi.fn(), caller: vi.fn(), entitlements: vi.fn(), token: vi.fn(),
+  from: vi.fn(), rpc: vi.fn(), earlier: vi.fn(), caller: vi.fn(), entitlements: vi.fn(), token: vi.fn(),
   invoiceUrl: "mock", follows: "off", clerk: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 // This suite supplies the verified session and never contacts Clerk.
 vi.mock("@clerk/nextjs/server", () => ({ clerkClient: mocks.clerk }));
-vi.mock("@/lib/db", () => ({ db: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
+vi.mock("@/lib/db", () => ({ db: () => ({ from: mocks.from,
+  rpc: (name: string, args: unknown) => name === "earlier_question_page" ? mocks.earlier(args) : mocks.rpc(name, args),
+}) }));
 vi.mock("@/lib/env", () => ({ env: () => ({ INVOICE_SERVICE_URL: mocks.invoiceUrl, ANSWER_FOLLOWS: mocks.follows, ANSWER_MAIL_TEST_ENABLED: "1" }) }));
 vi.mock("@/lib/session", () => ({ currentCaller: mocks.caller, currentEntitlements: mocks.entitlements }));
 vi.mock("@/lib/visitor", () => ({ visitorTokenHash: mocks.token }));
 
-import { audienceRoomPage, currentWorkspace, hostRoomView, projectorView, roomView } from "@/lib/rooms";
-import { FREE } from "@/lib/plan";
+import { audienceRoomPage, currentWorkspace, hostRoomView, openDueRoomsForList, openScheduledRoom, presenterSnapshot, projectorView, roomView } from "@/lib/rooms";
+import { FREE, PREMIUM } from "@/lib/plan";
+import { recordedBilling } from "../support/clerk-billing";
 import { PERMISSIONS_BY_ROLE } from "@/lib/authz";
 import { feedOptions } from "@/lib/feed";
 
@@ -36,6 +39,8 @@ function roomRow(overrides: Partial<TestRoomRow> = {}): TestRoomRow {
     moderation: "manual", ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true,
     opened_at: "2026-09-16T13:28:30Z", closed_at: null, purge_after: null,
     created_at: "2026-09-15T10:00:00Z", starts_at: null, starts_tz: null,
+    current_session_id: null, prepare_creation_start: null, session_time_zone: null, schedule_anchor: null, schedule_open_blocked: false,
+    schedule_repeat: "none", schedule_auto_open: false, schedule_carry_over: false,
     workspace_id: workspace.id, request_id: "REQUEST-ID-CANARY", ...overrides,
   };
 }
@@ -60,7 +65,7 @@ function mockHostRoom(row: TestRoomRow, follows?: ReturnType<typeof readQuery>) 
   const rooms = readQuery({ ...row, workspace });
   const workspaces = readQuery(workspace);
   const closeEmails = readQuery(null);
-  const stats = readQuery([{ room_id: row.id, here_now: 0, joined_total: 0, question_count: 0, waiting_count: 0, answered_count: 0 }]);
+  const stats = readQuery([{ room_id: row.id, here_now: 0, session_joined_total: 0, session_question_count: 0, session_waiting_count: 0, session_answered_count: 0 }]);
   const questions = readQuery(null, 0);
   mocks.from.mockImplementation((table: string) => {
     if (table === "email_waiting_questions" && follows) return follows;
@@ -103,8 +108,9 @@ beforeEach(() => {
   mocks.caller.mockResolvedValue({ userId: "user-a", orgId: "org-a", orgRole: "org:admin" });
   mocks.entitlements.mockResolvedValue(FREE);
   mocks.token.mockResolvedValue("returned-cookie-hash");
+  mocks.earlier.mockResolvedValue({ data: { count: 0, questions: [] }, error: null });
   mocks.rpc.mockImplementation((name: string) => Promise.resolve({
-    data: name === "room_report" ? emptyReport : name === "room_surveys" ? { surveys: [] }
+    data: name === "room_session_report" ? emptyReport : name === "room_surveys" ? { surveys: [] }
       : name === "prepare_answer_send" ? { answers: 0, people: 0, markOnly: 0 }
       : name === "console_question_page" ? consolePage() : [], error: null,
   }));
@@ -124,7 +130,7 @@ describe("browser room follow checks", () => {
     const details = readQuery({ answers_by_email: setting, workspace, demo: null, pin: [{ id: "pinned" }],
       visitor: [{ ask: [{ id: "hidden-question" }], answer_follows: following ? [{ room_id: row.id }] : [] }] });
     mocks.from.mockReturnValue(details);
-    mocks.rpc.mockResolvedValueOnce({ data: { ...snapshot(row), banned: false, readAt: now.getTime(), mine: [] } });
+    mocks.rpc.mockResolvedValueOnce({ data: { ...snapshot(row), banned: false, readAt: now.getTime(), mine: [], upNextId: "pinned" } });
     const page = await audienceRoomPage("abc123", feedOptions({}), "audience");
     expect(page).toMatchObject({ follow: mode, feed: { upNextId: "pinned" } });
     expect(page?.feed).not.toHaveProperty("follow");
@@ -157,10 +163,55 @@ describe("browser room follow checks", () => {
   it("keeps the original pin and room available if the optional joins fail", async () => {
     const failed = readQuery(null);
     failed.maybeSingle.mockResolvedValueOnce({ data: null, error: { code: "PGRST200" } });
-    mocks.from.mockReturnValueOnce(failed).mockReturnValueOnce(readQuery({ id: "top" }));
-    mocks.rpc.mockResolvedValueOnce({ data: { ...snapshot(roomRow()), banned: false, readAt: now.getTime() } });
+    mocks.from.mockReturnValueOnce(failed);
+    mocks.rpc.mockResolvedValueOnce({ data: { ...snapshot(roomRow()), banned: false, readAt: now.getTime(), upNextId: "top" } });
     expect(await audienceRoomPage("ABC123", feedOptions({}), "audience"))
       .toMatchObject({ follow: "off", feed: { upNextId: "top", room: { code: "ABC123" } } });
+  });
+});
+
+describe("visit-triggered room opening", () => {
+  const owner = { ...workspace, kind: "organization" as const };
+
+  it("uses the verified list allowance once and refuses a foreign workspace before opening anything", async () => {
+    mockHostRoom(roomRow());
+    mocks.entitlements.mockResolvedValueOnce(PREMIUM);
+    const current = (await currentWorkspace())!;
+    await openDueRoomsForList(current);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("open_due_workspace_rooms", expect.objectContaining({
+      p_workspace_id: workspace.id, p_participant_cap: PREMIUM.participantCap,
+    }));
+    expect(mocks.entitlements).toHaveBeenCalledTimes(1);
+    expect(mocks.clerk).not.toHaveBeenCalled();
+    mocks.rpc.mockClear();
+    await expect(openDueRoomsForList({ ...current, workspace: { ...current.workspace, clerk_org_id: "org-b" } })).rejects.toThrow("Not allowed");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("uses the owner’s Backend API plan only for a saved occurrence that is due", async () => {
+    const subscription = vi.fn();
+    mocks.clerk.mockResolvedValueOnce({ billing: recordedBilling(new Set([owner.clerk_org_id]), subscription) });
+    const planned = roomRow({ schedule_auto_open: true, starts_at: "2026-09-16T13:31:00Z" });
+    expect(await openScheduledRoom({ room: planned, workspace: owner })).toBeNull();
+    expect(mocks.clerk).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+
+    await openScheduledRoom({ room: { ...planned, starts_at: now.toISOString() }, workspace: owner });
+    expect(subscription).toHaveBeenCalledExactlyOnceWith(owner.clerk_org_id);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("open_due_room", expect.objectContaining({
+      p_expected_start: now.toISOString(), p_participant_cap: PREMIUM.participantCap,
+      p_ai_allowance: PREMIUM.aiQuestionLimit, p_branding: true,
+    }));
+    expect(mocks.caller).not.toHaveBeenCalled();
+  });
+
+  it("tries the due opening with Free allowances when Clerk fails", async () => {
+    mocks.clerk.mockRejectedValueOnce(new Error("Clerk unavailable"));
+    await openScheduledRoom({ room: roomRow({ schedule_auto_open: true, starts_at: now.toISOString() }), workspace: owner });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("open_due_room", expect.objectContaining({
+      p_participant_cap: FREE.participantCap,
+      p_ai_allowance: FREE.aiQuestionLimit, p_branding: false,
+    }));
   });
 });
 
@@ -334,7 +385,7 @@ describe("member room mapping", () => {
     } finally { PERMISSIONS_BY_ROLE.moderator = original; }
   });
 
-  it("uses one fresh room_report per closed render for both report and survey-management props", async () => {
+  it("uses one fresh room_session_report per closed render for both report and survey-management props", async () => {
     mockHostRoom(roomRow({ status: "closed", closed_at: now.toISOString() }));
     const result = { ...emptyReport, participants: 4, engaged: 3, engagedPercent: 75, surveys: [{ kind: "choice", correctOptionId: null,
       id: "00000000-0000-4000-8000-000000000001", question: "Private results", mode: "single", status: "closed", resultsPublic: false,
@@ -343,16 +394,16 @@ describe("member room mapping", () => {
         { id: "00000000-0000-4000-8000-000000000003", label: "Second", position: 2, count: 0 },
       ],
     }] };
-    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "room_report" ? result : consolePage(), error: null }));
+    mocks.rpc.mockImplementation((name: string) => Promise.resolve({ data: name === "room_session_report" ? result : consolePage(), error: null }));
     const first = await hostRoomView("ABC123");
     expect(first?.report).toEqual(result);
     expect(first?.surveys).toBe(first?.report?.surveys);
-    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toEqual([["room_report", { p_room_id: "room-a" }]]);
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_session_report")).toEqual([["room_session_report", { p_room_id: "room-a", p_workspace_id: workspace.id }]]);
     result.surveys[0].respondents = 3;
     const polled = await hostRoomView("ABC123");
     expect(polled?.report?.surveys[0].respondents).toBe(3);
     expect(first?.report?.surveys[0].respondents).toBe(2);
-    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toHaveLength(2);
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_session_report")).toHaveLength(2);
   });
 
   it("room:read alone reads the closed report; survey:manage alone does not read the console", async () => {
@@ -362,7 +413,7 @@ describe("member room mapping", () => {
     try {
       PERMISSIONS_BY_ROLE.moderator = ["room:read"];
       expect(await hostRoomView("ABC123")).toMatchObject({ report: emptyReport, surveys: [], workspace: { canSurvey: false, canManage: false } });
-      expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toHaveLength(1);
+      expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_session_report")).toHaveLength(1);
       mocks.rpc.mockClear();
       PERMISSIONS_BY_ROLE.moderator = ["survey:manage"];
       expect(await hostRoomView("ABC123")).toBeNull();
@@ -374,7 +425,7 @@ describe("member room mapping", () => {
     mockHostRoom(roomRow({ status, opened_at: status === "prepared" ? null : now.toISOString() }));
     expect((await hostRoomView("ABC123"))?.report).toBeNull();
     expect(mocks.rpc).toHaveBeenCalledWith("room_surveys", { p_room_id: "room-a" });
-    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_report")).toHaveLength(0);
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "room_session_report")).toHaveLength(0);
   });
 
   it("returns no closed report for another workspace", async () => {
@@ -399,7 +450,7 @@ describe("member room mapping", () => {
     const view = await hostRoomView("abc123");
     expect(view?.room).toMatchObject({
       status: "prepared", cap: null, openFor: null, openedAt: null,
-      createdAt: row.created_at, startsAt: schedule.starts_at, startsTz: schedule.starts_tz,
+      createdAt: row.created_at, startsAt: schedule.starts_at, startsTz: schedule.starts_tz, sessionTimeZone: schedule.starts_tz ?? "UTC",
       description: "HOST-NOTE-CANARY",
     });
     expect(queries.rooms.eq).toHaveBeenCalledWith("code", "ABC123");
@@ -427,8 +478,8 @@ describe("member room mapping", () => {
   // (BACKLOG, `011` round 8). A closed room now carries its deletion countdown;
   // an open, prepared or configured demo room has no date and says nothing.
   it.each([
-    { status: "closed", closed_at: "2026-09-16T13:29:30Z", purge_after: "2026-10-16T13:29:30Z", expected: "deleted in 30 days" },
-    { status: "closed", closed_at: "2026-08-18T13:29:30Z", purge_after: "2026-09-17T13:29:30Z", expected: "deleted tomorrow" },
+    { status: "closed", closed_at: "2026-09-16T13:29:30Z", purge_after: "2026-10-16T13:29:30Z", expected: "deleted in 29 days" },
+    { status: "closed", closed_at: "2026-08-18T13:29:30Z", purge_after: "2026-09-17T13:29:30Z", expected: "deleted in 23 hours" },
     { status: "closed", closed_at: "2026-08-16T13:29:30Z", purge_after: "2026-09-15T13:29:30Z", expected: "due for deletion" },
     { status: "open", closed_at: null, purge_after: null, expected: null },
     { status: "prepared", closed_at: null, purge_after: null, expected: null },
@@ -488,6 +539,17 @@ describe("public snapshot mapping", () => {
   it("bootstraps on load only in an open, unbanned room without a returned cookie", () => {
     const screen = readFileSync(new URL("../../src/components/screens/RoomPage.tsx", import.meta.url), "utf8");
     expect(screen).toMatch(/if \(open && !banned && !hasVisitorCookie && navigator\.cookieEnabled\) void prepare\(\);/);
+  });
+
+  it("redacts private replies even on presenter rows held outside the wall prefix", async () => {
+    const source = snapshot(roomRow());
+    mocks.rpc.mockResolvedValue({ data: { ...source, banned: false, sessionId: "current", questions: [] }, error: null });
+    const held = readQuery([{ ...source.questions[0], status: "approved", unpublished_email_reply: true, answer_body: "Private" }]);
+    held.in.mockReturnThis();
+    mocks.from.mockReturnValueOnce(held);
+    const wall = await presenterSnapshot("ABC123", "room-a", ["question-a"]);
+    expect(held.select).toHaveBeenCalledWith(expect.stringContaining("unpublished_email_reply"));
+    expect(wall?.heldQuestions).toMatchObject([{ id: "question-a", answer: null }]);
   });
 
   it("keeps the AI source only on the visitor's own rejected question", async () => {
@@ -654,7 +716,7 @@ describe("public snapshot mapping", () => {
       room: {
         code: "ABC123", name: "Workshop", status: "prepared", here: 0, logoKey: null, cap: null, branded: false, brand: null,
         questionCount: 0, moderated: true, openFor: null, closedOn: null,
-        startsAt: schedule.starts_at, startsTz: schedule.starts_tz,
+        startsAt: schedule.starts_at, startsTz: schedule.starts_tz, sessionStartedAt: null, nextAutoOpenAt: null,
       },
       questions: [], nextCursor: null, answeredCount: 0, visitorName: null, hasVisitorCookie: false, banned: false, banExpiresAt: null,
       nameBlockedUntil: null, waitingOnModeration: 0,

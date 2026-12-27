@@ -4,7 +4,7 @@ import { QUESTION_CONTROLS } from "@/lib/question-controls";
 import { PRESENTER_TRANSITIONS } from "@/lib/presenter-controls";
 
 const mock = vi.hoisted(() => ({
-  caller: vi.fn(), room: vi.fn(), snapshot: vi.fn(), limit: vi.fn(), rpc: vi.fn(),
+  caller: vi.fn(), room: vi.fn(), snapshot: vi.fn(), openScheduled: vi.fn(), limit: vi.fn(), rpc: vi.fn(),
   select: vi.fn(), eq: vi.fn(), one: vi.fn(), headers: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
@@ -14,7 +14,9 @@ vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not found
 vi.mock("@/components/screens/PresenterScreen", () => ({ PresenterScreen: () => null }));
 vi.mock("@/lib/qr", () => ({ joinCode: async (url: string) => ({ url }) }));
 vi.mock("@/lib/session", () => ({ currentCaller: mock.caller }));
-vi.mock("@/lib/rooms", () => ({ resolveRoom: mock.room, presenterSnapshot: mock.snapshot }));
+vi.mock("@/lib/rooms", () => ({
+  resolveRoom: mock.room, presenterSnapshot: mock.snapshot, openScheduledRoom: mock.openScheduled,
+}));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mock.limit }));
 vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mock.rpc, from: () => ({ select: mock.select }) }) }));
 
@@ -66,17 +68,20 @@ describe("presenter wall authorization at each entry point", () => {
       expect(await response.text()).toBe("");
     }
     expect(mock.snapshot).not.toHaveBeenCalled();
+    expect(mock.openScheduled).not.toHaveBeenCalled();
     expect(mock.limit).not.toHaveBeenCalled();
     expect(mock.rpc).not.toHaveBeenCalled();
   });
 
   it("permits the owning moderator and rejects missing and anonymous workspaces", async () => {
     expect(await PresentPage(ctx)).toBeTruthy();
+    expect(mock.openScheduled).toHaveBeenCalledExactlyOnceWith({ room, workspace, caller: moderator });
     const response = await get();
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ view });
     expect(mock.room).toHaveBeenCalledWith(room.code);
+    expect(mock.openScheduled).toHaveBeenCalledTimes(1);
     expect(mock.limit).toHaveBeenCalledExactlyOnceWith(workspace.id, moderator.userId, "presenter-poll", 30);
     for (const found of [null, { room, workspace: { ...workspace, kind: "zoom" } }]) {
       mock.room.mockResolvedValue(found);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -30,6 +31,12 @@ function card(html: string, question: string) {
 const button = (label: string) => new RegExp(`<button[^>]*>${label}</button>`);
 
 describe("which closed survey is on the screens", () => {
+  it("leaves the room refresh to the visibility action for both closed survey controls", () => {
+    // surveys.auth holds the following GET to check the button is usable without it.
+    const controls = readFileSync(new URL("../../src/components/screens/ClosedSurveyScreens.tsx", import.meta.url), "utf8");
+    expect(controls).not.toMatch(/\.refresh\s*\(/);
+  });
+
   it("is every live survey while one runs, otherwise the latest close batch — the same rule as the public snapshot", () => {
     const older = survey(1), latest = survey(2), sameBatch = survey(3, { closedAt: latest.closedAt });
     expect(screenBatch([older, latest, sameBatch]).map(s => s.id)).toEqual([latest.id, sameBatch.id]);

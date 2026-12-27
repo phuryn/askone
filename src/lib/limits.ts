@@ -17,7 +17,7 @@ export const MAX_MODERATION_CONTEXT = 300;
  *  description is read on one member screen at the reader's pace, so its
  *  2000-character limit is deliberately not the model for this wall text. */
 export const MAX_QUESTION_ANSWER = 1000;
-/** Prepared rooms do not consume the plan's open-room allowance. */
+/** Prepared rooms have a separate cap, including those that also count as active. */
 export const MAX_PREPARED_ROOMS = 20;
 export const MAX_SURVEY_QUESTION = 200;
 export const MAX_SURVEY_OPTION = 80;

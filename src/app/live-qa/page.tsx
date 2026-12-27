@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { LanderHead, LanderSection } from "@/components/kit";
 import { GuideCard, GuideCards, PairedShots, PullLine, ReadingText } from "@/components/kit/Reading";
+import { ParticipantLimitOnUpgrade } from "@/components/screens/PlanQuestions";
 import { ProductPage } from "@/components/screens/ProductPage";
 import { ProductShot } from "@/components/screens/ProductShot";
 import { docsEntry } from "@/lib/docs";
 import { MAX_QUESTION } from "@/lib/limits";
 import { FREE, PREMIUM } from "@/lib/plan";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 
 const title = "Live Q&A";
 const description = "Collect questions from your audience, let people vote for what they want answered, and put the live queue on a separate wall.";
@@ -22,7 +23,11 @@ export default function LiveQaPage() {
     <ReadingText>
       <h2>Give everyone a way to ask</h2>
       <p>Share a join link or QR code at a talk, webinar or workshop. The audience opens it in a browser with no account. People can ask questions up to {MAX_QUESTION} characters long and upvote questions they want you to answer. They can take a vote back.</p>
-      <p>Each room admits up to {FREE.participantCap.toLocaleString("en-US")} participants on {FREE.planName} and {PREMIUM.participantCap.toLocaleString("en-US")} on {PREMIUM.planName}.</p>
+      <p>
+        Each room admits up to {FREE.participantCap.toLocaleString("en-US")} participants on{" "}
+        {FREE.planName} and {PREMIUM.participantCap.toLocaleString("en-US")} on {PREMIUM.planName}.{" "}
+        <ParticipantLimitOnUpgrade />
+      </p>
     </ReadingText>
 
     <PullLine>Votes bring the questions your audience wants answered to the top.</PullLine>
@@ -38,7 +43,7 @@ export default function LiveQaPage() {
     <LanderSection>
       <ReadingText>
         <h2>Pick up the questions after the session</h2>
-        <p>When an administrator closes the room, asking and voting stop. People with the link can still read approved and answered questions until the room is deleted, {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes. Members can see participation and question totals in the closed room’s Report, and administrators can export the Q&amp;A as CSV.</p>
+        <p>When an administrator closes the room, asking and voting stop. People with the link can still read approved and answered questions until the room is deleted. {ROOM_RETENTION} Members can see participation and question totals in the closed room’s Report, and administrators can export the Q&amp;A as CSV.</p>
       </ReadingText>
       <ProductShot scene="report" />
     </LanderSection>

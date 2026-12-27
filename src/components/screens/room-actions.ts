@@ -1,6 +1,6 @@
 import { Copy, Download, Link, Monitor, Plus, Square, Trash, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/authz";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import type { RoomStatus } from "@/lib/rooms";
 
 export function projectorHref(code: string, canModerate: boolean): string {
@@ -57,6 +57,6 @@ export function roomClosePrompt(revealing: boolean | undefined) {
         ? "The questions and link stay. The live surveys close, and their revealed results become visible to everyone, including on the projector."
         : "The questions and link stay, and you can reopen the room. Live surveys close with it.")
       + " A quiz's correct answer is shown after it closes, only while its results are shared."
-      + ` The room is deleted ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes unless you reopen it.`,
+      + ` ${ROOM_RETENTION}`,
   };
 }

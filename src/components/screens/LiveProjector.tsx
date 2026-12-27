@@ -7,6 +7,7 @@ import { wallFromFeed, type FeedRead } from "@/lib/room-feed";
 import { ProjectorScreen } from "./ProjectorScreen";
 import { LiveRoomBrand } from "./LiveRoomBrand";
 import { fetchRoomFeed, useRefreshMissingRoom, useRoomPoll } from "./use-room-poll";
+import { useWallSessionRefresh } from "./use-wall-session-refresh";
 
 export function LiveProjector({ initial, readAt, code, compact, nonce }: {
   initial: ProjectorView; readAt: number; code: JoinCode; compact?: boolean; nonce?: string;
@@ -16,6 +17,7 @@ export function LiveProjector({ initial, readAt, code, compact, nonce }: {
   const refreshMissingRoom = useRefreshMissingRoom(roomCode);
   const newer = polled?.feed.room.code === roomCode && polled.readAt > readAt ? polled : null;
   const view = newer ? wallFromFeed(newer.feed) : initial;
+  useWallSessionRefresh(view.room.nextAutoOpenAt, newer?.readAt ?? readAt);
   useRoomPoll(roomCode, true, false, async signal => {
     const next = await fetchRoomFeed(roomCode, signal, "wall");
     if (!next || signal.aborted) return;

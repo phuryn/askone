@@ -16,10 +16,12 @@ export type AnswerPreview = z.infer<typeof preview>;
 const batch = counts.extend({
   room: z.object({ code: z.string(), name: z.string() }),
   answered: z.number(),
+  answeredEarlier: z.boolean().optional(),
   messages: z.array(z.object({
     id: z.string(), account: z.string(), group_id: z.uuid(),
     questions: z.array(z.object({
-      id: z.string(), question: z.string(), comment: z.string().regex(/\S/), status: z.enum(["approved", "answered"]),
+      id: z.string(), question: z.string(), comment: z.string().regex(/\S/), status: z.enum(["approved", "answered", "pending"]),
+      earlier: z.boolean().optional(),
     })),
   })),
 });
@@ -82,10 +84,11 @@ export async function sendReadyAnswers(workspaceId: string, roomId: string, tran
   const prepared = batch.nullable().parse(await prepare(workspaceId, roomId, true));
   const result: SendResult = { sent: 0, sentAnswers: 0, failed: 0, failedAnswers: 0, skipped: 0 };
   if (!prepared) return result;
-  const { room, answered, messages } = prepared;
+  const { room, answered, answeredEarlier, messages } = prepared;
   const origin = requestOrigin();
   const liveUrl = origin + "/r/" + room.code;
   const answeredUrl = liveUrl + "?view=answered";
+  const earlierUrl = liveUrl + "?view=earlier";
   let unconfirmed = false;
   const queue = messages.values();
   async function worker() {
@@ -93,10 +96,11 @@ export async function sendReadyAnswers(workspaceId: string, roomId: string, tran
       const token = stopToken(group_id, env().PARTICIPANT_COOKIE_SECRET);
       const outcome = await dispatch(signal => transport.send({
         sendId: id, accountId: account, room, stopUrl: origin + "/api/answer-stop/" + token,
-        answered: answered ? { count: answered, url: answeredUrl } : null,
+        answered: answered ? { count: answered, url: answeredUrl, ...(answeredEarlier && { earlierUrl }) } : null,
         questions: questions.map(q => ({
           id: q.id, question: q.question, answer: q.comment,
-          url: q.status === "answered" ? answeredUrl : liveUrl,
+          url: q.earlier ? earlierUrl : q.status === "answered" ? answeredUrl : liveUrl,
+          ...(q.status === "pending" ? { unpublished: true } : q.earlier ? { earlier: true } : {}),
         })),
       }, signal, async () => {
         const { data, error } = await db().rpc("bind_answer_stop", {

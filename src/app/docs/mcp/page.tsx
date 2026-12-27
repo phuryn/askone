@@ -5,6 +5,7 @@ import { DocsGuide, DocsSection } from "@/components/DocsGuide";
 import { IntegrationGuideShot } from "@/components/guide/IntegrationGuideShot";
 import { docsEntry, docsTitle } from "@/lib/docs";
 import { FREE, PREMIUM } from "@/lib/plan";
+import { FREE_ROOM_SLOT } from "@/lib/room-schedule";
 import { GuideCodeBlock } from "@/components/guide/GuideCodeBlock";
 import {
   MAX_PREPARED_ROOMS, MAX_QUESTION_ANSWER, MAX_ROOM_DESCRIPTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS,
@@ -69,23 +70,23 @@ const LOCAL_JSON = `{
  *  there must reach this page. */
 const MCP_READ_TOOLS = [
   ["list_rooms", "your organization’s rooms, newest first, with each one’s code, status (prepared, open or closed) and counts of questions, waiting questions, answered questions and participants."],
-  ["get_room_qa", "a room’s Q&A ordered for a FAQ: answered questions first, then approved ones by votes, then waiting ones, each with the host’s written answer if there is one, plus the question IDs the host actions take. Hidden questions are never returned."],
+  ["get_room_qa", "Q&A across all sessions in FAQ order. Answered questions come first, then approved ones by votes, then waiting ones. Includes question IDs and written answers. Hidden questions and private email replies are omitted."],
   ["get_survey_results", "every survey in a room with its status and aggregate results: counts per option for polls and quizzes, counts and an average for ratings, words with counts for word clouds. A quiz’s answer key appears only after it closes, and no participant identities are ever returned."],
 ] as const;
 
 const MCP_HOST_TOOLS = [
   ["create_room", "creates a room in your organization and opens it at once, or prepares it with open=false. It follows the organization’s plan and branding, uses AI moderation unless you ask for another setting, and returns the audience link, the projector link and the console link."],
-  ["open_room", "opens a prepared room, or reopens a closed one, within the plan’s open-room limit."],
+  ["open_room", "opens a prepared room, or reopens a closed one, using its existing slot if it’s set to open by itself."],
   ["close_room", "closes an open room and every live survey in it; questions and results stay readable. No email is sent."],
   ["create_survey", "adds a poll, quiz, rating or word cloud to a room and launches it, or saves a draft with launch=false. Results are shown to the audience by default; show_results=false keeps them private."],
   ["close_survey", "closes a live survey. show_results sets whether the audience may see its results."],
-  ["moderate_question", "approves a waiting question, or hides it. Approve also restores a question the AI hid, given its ID; a question a person hid cannot be restored."],
-  ["answer_question", "marks an approved question answered, optionally with a written answer of up to 1,000 characters that the audience sees under it."],
+  ["moderate_question", "approves or hides a waiting question in the current session. With its ID you can also restore a question the AI hid this session. As in the console, a question a person hid cannot be restored."],
+  ["answer_question", "marks an approved question answered in the current session. It can add or replace a written answer of up to 1,000 characters that the audience sees under the question."],
 ] as const;
 
 const MCP_PARTICIPANT_TOOLS = [
   ["ask_question", "sends your question to the speaker in an open room. Returns whether it is live, waiting for the host, or not accepted, or a refusal with its reason."],
-  ["get_my_questions", "reads your own visible questions in that room, including their status, votes, any written host replies and when they were asked and marked answered. Returns the latest 100 and indicates if there are more."],
+  ["get_my_questions", "reads your own visible questions in that room, including their status, votes, host comments and when they were asked and marked answered. Excludes private email replies. Returns the latest 100 and indicates if there are more."],
 ] as const;
 
 const API_BASE = new URL("/api/v1", siteUrl()).toString();
@@ -131,14 +132,14 @@ const API_ERRORS = [
   [403, "invalid_origin", "A POST carries an Origin header that is not AskOne’s own."],
   [404, "not_found", "No room with that code in your organization, or no survey or question with that ID in that room. Another organization’s room answers the same as a missing one."],
   [405, "method_not_allowed", "The endpoint does not take that method. The Allow header lists the ones it does."],
-  [409, "room_limit_reached", "The organization already has as many open rooms as its plan allows. Close one first."],
+  [409, "room_limit_reached", `The organization has reached its active room limit. ${FREE_ROOM_SLOT}`],
   [409, "prepared_room_limit_reached", `The organization already has ${MAX_PREPARED_ROOMS} prepared rooms.`],
   [409, "request_conflict", "The request_id was already used to create a room with different fields."],
   [409, "survey_limit_reached", `The room already has ${MAX_SURVEYS_PER_ROOM} surveys, drafts included.`],
   [409, "room_not_open", "The room is not open: a survey cannot launch in it, or, for a prepared room, it cannot be closed."],
   [409, "survey_not_live", "The survey is a draft, and only a live or closed survey can be closed."],
   [409, "question_not_moderatable", "The question’s state does not allow the action, for example hiding an approved question or restoring one a person hid."],
-  [409, "question_not_commentable", "The question is waiting for review. Approve it before answering it."],
+  [409, "question_not_commentable", "The question is waiting for review in the current session. Approve it before answering it."],
   [413, "body_too_large", "The body is larger than 16,384 bytes."],
   [415, "unsupported_media_type", "A POST was sent without Content-Type: application/json."],
   [429, "rate_limited", "The token has used its requests for this minute. Wait the number of seconds in the Retry-After header."],
@@ -206,7 +207,7 @@ const API_SURVEY_SAMPLE = `{
 export default function McpPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="24 December 2026"
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Anyone with an AskOne account can connect. Host tools require an organization administrator or API token.",
@@ -523,7 +524,7 @@ export default function McpPage() {
             <code>answer</code>: the host&rsquo;s written answer, or <code>null</code>.{" "}
             <code>answered_at</code> is when that text was saved. A host can write one before marking
             the question answered, so it is the answer only when <code>status</code> is{" "}
-            <code>answered</code>.
+            <code>answered</code>. For private email replies, both fields are <code>null</code>.
           </li>
           <li>
             <code>display_name</code>: the name the participant chose, or <code>null</code>. No
@@ -588,13 +589,12 @@ export default function McpPage() {
             for review; or <code>human</code>, every question waits for a host or moderator to approve
             it.
           </li>
-          <li><code>open</code> (boolean, default true): true opens the room at once; false creates it prepared, so nobody can join until you open it.</li>
+          <li><code>open</code> (boolean, default true): true opens the room at once. False prepares a room for later.</li>
           <li><code>request_id</code> (UUID, optional): see Retrying a create.</li>
         </ul>
         <p>
           Returns <code>{"{ room, join_url, projector_url, host_url, request_id }"}</code>. Errors:{" "}
-          <code>409 room_limit_reached</code> when the organization already has as many open rooms as
-          its plan allows (see <Link href="/docs/open-a-room">Open a room</Link>);{" "}
+          <code>409 room_limit_reached</code> when creating an open room at the active room limit (see <Link href="/docs/open-a-room">Open a room</Link>);{" "}
           <code>409 prepared_room_limit_reached</code> when it already has {MAX_PREPARED_ROOMS} prepared
           rooms; <code>409 request_conflict</code>.
         </p>
@@ -606,8 +606,7 @@ export default function McpPage() {
         </p>
         <p>
           Returns <code>{"{ room, join_url, projector_url, host_url }"}</code>. Errors:{" "}
-          <code>409 room_limit_reached</code> when all of the organization&rsquo;s open rooms are in
-          use.
+          <code>409 room_limit_reached</code> when the organization is at its active room limit and the room isn’t already active. A room set to open by itself already holds a slot.
         </p>
 
         <h3><Endpoint>{"POST /rooms/{code}/close"}</Endpoint></h3>
@@ -670,30 +669,30 @@ export default function McpPage() {
         <h3><Endpoint>{"POST /rooms/{code}/questions/{question_id}/moderate"}</Endpoint></h3>
         <p>
           Body: <code>{'{"action": "approve"}'}</code> or <code>{'{"action": "hide"}'}</code>.{" "}
-          <code>approve</code> shows a waiting question to the room, or restores one the AI hid;{" "}
-          <code>hide</code> hides a waiting question so nobody sees it. A question already in that
+          In the current session, <code>approve</code> shows a waiting question or restores one the AI hid.{" "}
+          Use <code>hide</code> to hide a waiting question so nobody sees it. A question already in that
           state is returned unchanged. An approved or answered question cannot be hidden here, and a
           question a person hid cannot be restored. Reads never return hidden questions, so restoring
           one the AI hid needs an ID you already have.
         </p>
         <p>
           Returns <code>{"{ room, question: { id, status }, join_url, projector_url, host_url }"}</code>.
-          Errors: <code>409 question_not_moderatable</code>.
+          Errors: <code>409 question_not_moderatable</code> if the change targets an earlier session or the question&rsquo;s state prevents it.
         </p>
 
         <h3><Endpoint>{"POST /rooms/{code}/questions/{question_id}/answer"}</Endpoint></h3>
         <p>
-          Marks an approved question answered and unpins it. Body: <code>{"{}"}</code>, or{" "}
+          Marks an approved question answered and unpins it in the current session. Body: <code>{"{}"}</code>, or{" "}
           <code>answer</code> (string, optional): a written answer of up to{" "}
           {n(MAX_QUESTION_ANSWER)} characters that the audience sees under the question. Without it,
           or with blank text, any written answer already saved is kept. A question already answered is
-          returned unchanged, unless you send different text, which replaces its answer.
+          returned unchanged, unless you send different text. You can replace an answer only in the current session.
         </p>
         <p>
           Returns <code>{"{ room, question: { id, status, answer, answered_at }, join_url, projector_url, host_url }"}</code>.
-          Errors: <code>409 question_not_commentable</code> for a waiting question sent with an answer,
-          and <code>409 question_not_moderatable</code> for a waiting question sent without one, or a
-          hidden question. Approve a waiting question first.
+          <code>409 question_not_commentable</code> means you sent text for a waiting question in this
+          session. Approve it first. <code>409 question_not_moderatable</code> covers a waiting question
+          without text, a hidden question or any change to an earlier question, even with text.
         </p>
       </DocsSection>
 

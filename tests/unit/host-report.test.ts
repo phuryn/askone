@@ -26,7 +26,7 @@ const props: ComponentProps<typeof HostRoom> = {
         { id: "00000000-0000-4000-8000-000000000003", label: "B", position: 2, count: 1 },
       ] }] },
   surveys: [], questions: [], options: { sort: "top", cursor: null }, nextCursor: null,
-  workspace: { organization: "org-a", label: "Organization", plan: "Free", openRoomLimit: 1, participantCap: 100, role: "moderator",
+  workspace: { organization: "org-a", label: "Organization", plan: "Free", activeRoomLimit: 1, participantCap: 100, role: "moderator",
     canManage: false, canTokens: false, canBilling: false, invoicesEnabled: true, canModerate: false, canSurvey: false, canBan: false },
   code: { url: "https://askone.example/r/ABC123", path: "", size: 21, quiet: 4, png: "" },
   emailSent: false, emailConfigured: false, canRetryEmail: false,
@@ -135,7 +135,7 @@ describe("closed console Report composition", () => {
 
   it("tells an open room's host how long closing keeps the room", () => {
     const markup = html({ room: { ...props.room, status: "open" }, workspace: { ...props.workspace, canManage: true } });
-    expect(markup).toContain(`The room is deleted ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
+    expect(markup).toContain(`A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
   });
   it("keeps result visibility gated by canSurvey independently of exports", () => {
     for (const canSurvey of [true, false]) for (const canManage of [true, false]) {

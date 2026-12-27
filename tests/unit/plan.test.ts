@@ -24,13 +24,13 @@ describe("entitlementsFrom", () => {
     expect(entitlementsFrom(holding())).toEqual(FREE);
   });
 
-  it("is Free at one open room and 100 participants", () => {
-    expect(FREE.openRoomLimit).toBe(1);
+  it("is Free at three active rooms and 100 participants", () => {
+    expect(FREE.activeRoomLimit).toBe(3);
     expect(FREE.participantCap).toBe(100);
   });
 
-  it("is Premium at ten open rooms and 1,000 participants", () => {
-    expect(PREMIUM.openRoomLimit).toBe(10);
+  it("is Premium at ten active rooms and 1,000 participants", () => {
+    expect(PREMIUM.activeRoomLimit).toBe(10);
     expect(PREMIUM.participantCap).toBe(1000);
   });
 
@@ -43,11 +43,11 @@ describe("entitlementsFrom", () => {
      they hold rather than the nearest named tier. */
   it("grants the rooms without the participants, and the other way round", () => {
     const roomsOnly = entitlementsFrom(holding(FEATURE_ROOMS_10));
-    expect(roomsOnly.openRoomLimit).toBe(PREMIUM.openRoomLimit);
+    expect(roomsOnly.activeRoomLimit).toBe(PREMIUM.activeRoomLimit);
     expect(roomsOnly.participantCap).toBe(FREE.participantCap);
 
     const peopleOnly = entitlementsFrom(holding(FEATURE_PARTICIPANTS_1000));
-    expect(peopleOnly.openRoomLimit).toBe(FREE.openRoomLimit);
+    expect(peopleOnly.activeRoomLimit).toBe(FREE.activeRoomLimit);
     expect(peopleOnly.participantCap).toBe(PREMIUM.participantCap);
   });
 
@@ -92,7 +92,7 @@ describe("entitlementsFrom", () => {
   it("never returns a limit below Free, whatever it is asked", () => {
     for (const has of [holding(), holding("nonsense"), holding(FEATURE_ROOMS_10)]) {
       const result = entitlementsFrom(has);
-      expect(result.openRoomLimit).toBeGreaterThanOrEqual(FREE.openRoomLimit);
+      expect(result.activeRoomLimit).toBeGreaterThanOrEqual(FREE.activeRoomLimit);
       expect(result.participantCap).toBeGreaterThanOrEqual(FREE.participantCap);
     }
   });

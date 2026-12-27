@@ -9,8 +9,8 @@ export type AnswerMessage = {
   accountId: string;
   stopUrl: string;
   room: { name: string; code: string };
-  questions: { id: string; question: string; answer: string; url: string }[];
-  answered: { count: number; url: string } | null;
+  questions: { id: string; question: string; answer: string; url: string; unpublished?: boolean; earlier?: boolean }[];
+  answered: { count: number; url: string; earlierUrl?: string } | null;
 };
 
 export type Outcome =

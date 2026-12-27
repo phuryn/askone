@@ -18,9 +18,9 @@ export function RoomReport({ report, code, canSurvey }: { report: Report; code: 
         <Meter label="Participants" value={report.participants} />
         <Meter label="Engagement" value={engagementLabel(report)} foot={`${report.engaged} of ${report.participants} engaged`} />
       </Meters>
-      <PanelNote>Figures are current. Moderation after closing can change them.</PanelNote>
+      <PanelNote>This session. Moderation after closing can change these figures.</PanelNote>
       <PanelNote>Someone is counted when they ask, vote, set a name or answer a survey — even if that action was then refused. A phone that only read the room is not counted.</PanelNote>
-      <PanelNote>Engaged counts each of them once, for asking, holding a vote now, or answering a survey.</PanelNote>
+      <PanelNote>Engaged counts each person once for asking, casting a vote they still hold, or answering a survey in this session.</PanelNote>
     </Stack></PanelPane>
     <PanelPane divided><Stack>
       <PanelSubtitle>Questions</PanelSubtitle>
@@ -38,22 +38,15 @@ export function RoomReport({ report, code, canSurvey }: { report: Report; code: 
         <Meter label="Askers" value={report.askers} />
         <Meter label="Voting now" value={report.votingNow} />
       </Meters>
-      <PanelNote>Upvotes exclude hidden questions. Askers include participants whose questions are hidden. Voting now counts participants who currently hold a vote, including on hidden or answered questions; it does not count past votes.</PanelNote>
+      <PanelNote>Upvotes include votes carried with questions and exclude hidden questions. Askers include participants whose questions are hidden. Voting now counts people who cast a vote in this session and still hold it.</PanelNote>
     </Stack></PanelPane>
     <PanelPane divided><Stack>
       <PanelSubtitle>Survey results</PanelSubtitle>
-      {report.surveys.length === 0 ? <PanelNote>No surveys in this room.</PanelNote> : report.surveys.map(survey =>
+      {report.surveys.length === 0 ? <PanelNote>No surveys in this session.</PanelNote> : report.surveys.map(survey =>
         <Survey key={survey.id} collapsible
           {...survey} headingId={`report-survey-${survey.id}`}>
-          {/* A draft has no results to reveal, and the panel that edits, launches
-              and deletes one is not on a closed console. Say where it went:
-              without this the card carries nothing and answers nothing. The note
-              needs no permission — it states where the controls are, and the
-              controls themselves stay gated wherever they are. */}
-          {survey.status === "draft"
-            ? <PanelNote>Never launched, so it has no results. Drafts are managed on an open room.</PanelNote>
-            : canSurvey && <ClosedSurveyScreens code={code} surveyId={survey.id} resultsPublic={survey.resultsPublic} current={onScreens.has(survey.id)} />}
-          {canSurvey && survey.kind === "word_cloud" && survey.status !== "draft" && <WordCloudSubmissions code={code} survey={survey} />}
+          {canSurvey && <ClosedSurveyScreens code={code} surveyId={survey.id} resultsPublic={survey.resultsPublic} current={onScreens.has(survey.id)} />}
+          {canSurvey && survey.kind === "word_cloud" && <WordCloudSubmissions code={code} survey={survey} />}
         </Survey>)}
     </Stack></PanelPane>
   </Panel>;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Caller, WorkspaceRef } from "@/lib/authz";
 const state = vi.hoisted(() => ({
   caller: null as Caller | null, workspace: null as WorkspaceRef | null,
-  origin: "https://askone.test", limit: 1, openCount: 0,
+  origin: "https://askone.test", limit: 1, activeCount: 0,
   source: "zoom-source", ticketExists: true,
   rooms: [] as { code: string; status: string; opened_at: string | null; closed_at: string | null }[],
   queries: [] as { table: string; filters: Record<string, unknown>; head: boolean }[],
@@ -15,7 +15,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.test" }) }));
 vi.mock("@/lib/session", () => ({ currentCaller: state.currentCaller,
-  currentEntitlements: async () => ({ openRoomLimit: state.limit }) }));
+  currentEntitlements: async () => ({ activeRoomLimit: state.limit }) }));
 vi.mock("@/lib/rooms", () => ({ callerWorkspace: async () => state.workspace }));
 vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) => {
   const entry = { table, filters: {} as Record<string, unknown>, head: false }; state.queries.push(entry);
@@ -27,7 +27,7 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) 
     maybeSingle: async () => ({ error: null, data: state.ticketExists ? { workspace_id: state.source } : null }),
     then: (resolve: (value: unknown) => void) => resolve({ error: null,
       data: entry.head ? null : state.rooms.map(r => ({ name: "Q&A, 14:05", questionTotals: [{ count: 2 }], ...r })),
-      count: entry.head ? state.openCount : null }),
+      count: entry.head ? state.activeCount : null }),
   }; return query;
 } }) }));
 import { NotAllowed } from "@/lib/authz";
@@ -43,9 +43,9 @@ beforeEach(() => {
   state.caller = { userId: "user-1", orgId: "org-1", orgRole: "org:admin" };
   state.workspace = { id: "member-target", kind: "organization", clerk_org_id: "org-1" };
   state.currentCaller.mockReset(); state.currentCaller.mockImplementation(async () => state.caller);
-  state.origin = "https://askone.test"; state.limit = 1; state.openCount = 0;
+  state.origin = "https://askone.test"; state.limit = 1; state.activeCount = 0;
   state.ticketExists = true; state.rooms = []; state.queries = [];
-  state.rpc.mockReset(); state.rpc.mockResolvedValue({ data: { moved: 1, closedCode: null }, error: null });
+  state.rpc.mockReset(); state.rpc.mockImplementation(async (name: string) => name === "active_rooms" ? { count: state.activeCount, error: null } : { data: { moved: 1, closedCode: null }, error: null });
 });
 afterEach(() => vi.useRealTimers());
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -100,14 +100,14 @@ describe("the member keep boundary", () => {
   });
   it("warns about closing the incoming open room at the target's session allowance", async () => {
     state.rooms = [{ code: "ABC234", status: "open", opened_at: ago(1), closed_at: null }];
-    state.openCount = 1;
+    state.activeCount = 1;
     expect(await previewZoomKeep(mintZoomKeepTicket())).toEqual({ roomCount: 1, openRoomCode: "ABC234", willCloseOpenRoom: true,
       rooms: [{ code: "ABC234", name: "Q&A, 14:05", questionCount: 2 }] });
     state.limit = 2;
     expect((await previewZoomKeep(mintZoomKeepTicket())).willCloseOpenRoom).toBe(false);
-    expect(state.rpc).not.toHaveBeenCalled(); // GET preview never keeps/closes/expires.
+    expect(state.rpc).toHaveBeenCalledTimes(2);
+    expect(state.rpc).toHaveBeenCalledWith("active_rooms", { p_workspace_id: "member-target" }, { count: "exact", head: true });
     expect(state.queries[1]).toMatchObject({ table: "rooms", filters: { workspace_id: "zoom-source" } });
-    expect(state.queries[2]).toMatchObject({ table: "rooms", head: true, filters: { workspace_id: "member-target", status: "open" } });
   });
   it("mirrors expiry without moving already-deleted rooms or offering a room past its 48-hour close as live", async () => {
     state.rooms = [
@@ -115,7 +115,7 @@ describe("the member keep boundary", () => {
       { code: "CDE234", status: "closed", opened_at: ago(24), closed_at: ago(10) },
       { code: "EFG234", status: "closed", opened_at: ago(200), closed_at: ago(170) },
       { code: "HJK234", status: "open", opened_at: ago(230), closed_at: null },
-    ]; state.openCount = 1;
+    ]; state.activeCount = 1;
     expect(await previewZoomKeep(mintZoomKeepTicket())).toEqual({ roomCount: 2, openRoomCode: null, willCloseOpenRoom: false,
       rooms: ["ABC234", "CDE234"].map(code => ({ code, name: "Q&A, 14:05", questionCount: 2 })) });
     state.rooms = state.rooms.slice(2);

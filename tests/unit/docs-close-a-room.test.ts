@@ -12,9 +12,7 @@ import { bolded, links, markup, normalise, source, text } from "./support/docs";
 /* `/docs/close-a-room`. Retention is the trap. Until L50 (`2026-12-11`),
  * organization rooms carried a 30-day date that nothing acted on, and this
  * guide was held to never promising an automatic deletion. The purge made that
- * promise true, so the guide now renders the same shared statement as the
- * privacy policy and the terms — pinned as an agreement between the pages, not
- * as words — and its own sentences around it are held to the same number. */
+ * promise true. The guide shares the base interval with both legal pages. */
 
 const html = markup(CloseARoomPage);
 const guide = text(html);
@@ -25,6 +23,9 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Reopen for participants", ROOM_ACTIONS_SOURCE],
   ["Duplicate", ROOM_ACTIONS_SOURCE],
   ["Delete room", ROOM_ACTIONS_SOURCE],
+  ["Earlier", source("src/components/screens/HostRoom.tsx")],
+  ["Move to the current session", source("src/components/screens/EarlierQuestions.tsx")],
+  ["Report", source("src/components/screens/RoomReport.tsx")],
 ];
 
 describe("the Closing guide quotes controls the product renders", () => {
@@ -57,6 +58,21 @@ describe("the Closing guide quotes controls the product renders", () => {
     expect(ROOM_ACTIONS_SOURCE).toContain("The questions and link stay, and you can reopen the room.");
     expect(guide).toContain("Closing does not delete the room, its questions or its survey results");
   });
+
+  it("explains which visits can reopen the room", () => {
+    expect(guide).toContain("The room reopens on the first visit at or after the start time.");
+    expect(guide).toContain("Opening the room link, the public or presenter wall, the console or your organization's Rooms page counts as a visit.");
+    expect(guide).not.toMatch(/Missed repeats|only the saved next session counts/);
+  });
+
+  it("explains what moves and when Earlier is available", () => {
+    expect(guide).toContain("With carry-over on, approved and waiting questions move to the next session.");
+    expect(guide).toContain("Move to the current session");
+    expect(guide).toContain("They keep their votes, comments, pins and original times.");
+    expect(guide).toContain("Answered and hidden questions stay in the previous session.");
+    expect(guide).toContain("Earlier appears only if a past session has questions you can see.");
+    expect(guide).not.toMatch(/Past questions and votes are in Earlier|Use Earlier for previous sessions/);
+  });
 });
 
 describe("the Closing guide agrees with the legal pages about retention", () => {
@@ -64,13 +80,11 @@ describe("the Closing guide agrees with the legal pages about retention", () => 
   const terms = text(markup(TermsPage));
   const organization = guide.slice(guide.indexOf("Organization rooms"), guide.indexOf("Rooms started without an account"));
 
-  it("publishes the privacy policy's and the terms' organization-room statement, once", () => {
-    expect(organization.length).toBeGreaterThan(100); // the section was found
-    const statement = (page: string) => [...page.matchAll(/<p data-retention="organization">([\s\S]*?)<\/p>/g)].map(match => match[1]);
-    const ours = statement(html);
-    expect(ours).toHaveLength(1);
-    expect(statement(markup(PrivacyPage))).toEqual(ours);
-    expect(statement(markup(TermsPage))).toEqual(ours);
+  it("shares the base deletion rule with both legal pages", () => {
+    expect(organization.length).toBeGreaterThan(100);
+    for (const page of [organization, privacy, terms]) {
+      expect(page).toContain(`A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
+    }
     expect(organization).toContain(`${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes`);
     expect(organization).toContain("export what you need before then.");
     // The admission this guide used to carry is gone from all three at once.
@@ -78,8 +92,8 @@ describe("the Closing guide agrees with the legal pages about retention", () => 
   });
 
   it("states the deletion clock wherever it says what closing keeps", () => {
-    expect(guide).toContain(`It does start the ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after which the room is deleted`);
-    expect(guide).toContain(`stays readable as described here until it is deleted, ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes`);
+    expect(guide).toContain(`A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
+    expect(guide).not.toMatch(/later session scheduled|never brings deletion forward|days start at the next scheduled time|Reopening cancels deletion/);
   });
 
   it("uses the shared statement for rooms started without an account", () => {

@@ -20,6 +20,14 @@ describe("host MCP tool descriptions", () => {
     if (writes.has(name)) expect(description).toContain("rooms:write");
   });
 
+  it.each(["create_room", "open_room"])("%s describes the active room limit", name => {
+    const { description } = MCP_TOOLS.find(tool => tool.name === name)!;
+    expect(description).toContain("active room limit");
+    expect(description).toContain("room_limit_reached");
+    expect(description).toContain("set to open");
+    expect(description).not.toContain("all of its open rooms");
+  });
+
   it("every tool has a title and the hint Anthropic's connector directory requires", () => {
     // claude.com/docs/connectors/building/submission: a title and readOnlyHint
     // or destructiveHint on every tool; the portal flags any tool without them.

@@ -4,15 +4,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Real public screens, shared summary and kit; Clerk rendering and session are
+// Real public screens, plan questions and kit. Clerk rendering and session are
 // mocked. Deliberately different plan allowances prove that marketing derives
 // its limits. Live Clerk readiness, checkout and layout belong to browser tests.
 const mocks = vi.hoisted(() => ({
   caller: vi.fn(),
   headers: vi.fn(),
   pricing: vi.fn(),
-  free: { planName: "Free", openRoomLimit: 3, participantCap: 275 },
-  premium: { planName: "Premium", openRoomLimit: 12, participantCap: 2500 },
+  free: { planName: "Free", activeRoomLimit: 3, participantCap: 275 },
+  premium: { planName: "Premium", activeRoomLimit: 12, participantCap: 2500 },
 }));
 // Rendering a whole public page renders its header, whose theme switch reads the router.
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: () => {} }) }));
@@ -25,14 +25,44 @@ vi.mock("@clerk/nextjs", () => ({ PricingTable: mocks.pricing }));
 import PricingPage, { metadata } from "@/app/pricing/page";
 import { AI_MODERATION_MEASUREMENT, Landing } from "@/components/screens/Landing";
 import { BrandBanner } from "@/components/screens/BrandBanner";
-import { PlanSummary } from "@/components/screens/PlanSummary";
+import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 
 const text = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&");
-const summary = (html: string) => {
-  const match = html.match(/<span data-plan-summary[^>]*>([\s\S]*?)<\/span>/);
-  expect(match, "the offer must exist in server-rendered HTML").not.toBeNull();
-  return text(match![1]);
-};
+function pricingSection(html: string) {
+  const section = html.match(/<section\b[^>]*id="pricing"[^>]*>([\s\S]*?)<\/section>/);
+  expect(section, "the pricing section must be in the server HTML").not.toBeNull();
+  return section![1];
+}
+function expectTableAfterHeading(html: string) {
+  expect(html.match(/data-clerk-payer="organization"/g)).toHaveLength(1);
+  expect(pricingSection(html)).toMatch(/^<h([12])\b[^>]*>[^<]+<\/h\1>\s*<div data-clerk-payer="organization"/);
+}
+// Match each promise to the question it answers, independent of card order.
+function pricingAnswers(html: string) {
+  const section = html.match(/<section\b[^>]*id="pricing-questions"[^>]*>([\s\S]*?)<\/section>/);
+  expect(section, "pricing questions must be in the server HTML").not.toBeNull();
+  const cards = [...section![1].matchAll(/<h3\b[^>]*>(.*?)<\/h3>\s*<p\b[^>]*>(.*?)<\/p>/gs)];
+  expect(cards).toHaveLength(6);
+  return (topic: RegExp) => {
+    const card = cards.find(([, title]) => topic.test(text(title)));
+    expect(card, `missing pricing answer for ${topic}`).toBeDefined();
+    return text(card![2]);
+  };
+}
+function expectLimits(answer: ReturnType<typeof pricingAnswers>) {
+  const { free, premium } = mocks;
+  const active = answer(/rooms.*at once/i);
+  const rooms = free.activeRoomLimit === 1 ? "room" : "rooms";
+  expect(active).toContain(ACTIVE_ROOM_DEFINITION);
+  expect(active).toContain(`${free.activeRoomLimit} active ${rooms} at a time on ${free.planName}`);
+  expect(active).toContain(`up to ${premium.activeRoomLimit} on ${premium.planName}`);
+  const participants = answer(/participant limit/i);
+  expect(participants).toMatch(/each room[^.]*own participant limit/i);
+  for (const plan of [free, premium]) {
+    expect(participants).toContain(`${plan.participantCap.toLocaleString("en-US")} on ${plan.planName}`);
+  }
+}
 function expectBrandingScopes(offer: string) {
   const claim = offer.split(".").find(sentence => sentence.includes("organization pages"));
   expect(claim).toBeDefined();
@@ -48,8 +78,8 @@ beforeEach(() => {
   mocks.headers.mockResolvedValue(new Headers());
   mocks.pricing.mockImplementation(({ for: payer }: { for: string }) =>
     createElement("div", { "data-clerk-payer": payer }));
-  Object.assign(mocks.free, { openRoomLimit: 3, participantCap: 275 });
-  Object.assign(mocks.premium, { openRoomLimit: 12, participantCap: 2500 });
+  Object.assign(mocks.free, { activeRoomLimit: 3, participantCap: 275 });
+  Object.assign(mocks.premium, { activeRoomLimit: 12, participantCap: 2500 });
 });
 
 describe("public pricing offer", () => {
@@ -60,31 +90,52 @@ describe("public pricing offer", () => {
   ])("always mounts organization pricing for %s on /pricing", async (_role, caller) => {
     mocks.caller.mockResolvedValue(caller);
     const html = renderToStaticMarkup(await PricingPage());
-    expect(html).toContain('id="pricing"');
-    expect(html.match(/data-clerk-payer="organization"/g)).toHaveLength(1);
-    expect(html.indexOf("data-plan-summary")).toBeLessThan(html.indexOf("data-clerk-payer"));
+    expectTableAfterHeading(html);
+    expect(html.indexOf("pricing-questions")).toBeGreaterThan(html.indexOf("data-clerk-payer"));
     expect(html).not.toContain('class="plans"');
-    // The claim, not its word order: every capability is on Free. An earlier
-    // version of this pinned the list in sequence and went red when the
-    // sentence was reordered without changing what it promised
-    // (`AGENTS.md § 1.6` — a test that pins a phrase has not pinned the claim).
-    const offer = summary(html);
-    const free = offer.slice(offer.indexOf("Free includes"), offer.indexOf("What is paid is"));
-    for (const capability of ["Q&A", "surveys", "projector", "moderation", "moderators"]) {
-      expect(free, `${capability} must be named as included in Free`).toContain(capability);
-    }
-    expect(summary(html)).toContain("Premium includes the same features");
-    expect(offer).toMatch(/Rooms opened on Premium omit AskOne.* invitations/);
-    expectBrandingScopes(offer);
-    expect(free).not.toMatch(/logo|colours/i);
-    expect(summary(html)).toMatch(/participant limits apply separately to each room/i);
-    expect(summary(html)).toMatch(/no monthly participant pool or monthly reset/i);
-    expect(summary(html)).toMatch(/open-room limits .* still apply/i);
     // The public links depend on the cookie hint. A mocked caller alone
     // leaves the signed-out links in the first HTML.
-    expect(html).toContain('href="/sign-up"');
+    expect(pricingSection(html)).toMatch(/<a\b[^>]*href="\/sign-up"[^>]*>Start free<\/a>/);
     expect(html).not.toContain('href="/rooms"');
     expect(mocks.caller).not.toHaveBeenCalled();
+  });
+
+  it("explains Free features, paid capacity and branding, and billing without Clerk's cards", async () => {
+    mocks.pricing.mockReturnValue(null);
+    const html = renderToStaticMarkup(await PricingPage());
+    const answer = pricingAnswers(html);
+    const free = answer(/Free/i);
+    for (const capability of ["Q&A", "surveys", "projector", "moderators"]) {
+      expect(free, `${capability} must be included in Free`).toContain(capability);
+    }
+    expect(free).toMatch(/optional moderation|moderation is optional/i);
+    expect(free).toMatch(/every plan[^.]*AI moderation[^.]*fair use/i);
+    expect(free).toMatch(/audience[^.]*an AskOne invitation/i);
+    expect(free).not.toMatch(/logo|colours|your branding|paid only|pay for (?:AI|moderation|moderators)/i);
+    const premium = answer(/Premium/i);
+    expect(premium).toMatch(/same features/i);
+    expect(premium).toMatch(/more capacity/i);
+    expect(premium).toContain(PREMIUM_BRANDING_OFFER);
+    expectBrandingScopes(premium);
+    expect(premium).toMatch(/rooms (?:you open|opened) on Premium[^.]*no AskOne invitations/i);
+    const billing = answer(/per presenter/i);
+    expect(billing).toMatch(/^No\b/i);
+    expect(billing).toMatch(/one plan[^.]*whole organization/i);
+    expect(text(html)).not.toMatch(/\p{Sc}|rooms_\d+|participants_\d+|ai_questions_\d+/u);
+    expect(text(html)).not.toMatch(/no credit card|trial clock/i);
+  });
+
+  it("explains concurrent rooms, separate participant limits and upgrades without Clerk's cards", async () => {
+    mocks.pricing.mockReturnValue(null);
+    const answer = pricingAnswers(renderToStaticMarkup(await PricingPage()));
+    expectLimits(answer);
+    const participants = answer(/participant limit/i);
+    expect(participants).toMatch(/no monthly (?:participant )?pool/i);
+    expect(participants).toMatch(/(?:no|or) monthly reset/i);
+    const upgrade = answer(/upgrade/i);
+    expect(upgrade).toMatch(/keeps the participant limit[^.]*plan[^.]*opened/i);
+    expect(upgrade).toMatch(/upgrade from Free[^.]*stays at 275[^.]*until[^.]*reopen/i);
+    expect(upgrade).toMatch(/or[^.]*next scheduled session/i);
   });
 
   it("renders the member links from the cookie without reading the session", async () => {
@@ -96,57 +147,49 @@ describe("public pricing offer", () => {
     expect(mocks.caller).not.toHaveBeenCalled();
   });
 
-  it("puts the same server offer above the landing page's organization table", async () => {
+  it("puts the landing table directly after the heading and keeps the billing note on both pages", async () => {
     const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const pricing = renderToStaticMarkup(await PricingPage());
-    expect(landing).toContain('id="pricing"');
-    expect(landing.match(/data-clerk-payer="organization"/g)).toHaveLength(1);
-    expect(landing.indexOf("data-plan-summary")).toBeLessThan(landing.indexOf("data-clerk-payer"));
-    expect(summary(landing)).toBe(summary(pricing));
-    // Both pricing sections tell the reader who owns the charge, and § 1.6 is
-    // explicit that a claim living in two places is two claims until something
-    // pins that they agree. Pinned as agreement rather than as a literal, so
-    // rewording it stays a one-line change while diverging does not. Filtered
-    // by the vendor's name because the landing page's other fine print is
-    // about cookies and has nothing to do with billing.
-    const billing = (html: string) => [...html.matchAll(/<p class="lander__fine">([\s\S]*?)<\/p>/g)]
-      .map(match => text(match[1])).filter(line => line.includes("Clerk"));
+    expectTableAfterHeading(landing);
+    expect(landing).not.toContain("pricing-questions");
+    const billing = (html: string) => [...pricingSection(html).matchAll(/<p class="lander__fine">([\s\S]*?)<\/p>/g)]
+      .map(match => text(match[1]));
     expect(billing(landing), "the landing page says who handles billing").toHaveLength(1);
-    expect(billing(landing), "and both pages say the same thing").toEqual(billing(pricing));
-    expect(landing.match(/data-plan-summary/g)).toHaveLength(1);
-    const outsideOffer = text(landing.replace(/<span data-plan-summary[^>]*>[\s\S]*?<\/span>/, ""));
-    expectBrandingScopes(outsideOffer);
-    expect(outsideOffer).not.toMatch(/\b275\b|\b2,500\b|no credit card|trial clock|included in Free|Free includes/i);
+    expect(billing(pricing)[0]).toMatch(/plans.*organization.*prices.*payment.*cancellation.*Clerk/i);
+    expect(billing(landing)[0].endsWith(billing(pricing)[0]), "and both pages say the same thing about billing").toBe(true);
+    // With Clerk's script blocked, the landing still states each plan's limits.
+    expect(billing(landing)[0]).toContain("Free: 3 active rooms and 275 participants per room.");
+    expect(billing(landing)[0]).toContain("Premium: up to 12 active rooms and 2,500 participants per room.");
+    expectBrandingScopes(text(landing));
+    expect(text(landing)).not.toMatch(/no credit card|trial clock|included in Free|Free includes/i);
   });
 
-  it("retains Free and Premium capacity information when Clerk emits no server cards", async () => {
+  it("leaves only the heading and fine print in landing pricing without Clerk's cards", () => {
     mocks.pricing.mockReturnValue(null);
-    for (const html of [
-      renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false })),
-      renderToStaticMarkup(await PricingPage()),
-    ]) {
-      expect(html).not.toContain("data-clerk-payer");
-      const offer = summary(html);
-      expect(offer).toContain("3 open rooms at a time and up to 275 participants per room");
-      expect(offer).toContain("12 open rooms at a time and 2,500 participants per room");
-      expect(offer).toContain("No credit card or trial clock");
-    }
+    const landing = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
+    expect(landing).not.toContain("data-clerk-payer");
+    const section = pricingSection(landing);
+    // React separates adjacent text with `<!-- -->`; nothing else may sit between the heading and the fine print.
+    expect(section.replace(/<!-- -->/g, "")).toMatch(/^<h2\b[^>]*>Plans for the room you run\.<\/h2>\s*<p class="lander__fine">[^<]+<\/p>$/);
+    expect(text(section)).not.toMatch(/\p{Sc}|rooms_\d+|participants_\d+|ai_questions_\d+/u);
+    expect(text(section)).toContain("Free: 3 active rooms and 275 participants per room.");
+    expect(landing).toContain('href="/pricing"');
   });
 
-  it("reads changed allowances and handles a singular room without hardcoded plan numbers", () => {
-    Object.assign(mocks.free, { openRoomLimit: 1, participantCap: 3210 });
-    Object.assign(mocks.premium, { openRoomLimit: 17, participantCap: 12345 });
-    const offer = summary(renderToStaticMarkup(createElement(PlanSummary)));
-    expect(offer).toContain("1 open room at a time and up to 3,210 participants per room");
-    expect(offer).toContain("17 open rooms at a time and 12,345 participants per room");
-    expect(offer).not.toContain("275");
-    expect(offer).not.toContain("2,500");
+  it("reads changed allowances and handles a singular room without hardcoded plan numbers", async () => {
+    Object.assign(mocks.free, { activeRoomLimit: 1, participantCap: 3210 });
+    Object.assign(mocks.premium, { activeRoomLimit: 17, participantCap: 12345 });
+    const html = renderToStaticMarkup(await PricingPage());
+    const answer = pricingAnswers(html);
+    expectLimits(answer);
+    expect(answer(/upgrade/i)).toMatch(/upgrade from Free[^.]*3,210[^.]*reopen/i);
+    expect(text(html)).not.toMatch(/\b275\b|\b2,500\b/);
   });
 
   it("derives the pricing metadata from the same allowances", () => {
-    expect(metadata.description).toContain("Free: 3 open rooms, 275 participants per room");
+    expect(metadata.description).toContain("Free: 3 active rooms, 275 participants per room");
     expect(metadata.description).toContain("Q&A and surveys");
-    expect(metadata.description).toContain("Premium: up to 12 open rooms and 2,500 participants per room");
+    expect(metadata.description).toContain("Premium: up to 12 active rooms and 2,500 participants per room");
     // Branding is named, never scoped here: the page's own offer carries the
     // scope, and an unscoped "logo" would promise it on member pages too.
     expect(metadata.description).toContain("custom branding");
@@ -169,7 +212,7 @@ describe("public pricing offer", () => {
 });
 
 describe("landing claims", () => {
-  it("offers all three moderation modes on every plan without changing the pricing promise", () => {
+  it("offers all three moderation modes on every plan", () => {
     const html = renderToStaticMarkup(createElement(Landing, { origin: "https://askone.test", initialSignedIn: false }));
     const ledeMarkup = html.match(/<p class="lander__lede">([\s\S]*?)<\/p>/)?.[1];
     expect(ledeMarkup, "the server-rendered hero lede").toBeDefined();
@@ -178,10 +221,7 @@ describe("landing claims", () => {
     expect(lede).toMatch(/all three are on every plan, within fair use/);
     expect(lede).not.toMatch(/pay for (?:AI|moderation|moderators)/i);
 
-    // The landing still renders the shared offer verbatim. Copy about who
-    // reads first must not quietly turn a capability into something paid.
-    expect(summary(html)).toBe(summary(renderToStaticMarkup(createElement(PlanSummary))));
-    expect(summary(html)).toContain("What is paid is capacity and branding");
+    expect(text(html)).not.toMatch(/pay for (?:AI|moderation|moderators)/i);
   });
 
   it("names every text the classifier receives on What the AI sees", () => {

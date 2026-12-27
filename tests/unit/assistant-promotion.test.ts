@@ -18,7 +18,7 @@ function rooms(orgRole: string) {
   const caller: Caller = { userId: "user_1", orgId: "org_a", orgRole };
   return renderToStaticMarkup(createElement(HostRooms, { open: [], prepared: [], closed: [], closedCount: 1, nextCursor: null, cursor: null,
     promotion: createElement("aside", null, "Branding offer"),
-    workspace: { organization: "org_a", label: "Acme", plan: "Free", openRoomLimit: 1, participantCap: 100,
+    workspace: { organization: "org_a", label: "Acme", plan: "Free", activeRoomLimit: 1, participantCap: 100,
       role: orgRole === "org:admin" ? "admin" : "moderator", canManage: hasPermission(owned, caller, "room:manage"),
       canTokens: hasPermission(owned, caller, "token:manage"), canBilling: false, invoicesEnabled: false,
       canModerate: true, canSurvey: true, canBan: true } }));
@@ -28,7 +28,7 @@ describe("Rooms assistant promotion", () => {
   it("uses the admin permission and puts the section below the groups and above the closing note", () => {
     const markup = rooms("org:admin");
     const positions = ["Branding offer", ">Live<", ">Upcoming<", ">Past<", "Run your sessions from your AI assistant",
-      "Upcoming rooms open only"].map(value => markup.indexOf(value));
+      "Open an upcoming room from its console"].map(value => markup.indexOf(value));
     expect(positions.every(index => index !== -1)).toBe(true);
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
     expect(markup).toContain("Claude works in the organization you choose when you connect it, so choose Workshop &amp; Co to see them on this page.");

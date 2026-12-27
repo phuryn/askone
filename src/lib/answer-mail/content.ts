@@ -39,7 +39,7 @@ export function closingNotice(room: { name: string; code: string }, people: numb
   const who = people === 1 ? "One person is" : `${people} people are`;
   const mail = mailParts("People are waiting for your answers in " + name,
     `${who} waiting for answers by email in ${name}.`);
-  mail.paragraph(`Look for “${ANSWER_EMAIL.waiting}” in Moderate and Answered.` +
+  mail.paragraph(`Look for “${ANSWER_EMAIL.waiting}” in Moderate, Answered and Earlier.` +
     (ready ? " Some answers may already be ready to send." : ""));
   mail.paragraph(HOST_MODERATE);
   mail.link("Open your room", origin + "/rooms/" + room.code);

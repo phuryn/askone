@@ -268,6 +268,7 @@
 .btn:focus-visible { outline: 2px solid var(--amber-text); outline-offset: 2px; }
 .btn--sm { padding: 8px 12px; font-size: var(--fs-body-s); }
 .btn--tap { min-height: var(--tap); }
+.btn--wrap { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 /* 2026-09-16: Answer with no choice and Launch beside a live survey looked
    enabled. Disabled buttons use inert tokens; each variant's hover excludes
    them so its enabled appearance stays intact (including the primary fill). */
@@ -2261,6 +2262,14 @@ main.reading {
   .console__sections { display: block; }
   .console__sections .tabs--segmented { width: 100%; }
   .console__sections .tab { flex: 1 1 0; gap: var(--s-2); }
+  .panel__head > .cluster:has(> .tabs--wrap) { width: 100%; }
+  .tabs--segmented.tabs--wrap { display: grid; width: 100%; grid-template-columns: repeat(4, auto); }
+  .tabs--wrap .tab { padding-inline: var(--s-1); text-align: center; }
+  @media (max-width: 22rem) {
+    .tabs--segmented.tabs--wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabs--wrap .tab:nth-child(odd) { border-left: 0; }
+    .tabs--wrap .tab:nth-child(n + 3) { border-top: 1px solid var(--line-strong); }
+  }
   .console[data-console-section] > [data-section] { display: none; }
   .console[data-console-section="questions"] > [data-section="questions"],
   .console[data-console-section="surveys"] > [data-section="surveys"],
@@ -2371,6 +2380,7 @@ main.reading {
 .room-actions__close { padding-left: var(--s-5); border-left: 1px solid var(--line); }
 .page__head:has(> .room-actions) { flex-wrap: wrap; }
 .page__head:has(> .room-actions) > .page__title { flex-basis: 100%; }
+.page__head:has(> .room-actions) > .panel { flex-basis: 100%; }
 .overlay__rule { width: 100%; margin: var(--s-2) 0; border: 0; border-top: 1px solid var(--line); }
 .table--rooms .table__head { grid-template-columns: var(--cols) var(--tap); }
 .table__stat { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; font-family: var(--font-body); font-size: var(--fs-body-s); font-variant-numeric: tabular-nums; }

@@ -35,7 +35,7 @@ export const metadata: Metadata = {
 export default function PublishASurveyPage() {
   return (
     <DocsGuide
-      entry={GUIDE}
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Organization administrator or moderator",
@@ -47,8 +47,9 @@ export default function PublishASurveyPage() {
       }}
       intro={<>
         <p>
-          A survey asks the whole room something alongside the Q&amp;A. It appears above the questions
-          on every phone and on the projector. Administrators and moderators run surveys from the{" "}
+          A survey asks the whole room something alongside the Q&amp;A. It appears on the projector
+          and above the current session&rsquo;s questions on phones. Administrators and moderators
+          run surveys from the{" "}
           <strong>Surveys</strong> panel on a room&rsquo;s console.
         </p>
       </>}
@@ -114,8 +115,8 @@ export default function PublishASurveyPage() {
             Once launched, the question and its choices can no longer be changed.
           </p>
           <p>
-            Several surveys can be live at once. Each appears on the phones and the projector, in the
-            order you launched them.
+            Several surveys can be live at once. They appear in launch order on the projector and
+            on phones above Live and Answered. If you&rsquo;re reading Earlier, switch back to see them.
           </p>
         </GuideStep>
 
@@ -169,13 +170,14 @@ export default function PublishASurveyPage() {
         <GuideStep {...sections.screens} shot={<GuideShot scene="survey-closed" />}>
           <p>
             While no survey is live, the phones and the projector keep showing the survey you closed
-            last, or every survey that closed with the room. Launching another survey takes its place.
+            last in this session, or every survey that closed with the room. Launching another survey
+            takes its place. The next session starts without survey cards.
           </p>
           <p>
             To take a closed survey down sooner, select <strong>Remove from screens</strong> on its card
             under Surveys, or in the room&rsquo;s Report once the room has closed. It leaves
-            every phone and the projector; nothing is deleted, and its results stay on your console and
-            in the room&rsquo;s Report. <strong>Show again</strong> puts it back. A survey a newer one
+            every phone and the projector. The results stay on your console, in the exports and
+            in that session&rsquo;s Report when it closes. <strong>Show again</strong> puts it back. A survey a newer one
             has replaced says &ldquo;{SURVEY_SCREENS.superseded}&rdquo; and cannot return to the
             screens.
           </p>

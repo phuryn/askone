@@ -16,11 +16,9 @@ import { Cluster } from "./primitives";
  *  offer, because the old test was "no logo". Keeping that in the components
  *  rather than at the call sites is what stops a surface showing both. */
 
-/** The offer, in one wording, because it is one claim on three surfaces — the
- *  phone footer, the wall, and `PlanSummary`, which sells the *absence* of it
- *  as a Premium feature. Two wordings would be two claims and they drift
- *  (`AGENTS.md § 1.6`); the surfaces differ in presentation only, and which
- *  presentation each gets is decided by whether the reader can tap it.
+/** The phone footer and wall share this wording when showing the hosting
+ *  offer. PlanQuestions describes the invitation generically because some
+ *  audience surfaces promote the plugins instead (`AGENTS.md § 2.8`).
  *  `ROOM_OFFER_APPS` is its sibling: where AskOne runs, said once for the
  *  phone footer (Phase 014; the closed-room card that shared it went in L63). The wall keeps the short
  *  line: it is read from the back of a hall. */

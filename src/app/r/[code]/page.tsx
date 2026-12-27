@@ -1,4 +1,4 @@
-import { feedOptions } from "@/lib/feed";
+import { feedOptions, type PhoneFeedView } from "@/lib/feed";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -34,17 +34,17 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 type RoomProps = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
-const readRoom = cache(async (code: string, sort: string | undefined, cursor: string | undefined, feedView: "answered" | "audience") => {
+const readRoom = cache(async (code: string, sort: string | undefined, cursor: string | undefined, feedView: PhoneFeedView) => {
   const options = feedOptions({ sort, cursor }, feedView);
   const page = /^[A-Za-z0-9]{6}$/.test(code) ? await audienceRoomPage(code, options, feedView) : null;
-  return { view: page?.feed, follow: page?.follow, options, feedView };
+  return { view: page?.feed, follow: page?.follow, opening: page?.nextOpening, earlier: page?.earlier, options, feedView };
 });
 
 async function requestRoom({ params, searchParams }: RoomProps) {
   const [{ code }, query] = await Promise.all([params, searchParams]);
   return readRoom(code, typeof query.sort === "string" ? query.sort : undefined,
     typeof query.cursor === "string" ? query.cursor : undefined,
-    query.view === "answered" ? "answered" : "audience");
+    query.view === "answered" || query.view === "earlier" ? query.view : "audience");
 }
 
 export async function generateViewport(props: RoomProps) {
@@ -55,7 +55,7 @@ export async function generateViewport(props: RoomProps) {
 /** The public room page. No account, no sign-in, nothing to install.
  *  An unknown code and a closed one look the same from outside (`§ 1.1`). */
 export default async function Room(props: RoomProps) {
-  const { view, follow, options, feedView } = await requestRoom(props);
+  const { view, follow, opening, earlier, options, feedView } = await requestRoom(props);
   if (!view) notFound();
 
   /* Compared against the room's canonical code from the view, never the one in
@@ -82,6 +82,8 @@ export default async function Room(props: RoomProps) {
       nameBlockedUntil={view.nameBlockedUntil}
       waitingOnModeration={view.waitingOnModeration}
       initialFeed={view}
+      opening={opening}
+      earlier={earlier}
       followMode={follow}
       brandNonce={(await headers()).get("x-nonce") ?? undefined}
       demo={demo}

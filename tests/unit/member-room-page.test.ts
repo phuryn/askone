@@ -51,6 +51,16 @@ describe("member route view query", () => {
     expect(page.props.children[1].props).toMatchObject({ view, options: { sort: "top", cursor: null } });
   });
 
+  it("keeps Earlier behind the same member read", async () => {
+    const history = JSON.stringify({ sessionStartedAt: "2026-12-11T09:00:00Z", createdAt: "2026-12-11T09:01:00Z",
+      sessionId: "00000000-0000-4000-8000-000000000002", id: "00000000-0000-4000-8000-000000000001" });
+    const props = { params: Promise.resolve({ code: "ABC123" }), searchParams: Promise.resolve({ view: "earlier", cursor: history }) };
+    await HostRoomPage(props);
+    expect(mocks.view).toHaveBeenCalledExactlyOnceWith("ABC123", { sort: "top", cursor: history }, "earlier");
+    mocks.view.mockResolvedValue(null);
+    await expect(HostRoomPage(props)).rejects.toThrow("not-found");
+  });
+
   it("keeps audience mode behind a verified member session", async () => {
     mocks.caller.mockResolvedValue(null);
     await expect(HostRoomPage({ params: Promise.resolve({ code: "ABC123" }), searchParams: Promise.resolve({ view: "audience" }) })).rejects.toThrow("redirect:/sign-in");

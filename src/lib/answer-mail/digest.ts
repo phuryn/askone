@@ -39,11 +39,14 @@ export function answerDigest({ room, questions, answered, stopUrl }: AnswerMessa
       `${TABLE}><tr><td style="padding:0 0 0 12px;border-left:2px solid ${MAIL_RULE_STRONG}">` +
         `<p style="margin:0 0 4px;color:#655D74;font-size:13px;font-weight:500">From the host</p>` +
         `<p style="margin:0">${lines(q.answer)}</p></td></tr></table>`);
-    link(q.url === answered?.url ? "See in Answered" : "See the comment in Live", q.url);
+    if (!q.unpublished) link(q.earlier ? "See in Earlier" : q.url === answered?.url ? "See in Answered" : "See the comment in Live", q.url);
   });
   if (answered && answered.count > 0) {
     rule();
-    link(answered.count === 1 ? "See the answered question in this room"
+    if (answered.earlierUrl) {
+      link("Read this session’s answered questions", answered.url);
+      link("Read earlier sessions", answered.earlierUrl);
+    } else link(answered.count === 1 ? "See the answered question in this room"
       : `See all ${answered.count} answered questions in this room`, answered.url);
   }
   const reason = "You’re getting this email because you follow your questions in this room.";

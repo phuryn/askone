@@ -33,8 +33,8 @@ describe("Works with claims", () => {
     const page = text(markup(ZoomPage));
     expect(page).toContain(ANONYMOUS_HOST_NO_ACCOUNT);
     expect(page).toContain(ZOOM_LIFETIME_SENTENCE);
-    expect(page).toContain(`${FREE.planName} limits`);
-    expect(page).toMatch(new RegExp(`${FREE.openRoomLimit} open rooms? at a time`));
+    expect(page).toContain("Start one room at a time from Zoom");
+    expect(page).toMatch(new RegExp(`organization can have up to ${FREE.activeRoomLimit} active rooms at a time on ${FREE.planName}`));
     expect(page).toContain(`up to ${FREE.participantCap.toLocaleString("en-US")} participants per room`);
     expect(page).toContain(ZOOM_KEEP_ACTION);
     expect(page).toMatch(/AI reviews .*questions/);

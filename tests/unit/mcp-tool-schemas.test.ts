@@ -55,7 +55,7 @@ const rooms = {
   closed: { id: randomUUID(), code: "DONE45", name: "Last week", status: "closed", description: "Kept", created_at: at, opened_at: at,
     closed_at: "2026-10-09T11:00:00+00:00" },
 };
-const stats = [{ room_id: rooms.open.id, question_count: 12, waiting_count: 2, answered_count: 8, joined_total: 20, here_now: 3 }];
+const stats = [{ room_id: rooms.open.id, question_count: 12, waiting_count: 2, answered_count: 8, joined_total: 20, here_now: 0, room_here_now: 3 }];
 
 const option = (label: string, position: number, count: number, extra: Record<string, unknown> = {}) =>
   ({ id: randomUUID(), label, position, count, ...extra });
@@ -290,6 +290,7 @@ describe("host MCP output schemas", () => {
     const schema = (await listed()).find(tool => tool.name === "list_rooms")!.outputSchema!;
     const valid = (value: unknown) => new AjvJsonSchemaValidator().getValidator(schema as never)(value).valid;
     const page = (await call("list_rooms", {})).structuredContent as { rooms: Record<string, unknown>[]; next_cursor: unknown };
+    expect(page.rooms.find(room => room.code === rooms.open.code)?.counts).toMatchObject({ participants: 20, active: 3 });
     expect(valid(page)).toBe(true);
     expect(valid({ ...page, rooms: [{ ...page.rooms[0], counts: undefined }] })).toBe(false);
     expect(valid({ ...page, rooms: [{ ...page.rooms[0], status: "archived" }] })).toBe(false);

@@ -7,7 +7,7 @@ import {
   LanderSection,
   Screen,
 } from "@/components/kit";
-import { PlanSummary } from "@/components/screens/PlanSummary";
+import { PlanQuestions } from "@/components/screens/PlanQuestions";
 import { PricingCta } from "@/components/screens/PricingCta";
 import { SiteNav } from "@/components/screens/SiteNav";
 import { FREE, PREMIUM } from "@/lib/plan";
@@ -22,9 +22,9 @@ import { readPublicSignedIn } from "@/lib/public-signed-in-request";
  *  the page itself carries, and spelled out here it ran to 238 characters,
  *  past where a results page cuts a description (L45, `2026-12-10`). */
 const OFFER =
-  `${FREE.planName}: ${FREE.openRoomLimit} open ${FREE.openRoomLimit === 1 ? "room" : "rooms"}, ` +
+  `${FREE.planName}: ${FREE.activeRoomLimit} active ${FREE.activeRoomLimit === 1 ? "room" : "rooms"}, ` +
   `${FREE.participantCap.toLocaleString("en-US")} participants per room, Q&A and surveys. ` +
-  `${PREMIUM.planName}: up to ${PREMIUM.openRoomLimit} open ${PREMIUM.openRoomLimit === 1 ? "room" : "rooms"} ` +
+  `${PREMIUM.planName}: up to ${PREMIUM.activeRoomLimit} active ${PREMIUM.activeRoomLimit === 1 ? "room" : "rooms"} ` +
   `and ${PREMIUM.participantCap.toLocaleString("en-US")} participants per room, plus custom branding.`;
 
 export const metadata: Metadata = {
@@ -41,8 +41,8 @@ export const metadata: Metadata = {
  * variant renders both plan cards, with prices, to a visitor with no session
  * (measured with @clerk/nextjs 7.8.2 on 2026-09-18). It needs no signed-out
  * replacement. What it renders no trace of is a *control* — see the call to
- * action below. Clerk's cards render on the client; PlanSummary keeps the offer
- * and the enforced capacities in the server HTML without duplicating a price. */
+ * action below. The server renders the offer in the questions below Clerk's
+ * client-rendered cards without duplicating a price. */
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {
@@ -54,7 +54,6 @@ export default async function PricingPage() {
 
         <LanderSection id="pricing">
           <LanderHead as="h1">Start free. Grow when you need to.</LanderHead>
-          <PlanSummary />
           <PricingTable for="organization" />
           {/* Clerk renders no control for a visitor with no session (measured
               2026-09-18), so the next step is ours. A member already has one —
@@ -64,6 +63,8 @@ export default async function PricingPage() {
             Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.
           </LanderFine>
         </LanderSection>
+
+        <PlanQuestions />
       </Lander>
     </Screen>
   );

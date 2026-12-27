@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 export default function ModerationPage() {
   return (
     <DocsGuide
-      entry={GUIDE}
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Administrators choose the mode. Administrators and moderators review questions.",
@@ -91,9 +91,9 @@ export default function ModerationPage() {
           </p>
           <ul>
             <li>
-              <strong>To No moderation</strong>: every question waiting for review becomes visible to
+              <strong>To No moderation</strong>: every question waiting for review in this session becomes visible to
               everyone at once, including on the projector. The confirmation says how many first. New
-              questions then appear immediately.
+              questions then appear immediately. Questions left waiting in Earlier stay there.
             </li>
             <li>
               <strong>To Human moderation</strong>: new questions wait for you. Questions already
@@ -102,9 +102,9 @@ export default function ModerationPage() {
             <li>
               <strong>To AI moderation</strong>: the AI reviews new questions and the waiting questions
               named in the confirmation. Questions sent back by a moderator or already reviewed by AI
-              keep their state. Review continues while a console is open, including in another tab.
-              If you close the console, you can reopen it to resume. Anything the AI cannot review
-              keeps waiting for you.
+              keep their state. Leave a console on a current session view, even in a background tab.
+              If you switch to Earlier or close the console, return to a current view to resume.
+              A new session ends the review. Anything the AI cannot review waits for you.
             </li>
           </ul>
           <ReadingCallout kind="Note">
@@ -114,10 +114,11 @@ export default function ModerationPage() {
 
         <GuideStep {...sections.queue} shot={<GuideShot scene="moderator-queue" />}>
           <p>
-            The <strong>Questions</strong> panel on the room&rsquo;s console has three views:{" "}
+            The <strong>Questions</strong> panel on the room&rsquo;s console has three views for this session:{" "}
             <strong>Moderate</strong>, with waiting and approved questions and their controls;{" "}
             <strong>Audience view</strong>, which shows the questions as the room sees them, in the
-            room&rsquo;s order; and <strong>Answered</strong>. Questions that arrive while you are working wait behind
+            room&rsquo;s order; and <strong>Answered</strong>. Earlier appears when there are questions
+            from past sessions to read. Questions that arrive while you are working wait behind
             a <strong>new questions</strong> button at the bottom of the screen instead of moving the list
             under your finger.
           </p>
@@ -125,12 +126,13 @@ export default function ModerationPage() {
             <li>
               <strong>Approve</strong> or <strong>Reject</strong> a waiting question. An approved
               question reaches the phones and the projector. A question you reject is hidden from the room.
-              The row stays in place and offers <strong>Undo</strong> for eight seconds.
+              The row stays in place. You have eight seconds to choose <strong>Undo</strong>,
+              or until the next session starts if that comes first.
             </li>
             <li>
               Use <strong>{QUESTION_CONTROLS.pin}</strong> on an approved question to bring it to the front.
               The top pin reads <strong>{QUESTION_PIN_LABELS.top}</strong> in an open room. Other pins,
-              including every pin in a closed room, read <strong>{QUESTION_PIN_LABELS.pinned}</strong>.
+              including all pins in the session that just closed, read <strong>{QUESTION_PIN_LABELS.pinned}</strong>.
               Use <strong>{QUESTION_CONTROLS.unpin}</strong> to clear the pin.
             </li>
             <li>
@@ -138,13 +140,20 @@ export default function ModerationPage() {
               <strong>Mark unanswered</strong> moves it back.
             </li>
             <li>
-              <strong>Comment</strong> adds one note of up to {MAX_QUESTION_ANSWER.toLocaleString("en-US")}{" "}
+              In the current session, <strong>Comment</strong> adds one note of up to {MAX_QUESTION_ANSWER.toLocaleString("en-US")}{" "}
               characters, shown under the question as <strong>From the host</strong> on the phones and
               the projector. <strong>Save comment</strong> leaves the question&rsquo;s status alone;{" "}
               <strong>Save and mark answered</strong> does both. <strong>Edit comment</strong> and{" "}
               <strong>Remove comment</strong> change it later. The order stays in place while you write.
               If someone marks the question answered, you can still save. If they hide it, send it back
               or delete it, you can copy your draft.
+              In Earlier, you can comment once on a question marked Wants an email answer. A reply
+              to a waiting question stays private. Other replies appear beside the question in
+              Earlier. Check the text before saving. You can&rsquo;t edit or remove it there.
+            </li>
+            <li>
+              While the room is open, choose <strong>Move to the current session</strong> from a
+              question’s … menu in Earlier. It keeps its status, votes, comments and pin.
             </li>
             <li>
               <strong>Send back</strong>, in an approved question&rsquo;s <strong>&hellip;</strong> menu,
@@ -161,17 +170,18 @@ export default function ModerationPage() {
             beside the check for <strong>Mark answered</strong>. Use the return arrow
             for <strong>Mark unanswered</strong>. On an open question, the <strong>&hellip;</strong> menu
             offers <strong>Send back</strong> (in Safari 16 and older, send a question back from the
-            console). You have eight seconds to choose <strong>Undo</strong>.
+            console). You have eight seconds to choose <strong>Undo</strong> in the same session.
             Answered questions give up their rank and fill spare spaces below the open ones.
           </p>
         </GuideStep>
 
         <GuideStep {...sections.rejected} shot={<GuideShot scene="moderator-rejected" />}>
           <p>
-            In an AI-moderated room, the questions the AI hides are kept in a collapsed list,{" "}
-            <strong>Rejected by AI</strong>, below the queue. Only moderators and administrators can see
-            it. <strong>Approve</strong> publishes a question the AI got wrong. The AI never deletes a
-            question; once you have checked the list, <strong>Delete all</strong> removes what is still in it.
+            Below the queue, <strong>Rejected by AI</strong> lists this session&rsquo;s rejections.
+            Only moderators and administrators can see it. Use <strong>Approve</strong> to publish
+            a question the AI got wrong before the next session starts. Older rejections cannot
+            be restored. Check the count before using <strong>Delete all</strong>. It removes
+            every question still rejected by AI in this room, including earlier sessions.
           </p>
         </GuideStep>
 

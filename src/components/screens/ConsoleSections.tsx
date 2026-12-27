@@ -35,11 +35,11 @@ export function activeSection(sections: ConsoleSection[], chosen?: Choice) {
  *  the page is right before any script runs. Choosing Settings also opens its
  *  disclosure, because a segment that showed a closed summary would ask for a
  *  second tap to reach what it named. */
-export function ConsoleSections({ sections, before, children }: {
-  sections: ConsoleSection[]; before?: ReactNode; children: ReactNode;
+export function ConsoleSections({ sections, initial, before, children }: {
+  sections: ConsoleSection[]; initial?: ConsoleSection["id"]; before?: ReactNode; children: ReactNode;
 }) {
   const [chosen, setChosen] = useState<Choice>();
-  const active = activeSection(sections, chosen);
+  const active = activeSection(sections, chosen ?? (initial ? { key: sectionsKey(sections), id: initial } : undefined));
   const root = useRef<HTMLDivElement>(null);
   // A poll that changes the room's state can hide the section under an open
   // confirmation. A modal dialog under a hidden ancestor is not drawn, yet it

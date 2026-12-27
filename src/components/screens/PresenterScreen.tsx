@@ -17,6 +17,7 @@ import { projectorQuestions, projectorSlots, ProjectorScreen, type ProjectorRow 
 import { createPresenterPointerGuard } from "./presenter-pointer";
 import { PRESENTING_IDLE_MS, usePresentingActivity } from "./usePresentingActivity";
 import { useQuestionListActivity } from "./useQuestionListActivity";
+import { useWallSessionRefresh } from "./use-wall-session-refresh";
 
 type Feed = { view: ProjectorView; undo?: PresenterUndo };
 type Notice = { text: string; undo?: PresenterUndo };
@@ -29,6 +30,7 @@ const TOAST_FOCUS = ".toast :focus-visible";
 
 export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorView; code: JoinCode; nonce?: string }) {
   const [view, setView] = useState(initial);
+  useWallSessionRefresh(view.room.nextAutoOpenAt);
   const [available, setAvailable] = useState(true);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [copied, setCopied] = useState(false);

@@ -43,6 +43,7 @@ import {
   apiPageInput, apiSurveyInput,
 } from "@/lib/api-contract";
 import { newApiToken } from "@/lib/api-token-crypto";
+import { FREE_ROOM_SLOT } from "@/lib/room-schedule";
 import {
   MAX_PREPARED_ROOMS, MAX_QUESTION_ANSWER, MAX_ROOM_DESCRIPTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS,
   MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_ROOM, MIN_SURVEY_OPTIONS,
@@ -177,7 +178,7 @@ const at = "2026-10-09T09:00:00.123456+00:00";
 const PRIVATE_PARTICIPANT = randomUUID();
 const room = { id: randomUUID(), code: "ABC234", name: "Workshop Q&A", status: "open", description: null,
   created_at: at, opened_at: at, closed_at: null };
-const stats = [{ room_id: room.id, question_count: 12, waiting_count: 2, answered_count: 8, joined_total: 20, here_now: 3 }];
+const stats = [{ room_id: room.id, question_count: 12, waiting_count: 2, answered_count: 8, joined_total: 20, here_now: 0, room_here_now: 3 }];
 const option = (label: string, position: number, count: number, extra: Record<string, unknown> = {}) =>
   ({ id: randomUUID(), label, position, count, ...extra });
 const quizOptions = [option("Mercury", 1, 9), option("Venus", 2, 3)];
@@ -390,9 +391,9 @@ describe("each endpoint returns what its section says", () => {
     const body = await (await call("GET /rooms")).json();
     expect(keyPaths(sample("GET /rooms")).sort()).toEqual(keyPaths(body.rooms[0]).sort());
     // `active` is the view's five-minute window, which the page states.
-    expect(source("supabase/migrations/20260919200000_temporary_bans_answered_queue.sql"))
-      .toContain("p.last_seen_at > now() - interval '5 minutes') as here_now");
-    expect(source("src/lib/host-api.ts")).toContain("active: stats?.here_now ?? 0");
+    expect(source("supabase/migrations/20261225160000_session_guards.sql"))
+      .toContain("p.last_seen_at > now() - interval '5 minutes') as room_here_now");
+    expect(body.rooms[0].counts.active).toBe(3);
     expect(guide).toContain("active those active in the last five minutes");
   });
 
@@ -574,6 +575,10 @@ describe("the error list is the set of errors the REST path can return", () => {
   const documented = [...errors.matchAll(/<li><code>(\d{3} \w+)<\/code>:/g)].map(match => match[1]);
   it("found the list", () => expect(documented.length).toBeGreaterThanOrEqual(15));
 
+  it("gives the console’s recovery steps for a live room set to open by itself", () => {
+    expect(errors).toContain(`<li><code>409 room_limit_reached</code>: The organization has reached its active room limit. ${FREE_ROOM_SLOT}</li>`);
+  });
+
   it("matches what the code throws, in both directions", () => {
     const thrown = (code: string) => [...code.matchAll(/new ApiError\((\d{3}), "(\w+)"/g)].map(match => `${match[1]} ${match[2]}`);
     const TOKENS = source("src/lib/api-tokens.ts");
@@ -649,6 +654,6 @@ describe("the examples run against the documented endpoints", () => {
   it("reuses the token variable the page tells the reader to set", () => {
     expect(guide).toContain("export ASKONE_API_TOKEN");
     expect(links(html)).toContain("/docs/open-a-room");
-    expect(normalise(guide)).toContain("Last updated 24 December 2026");
+    expect(normalise(guide)).toContain("Last updated 26 December 2026");
   });
 });

@@ -26,7 +26,7 @@ const sections = {
 } as const;
 
 /** Bump when the instructions change, not when the file does (see /docs/zoom). */
-const GUIDE_UPDATED = "24 December 2026";
+const GUIDE_UPDATED = "26 December 2026";
 
 export const metadata: Metadata = {
   title: docsTitle(GUIDE),
@@ -122,7 +122,8 @@ export default function ChatGptDocsPage() {
             questions I asked in room K7Q2MX?&rdquo; returns your own visible questions asked
             through the plugin with the same ChatGPT account (questions you asked in a browser or
             through Claude are separate), with their statuses, votes, any host comments and the times
-            asked and marked answered. You can check them after the room closes, until it is deleted.
+            asked and marked answered. You can check your questions after the room closes, until
+            it is deleted. ChatGPT cannot read private email replies.
           </li>
         </ul>
       </DocsSection>

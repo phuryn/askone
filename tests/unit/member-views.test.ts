@@ -31,7 +31,7 @@ const props: ComponentProps<typeof HostRoom> = {
     openedAt: "2026-09-16T10:00:00Z", startsAt: null, startsTz: null, closedOn: null,
     closedAt: null, purgeNote: null, joinedTotal: 4 },
   report: null, surveys: [], questions: [], options: { sort: "top", cursor: null }, nextCursor: null,
-  workspace: { organization: "org-a", label: "Organization", plan: "Free", openRoomLimit: 1, participantCap: 100, role: "moderator",
+  workspace: { organization: "org-a", label: "Organization", plan: "Free", activeRoomLimit: 1, participantCap: 100, role: "moderator",
     canManage: false, canTokens: false, canBilling: false, invoicesEnabled: true, canModerate: false, canSurvey: false, canBan: false },
   code: { url: "https://askone.example/r/ABC123", path: "", size: 21, quiet: 4, png: "" },
   emailSent: false, emailConfigured: false, canRetryEmail: false,
@@ -47,6 +47,25 @@ const questions = [question("Answered", { status: "answered", votes: 50 }), ques
 const rows = (markup: string) => [...markup.matchAll(/class="qrow__text">([^<]+)</g)].map(match => match[1]);
 
 describe("member question views", () => {
+  it.each(["approved", "pending", "answered"] as const)("gates Move on an Earlier row (%s) by open session and moderation permission", status => {
+    const past = question("Past question", { status });
+    const earlier = { questionCount: 1, nextCursor: null, groups: [{ sessionId: "past", startedAt: past.createdAt,
+      questionCount: 1, answered: Number(status === "answered"), questions: [past] }] };
+    const menu = (canModerate: boolean, roomStatus: "open" | "closed", currentSessionId: string | null) =>
+      html({ earlier, view: "earlier", workspace: { ...props.workspace, canModerate },
+        room: { ...props.room, status: roomStatus, currentSessionId } });
+    const move = "Move to the current session";
+    const open = menu(true, "open", "now");
+    expect(open).toContain(move);
+    expect(open).toContain("Delete question…");
+    const closed = menu(true, "closed", "now");
+    expect(closed).toContain("Delete question…");
+    expect(closed).not.toContain(move);
+    expect(menu(true, "open", null)).not.toContain(move);
+    expect(menu(true, "open", "past")).not.toContain(move);
+    expect(menu(false, "open", "now")).not.toContain(move);
+  });
+
   it("reports only a closed admin’s reminder, independently of CSV, with no reminder retry", () => {
     const room = { ...props.room, status: "closed" as const };
     const workspace = { ...props.workspace, canManage: true };
@@ -174,13 +193,32 @@ describe("member question views", () => {
     expect(markup).not.toContain("Nobody has asked yet.");
   });
 
+  it("counts a scheduled live room once, and includes closed and upcoming automatic rooms", () => {
+    const at = "2027-01-15T10:00:00Z";
+    const scheduled = { ...props.room, startsAt: at, startsTz: "UTC", nextAutoOpenAt: at };
+    const markup = renderToStaticMarkup(createElement(HostRooms, {
+      open: [{ ...scheduled, status: "open" }],
+      prepared: [{ ...scheduled, status: "prepared", code: "DEF456" },
+        { ...scheduled, status: "prepared", code: "DEF457", nextAutoOpenAt: null }],
+      reopening: [{ ...scheduled, status: "closed", code: "DEF458" }],
+      closed: [], closedCount: 0, cursor: null, nextCursor: null,
+      workspace: { ...props.workspace, activeRoomLimit: 3 },
+    }));
+    expect(markup).toContain("3 active rooms");
+    expect(markup).toContain("Closed until next session");
+    expect(markup.match(/Opens by itself/g)).toHaveLength(3);
+    expect(markup).toContain("Manual · Jan 15, 10:00 · UTC");
+  });
+
   it("uses Upcoming in the list and preserves singular room counts", () => {
     const room = { ...props.room, questionCount: 1, joinedTotal: 1, waiting: 0 };
     const markup = renderToStaticMarkup(createElement(HostRooms, {
       open: [room], prepared: [{ ...room, status: "prepared", code: "DEF456" }], closed: [], closedCount: 0,
       cursor: null, nextCursor: null, workspace: { ...props.workspace, canManage: true },
     }));
-    expect(markup).toContain("Upcoming rooms open only when you choose Open now.");
+    expect(markup).toContain("Open an upcoming room from its console or schedule it under Next session.");
+    expect(markup).toContain("A closed room is deleted automatically 30 days after it closes.");
+    expect(markup).not.toMatch(/never brings deletion forward|Reopening cancels deletion|later session scheduled/);
     expect(markup).not.toMatch(/\bprepared\b/i);
     expect(markup).toContain('class="visually-hidden"> question</span>');
     expect(markup).toContain('class="visually-hidden"> participant</span>');
@@ -213,19 +251,109 @@ describe("member question views", () => {
     expect(link![2]).toContain("Export Q&amp;A");
   });
 
-  it.each(["prepared", "open", "closed"] as const)("gates %s name/moderation controls only on room:manage", status => {
+  it.each(["prepared", "open", "closed"] as const)("gates %s name, moderation and schedule controls on room:manage", status => {
     for (const canManage of [false, true]) {
       const markup = html({ room: { ...props.room, status, name: "<script>text</script>" },
+        nextSession: { startsAt: "2027-01-08T09:00:00Z", startsTz: "Europe/Warsaw", repeat: "2weeks",
+          autoOpen: true, carryOver: false },
         workspace: { ...props.workspace, canManage, canModerate: !canManage } });
       expect(markup.includes('aria-label="Moderation mode"')).toBe(canManage);
       expect(markup.includes('aria-label="Room name"')).toBe(canManage && status === "prepared");
       expect(markup.includes('aria-label="Edit room name"')).toBe(canManage && status !== "prepared");
-      expect(markup.includes('>Starts (optional)</label>')).toBe(canManage && status === "prepared");
+      expect(markup).not.toContain('>Starts (optional)</label>');
+      expect(markup).toContain("Fri, Jan 8, 10:00 · every 2 weeks · opens by itself");
+      expect(markup.includes('>Next session</label>')).toBe(canManage);
+      expect(markup.includes("Save schedule")).toBe(canManage);
+      expect(markup.includes("Remove schedule")).toBe(canManage);
+      if (canManage) {
+        // Native submission before hydration would navigate away from the editor.
+        const editor = markup.match(/<form[^>]*aria-label="Next session schedule"[\s\S]*?<\/form>/)?.[0];
+        expect(editor).toMatch(/<button[^>]*disabled=""[^>]*>Save schedule<\/button>/);
+        expect(editor).toMatch(/<button[^>]*disabled=""[^>]*>Remove schedule<\/button>/);
+        expect(editor).not.toMatch(/<(?:input|select)\b(?![^>]*disabled="")[^>]*>/);
+      }
+      expect(markup.includes("Add to calendar")).toBe(canManage);
       expect(markup).toContain("&lt;script&gt;text&lt;/script&gt;");
       // React emits its own form-replay script for prepared/open actions; the
       // user-supplied script must be escaped in the heading and visible value.
       expect(markup).not.toContain("<script>text</script>");
     }
+  });
+
+  const weekly = { startsAt: "2099-01-08T09:00:00Z", startsTz: "Europe/Warsaw", repeat: "week",
+    autoOpen: true, carryOver: false } as const;
+  const closed = { ...props.room, status: "closed", purgeNote: "deleted in 29 days" } as const;
+
+  it("keeps the invite and calendar link for a distant manual session in a closed room", () => {
+    const workspace = { ...props.workspace, canManage: true };
+    const manual = { ...weekly, autoOpen: false };
+    for (const markup of [
+      html({ room: closed, workspace, nextSession: manual }),
+      html({ room: closed, workspace, nextSession: weekly }),
+      html({ room: props.room, workspace, nextSession: manual }),
+    ]) {
+      expect(markup).not.toMatch(/before the next session|save to keep the room|deleted on /);
+      expect(markup).toContain('type="datetime-local"');
+      expect(markup).toContain("Save schedule");
+      expect(markup).toContain("Remove schedule");
+      expect(markup).toContain('aria-label="The invite"');
+      expect(markup).toContain("Copy the invite");
+      expect(markup).toContain('href="/rooms/ABC123/calendar"');
+    }
+  });
+
+  it.each([true, false])("distinguishes an automatic opening from a manual one (can manage %s)", canManage => {
+    const workspace = { ...props.workspace, canManage };
+    const room = { ...props.room, status: "prepared" as const };
+    const schedule = weekly;
+    const automatic = html({ room, workspace, nextSession: schedule });
+    expect(automatic).toContain("The room page tells people when asking opens.");
+    expect(automatic).not.toMatch(/couldn’t open|didn’t open|If a slot is free|Choose a time before/);
+    const manual = html({ room, workspace, nextSession: { ...schedule, autoOpen: false } });
+    expect(manual).toContain(canManage ? "Nobody can join until you open the room."
+      : "Nobody can join until an administrator opens the room.");
+    expect(manual).not.toContain("Once a slot is free");
+  });
+
+  it.each([true, false])("explains when a closed room opens automatically (can manage %s)", canManage => {
+    const workspace = { ...props.workspace, canManage };
+    for (const repeat of ["week", "2weeks", "none"] as const) {
+      const markup = html({ room: closed, workspace, nextSession: { ...weekly, repeat } });
+      const [consoleBody, foot] = markup.split('class="page__foot"');
+      expect(foot).toContain("The room reopens on the first visit at or after the start time.");
+      expect(foot).not.toMatch(/delet|if it stays closed/i);
+      expect(consoleBody).toContain("Opens again by itself on Thu, Jan 8 at 10:00, with the same code and link. Until then, people can read this session’s questions.");
+      expect(consoleBody).not.toMatch(/first visit|counts as a visit/i);
+      expect(foot.includes("You can reopen")).toBe(canManage);
+      expect(foot.includes("read and export")).toBe(canManage);
+      expect(foot).toContain("reopen the room by hand.");
+      expect(markup).not.toMatch(/the room is deleted in \d+ days|before this room is deleted|set to reopen by itself/i);
+      expect(markup).not.toContain("Choose a time before");
+    }
+
+    const live = html({ workspace, nextSession: { ...weekly } }).split('class="page__foot"')[1];
+    expect(live).toContain("A closed room is deleted automatically 30 days after it closes.");
+    expect(live).not.toMatch(/days start at the next scheduled time|later session scheduled/);
+    expect(live.includes("You can reopen")).toBe(canManage);
+    expect(live).not.toContain("The room is deleted 30 days after it closes.");
+  });
+
+  it("keeps the countdown for a manual date", () => {
+    const markup = html({ room: closed, workspace: { ...props.workspace, canManage: true },
+      nextSession: { ...weekly, autoOpen: false } });
+    expect(markup).toContain("and the room is deleted in 29 days. You can reopen it before then.");
+    expect(markup).not.toMatch(/opens again by itself|reopens on the first visit/i);
+  });
+
+  it.each([false, true])("explains both outcomes with carry-over checked=%s", carryOver => {
+    const markup = html({ workspace: { ...props.workspace, canManage: true },
+      nextSession: { ...weekly, carryOver } });
+    expect(markup).toContain("Open the room by itself at this time");
+    expect(markup).toContain("If it’s still open at the next start time, the new session starts anyway.");
+    expect(markup).toContain("With carry-over on, approved and waiting questions move to the next session.");
+    expect(markup).toContain("They keep their votes, comments, pins and original times.");
+    expect(markup).toContain("With carry-over off, the next session starts with an empty list. Find past questions under Earlier.");
+    expect(markup).not.toContain("Off: each session");
   });
 
   it("retains waiting counts after a manual send-back while automatic moderation is off", () => {

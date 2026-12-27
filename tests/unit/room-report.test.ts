@@ -14,7 +14,6 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc }) }));
 import { roomReportForRoom } from "@/lib/member-room-report";
 import { listSurveys } from "@/lib/member-surveys";
 import { RoomReport } from "@/components/screens/RoomReport";
-import { SURVEY_SCREENS } from "@/lib/surveys";
 
 // Real authorization, schema and server-rendered markup. Only aggregate SQL is
 // mocked; the existing integration suite proves its math and current-vote model.
@@ -40,7 +39,7 @@ beforeEach(() => { vi.clearAllMocks(); mocks.rpc.mockResolvedValue({ data: repor
 describe("member report boundary", () => {
   it("authorizes the resolved room before one aggregate query, including private survey counts", async () => {
     expect(await roomReportForRoom(resolved, member)).toEqual(report);
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_report", { p_room_id: resolved.room.id });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("room_session_report", { p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id });
   });
 
   it("refuses another workspace and roles without room:read before SQL", async () => {
@@ -94,7 +93,7 @@ describe("report DTO and display", () => {
     expect(html).toContain('class="meter__value">—</b>');
     expect(html).toContain("0 of 0 engaged");
     expect(html).not.toContain("0%");
-    expect(html).toContain("No surveys in this room.");
+    expect(html).toContain("No surveys in this session.");
     expect(engagementLabel({ participants: 4, engagedPercent: 0 })).toBe("0%");
     expect(engagementLabel({ participants: 3, engagedPercent: 100 / 3 })).toBe("33%");
     expect(roomReport.safeParse({ ...empty, engagedPercent: 0 }).success).toBe(false);
@@ -116,16 +115,12 @@ describe("report DTO and display", () => {
     expect(html).not.toContain('/export');
   });
 
-  // A closed console shows no management panel, so a draft listed under
-  // "Survey results" is a card with no results, no reveal control and nowhere
-  // to go. It has to account for itself instead of being silently inert.
-  it.each([true, false])("explains a draft in the closed Report rather than offering a reveal, canSurvey=%s", canSurvey => {
-    const data = roomReport.parse({ ...report, surveys: [{ ...survey, status: "draft", respondents: 0, options: survey.options.map(option => ({ ...option, count: 0 })) }] });
-    const html = renderToStaticMarkup(createElement(RoomReport, { report: data, code: "ABC123", canSurvey }));
-    expect(html).toContain("Never launched, so it has no results. Drafts are managed on an open room.");
-    expect(html).not.toContain("<button");
-    for (const sentence of Object.values(SURVEY_SCREENS)) expect(html).not.toContain(sentence);
-    for (const zero of ["0 answered", "0 · 0%"]) expect(html).not.toContain(zero);
+  it("refuses an unlaunched draft only in the closed session Report", async () => {
+    const data = { ...report, surveys: [{ ...survey, status: "draft", respondents: 0,
+      options: survey.options.map(option => ({ ...option, count: 0 })) }] };
+    expect(roomReport.parse(data)).toEqual(data);
+    mocks.rpc.mockResolvedValue({ data, error: null });
+    await expect(roomReportForRoom(resolved, member)).rejects.toThrow();
   });
 
   it("renders survey question and option HTML as text", () => {

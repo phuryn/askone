@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import SurveyResultsPage from "@/app/docs/survey-results/page";
 import { ROOM_ACTIONS } from "@/components/screens/room-actions";
-import { CSV_HEADER, SURVEYS_CSV_HEADER } from "@/lib/export";
+import { SESSION_CSV_HEADER, SURVEYS_CSV_HEADER } from "@/lib/export";
 import { bolded, links, markup, newestDefining, normalise, source, text } from "./support/docs";
 
 /* `/docs/survey-results`. Who may export is the claim with a cost if wrong,
@@ -36,6 +36,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Export Q&A", ROOM_ACTIONS_SOURCE],
   ["Export surveys", ROOM_ACTIONS_SOURCE],
   ["Copy answers link", ROOM_ACTIONS_SOURCE],
+  ["Session", source("src/lib/export.ts")],
 ];
 
 describe("the View survey results guide quotes what the product renders", () => {
@@ -71,8 +72,8 @@ describe("the View survey results guide states the enforced facts", () => {
   });
 
   it("lists the Q&A export's columns and the survey export's limits as the files have them", () => {
-    expect(CSV_HEADER.trim().split(",")).toEqual(
-      ["Question", "Answer", "Answered at", "Display name", "Status", "Votes", "Pinned", "Asked at"]);
+    expect(SESSION_CSV_HEADER.trim().split(",")).toEqual(
+      ["Question", "Answer", "Answered at", "Display name", "Status", "Votes", "Pinned", "Asked at", "Session"]);
     expect(guide).toMatch(/host's comment and when it was saved, the asker's display name, its status, votes, whether it was pinned and when it was asked/);
     // The column is headed "Answered at", but it holds the comment's time: SQL
     // stamps it when a comment is saved and clears it with the comment, and
@@ -93,8 +94,8 @@ describe("the View survey results guide states the enforced facts", () => {
   it("explains who the Report counts in the Report's own terms", () => {
     expect(ROOM_REPORT).toContain("A phone that only read the room is not counted.");
     expect(guide).toContain("Someone who only read the room is not counted.");
-    expect(ROOM_REPORT).toContain("Figures are current. Moderation after closing can change them.");
-    expect(guide).toContain("moderation after closing can change them");
+    expect(ROOM_REPORT).toContain("This session. Moderation after closing can change these figures.");
+    expect(guide).toContain("Moderation after closing can change the figures.");
   });
 
   it("links the survey and MCP guides", () => {

@@ -21,6 +21,7 @@ export function QuestionAnswer({
   onClose,
   currentStatus,
   startedAnswered = answered,
+  earlier = false,
 }: {
   code?: string;
   questionId?: string;
@@ -30,12 +31,15 @@ export function QuestionAnswer({
   onClose?: () => void;
   currentStatus?: QuestionStatus | "deleted" | "checking";
   startedAnswered?: boolean;
+  earlier?: boolean;
 }) {
   const [draft, setDraft] = useState(body ?? "");
   const [error, setError] = useState<string | null>(null);
   const [intent, setIntent] = useState<"comment" | "answered" | "remove" | null>(null);
   const [pending, start] = useTransition();
-  const { canSave, note } = commentAvailability(currentStatus ?? (answered ? "answered" : "approved"), startedAnswered);
+  const unpublished = earlier && currentStatus === "pending";
+  const { canSave, note } = unpublished ? { canSave: true, note: null }
+    : commentAvailability(currentStatus ?? (answered ? "answered" : "approved"), startedAnswered);
 
   // Start from the saved text when the editor opens, and only then. A poll
   // that brings a colleague's newer comment must not overwrite what this
@@ -61,7 +65,7 @@ export function QuestionAnswer({
     setError(null);
     setIntent(nextIntent);
     start(async () => {
-      const result = await attempt(() => saveQuestionAnswer(code, questionId, value, markAnswered));
+      const result = await attempt(() => saveQuestionAnswer(code, questionId, value, markAnswered, unpublished));
       if ("error" in result) {
         setError(result.error);
         setIntent(null);
@@ -87,12 +91,15 @@ export function QuestionAnswer({
     {editing && code && questionId ? <form className="qrow__comment-form" aria-label="Edit comment"
       onKeyDown={shortcuts} onSubmit={event => { event.preventDefault(); save(false); }}>
       <label className="field__group">
-        <Label>Comment for the room</Label>
+        <Label>{unpublished ? "Private reply by email" : "Comment for the room"}</Label>
         <FieldInput autoFocus rows={3} value={draft} maxLength={MAX_QUESTION_ANSWER}
           disabled={pending} onChange={event => setDraft(event.target.value)} />
       </label>
       <div className="field__meta">
-        {canSave && <span className="qrow__comment-hint"><Icon glyph={Eye} size={12} /> Everyone in the room sees this on phones and on the wall.{!answered && " Saving it does not mark the question answered."}</span>}
+        {canSave && <span className="qrow__comment-hint"><Icon glyph={Eye} size={12} /> {unpublished
+          ? "Send answers delivers this reply to the person who asked. Their question stays private."
+          : earlier ? "Readers can see this comment beside the question in Earlier."
+            : `Everyone in the room sees this on phones and on the wall.${!answered ? " Saving it does not mark the question answered." : ""}`}</span>}
         <FieldCount full={draft.length >= MAX_QUESTION_ANSWER}>{draft.length}/{MAX_QUESTION_ANSWER}</FieldCount>
       </div>
       {note && <span className="qrow__comment-hint" role="status">{note}</span>}
@@ -100,14 +107,14 @@ export function QuestionAnswer({
         <Btn variant="primary" size="sm" tap type="submit" disabled={pending || !canSave}>
           {pending && intent === "comment" ? "Saving…" : "Save comment"}
         </Btn>
-        {!answered && canSave && <Btn variant="ghost" size="sm" tap type="button" disabled={pending}
+        {!earlier && !answered && canSave && <Btn variant="ghost" size="sm" tap type="button" disabled={pending}
           onClick={() => save(true, draft, "answered")}>
           {pending && intent === "answered" ? "Saving…" : "Save and mark answered"}
         </Btn>}
         {/* Ghost, not quiet: beside a ghost secondary a quiet Cancel reads as
             loose text (`design/README.md`, button hierarchy). */}
         <Btn variant="ghost" size="sm" tap type="button" disabled={pending} onClick={close}>Cancel</Btn>
-        {body && canSave && <Btn className="push" variant="ghost" size="sm" tap type="button" disabled={pending}
+        {!earlier && body && canSave && <Btn className="push" variant="ghost" size="sm" tap type="button" disabled={pending}
           onClick={() => save(false, "", "remove")}>
           {pending && intent === "remove" ? "Saving…" : "Remove comment"}
         </Btn>}

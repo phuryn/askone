@@ -10,11 +10,12 @@ import MeetDocsPage from "@/app/docs/meet/page";
 import SlidesDocsPage from "@/app/docs/slides/page";
 import ChatGptDocsPage from "@/app/docs/chatgpt/page";
 import { roomClosePrompt } from "@/components/screens/room-actions";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ORGANIZATION_CLOSED_RETENTION_DAYS, ROOM_RETENTION } from "@/lib/organization-retention";
 
 /* The organization-room retention promise, held to the code that keeps it —
  * the shape of `zoom-legal-agreement.test.ts` and `mcp-call-retention.test.ts`.
- * Five pages publish one identical statement; its number is the interval every
+ * Five pages share the base rule. Only the legal pages explain later starts.
+ * The number is the interval every
  * close transaction stamps into `purge_after`; reopen clears `purge_after`;
  * the purge and its read-only preview select by one predicate excluding the
  * demo room; and the purge rides the existing `askone-zoom-expiry` schedule
@@ -44,10 +45,16 @@ const statements = STATEMENT_PAGES.map(page =>
     .map(match => match[1].replace(/\s+/g, " ")));
 
 describe("the published organization-room retention promise", () => {
-  it("is one identical statement across privacy, terms and the Closing, Zoom and Meet guides", () => {
+  it("keeps the schedule exception on privacy and terms alone", () => {
+    const later = `If a closed room has a later session scheduled, it is kept until at least ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after that session; for a repeating room that is its next session, and repeats that pass without the room opening don’t extend it. While it stays closed, changing or removing the schedule never brings that date forward. Reopening the room cancels deletion; closing it again starts over.`;
+    expect(ROOM_RETENTION).toBe(`A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`);
     for (const statement of statements) expect(statement).toHaveLength(1);
-    for (const statement of statements.slice(1)) expect(statement).toEqual(statements[0]);
-    expect(statements[0][0]).toContain(`<strong>${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes</strong>`);
+    expect(statements[1]).toEqual(statements[0]);
+    expect(statements[0][0]).toContain(`${ROOM_RETENTION} ${later}`);
+    for (const guide of statements.slice(2)) expect(guide[0]).toBe(statements[0][0].replace(` ${later}`, ""));
+    for (const page of STATEMENT_PAGES) {
+      expect(renderToStaticMarkup(createElement(page))).not.toMatch(/days start at the next scheduled time|never brings deletion forward|Missed repeats|Reopening cancels deletion/);
+    }
     expect(statements[0][0]).toContain("deleted automatically");
     expect(statements[0][0]).toContain("Google Slides");
   });
@@ -73,17 +80,20 @@ describe("the published organization-room retention promise", () => {
 
   it("states the interval every close transaction stamps into purge_after, and reopen clears it", () => {
     // The member, API and token close, a Zoom room kept into an organization, and reopen.
-    const close = current("close_room").match(/purge_after=v_now\+interval '(\d+) days'/);
-    const keep = current("keep_zoom_rooms").match(/purge_after=case when status='closed' then closed_at\+interval '(\d+) days'/);
-    expect(Number(close?.[1])).toBe(ORGANIZATION_CLOSED_RETENTION_DAYS);
-    expect(Number(keep?.[1])).toBe(ORGANIZATION_CLOSED_RETENTION_DAYS);
+    const deadline = current("organization_room_deadline").replace(/\s+/g, " ");
+    expect(deadline).toContain("greatest(p_previous, greatest(p_closed_at,p_starts_at) + interval '"
+      + ORGANIZATION_CLOSED_RETENTION_DAYS + " days')");
+    expect(current("close_room")).toContain("purge_after=public.organization_room_deadline(v_now,starts_at,schedule_auto_open,null)");
+    expect(current("keep_zoom_rooms")).toContain("public.organization_room_deadline(closed_at,null,false,null)");
+    expect(current("set_room_schedule")).toContain("public.organization_room_deadline(v_room.closed_at,p_starts_at,v_auto,v_room.purge_after)");
+    expect(current("open_due_room")).toContain("closed_at=null,purge_after=null");
     expect(current("reopen_room")).toContain("closed_at=null,purge_after=null");
   });
 
   it("is what the console says when a host closes a room", () => {
     for (const revealing of [undefined, true, false]) {
-      expect(roomClosePrompt(revealing).description)
-        .toContain(`The room is deleted ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes unless you reopen it.`);
+      const { description } = roomClosePrompt(revealing);
+      expect(description).toContain(ROOM_RETENTION);
     }
   });
 });
@@ -125,6 +135,7 @@ describe("one schedule: the purge rides askone-zoom-expiry through run_zoom_expi
   it("adds no second pg_cron schedule", () => {
     const statementsOnly = (sql: string) => sql.replace(/--.*$/gm, "");
     expect(statementsOnly(PURGE)).not.toMatch(/\bcron\./);
+    expect(statementsOnly(read("20261226100000_active_rooms.sql"))).not.toMatch(/\bcron\./);
     // Prove the guard can fire on the original schedule migration.
     expect(statementsOnly(read("20261001120000_anonymous_zoom_rooms.sql"))).toMatch(/\bcron\.schedule\(/);
   });

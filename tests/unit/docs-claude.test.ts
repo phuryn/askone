@@ -76,7 +76,7 @@ describe("the Claude plugin guide", () => {
       expect(skill).toContain(`\`${tool}\``);
     }
     expect(tools.some(name => /ask|vote|submit/.test(name))).toBe(false);
-    expect(guide).toMatch(/prepare a Q&A room and save your polls as drafts.*open the room.*launch each poll.*approve or hide.*mark questions answered/);
+    expect(guide).toMatch(/prepare a Q&A room and save your polls as drafts.*open the room.*launch each poll.*this session's waiting questions.*approve or hide.*mark questions answered/);
     expect(guide).toMatch(/Your audience uses the join link to ask, upvote and answer polls/);
     expect(skill).toContain("The FAQ takes approved and answered questions only");
     expect(guide).toMatch(/close the room.*draft a FAQ from the approved and answered questions and write a short report with aggregate poll results/);

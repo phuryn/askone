@@ -53,12 +53,14 @@ export const roomSchedule = z.object({
   }
 });
 
-export const preparedRoomInput = z.object({
-  name: roomName,
-  startsAt: z.string(),
-  startsTz: z.string(),
+export const nextSessionInput = z.object({
+  startsAt: z.string().min(1).max(40),
+  startsTz: z.string().min(1).max(64),
+  repeat: z.enum(["none", "week", "2weeks"]).optional(),
+  autoOpen: z.boolean().optional(),
+  carryOver: z.boolean().optional(),
 });
-export type PreparedRoomInput = z.input<typeof preparedRoomInput>;
+export type NextSessionInput = z.input<typeof nextSessionInput>;
 
 export const roomModerationMode = z.enum(["none", "manual", "ai"]);
 

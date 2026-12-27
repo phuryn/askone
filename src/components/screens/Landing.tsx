@@ -41,14 +41,14 @@ import {
   Qr,
   Screen,
 } from "@/components/kit";
-import { PlanSummary } from "./PlanSummary";
+import { PlanLimits } from "./PlanQuestions";
 import { SiteNav } from "./SiteNav";
 import { LANDING_HEADLINE } from "@/lib/metadata";
 import { INTEGRATION_LINKS } from "@/lib/integration-pages";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 
 export { AI_MODERATION_MEASUREMENT };
 
@@ -245,7 +245,7 @@ export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
                 Ask the whole room with surveys alongside Q&amp;A, and reveal the results when you choose.
               </CompareItem>
               <CompareItem icon={<Icon glyph={Check} size={12} />}>
-                After closing, the host can review the Q&amp;A and survey totals and export them as CSV for {ORGANIZATION_CLOSED_RETENTION_DAYS} days.
+                After closing, the host can review the Q&amp;A and survey totals and export them as CSV. {ROOM_RETENTION}
               </CompareItem>
             </CompareColumn>
           </Compare>
@@ -301,7 +301,6 @@ export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
 
         <LanderSection id="pricing">
           <LanderHead>Plans for the room you run.</LanderHead>
-          <PlanSummary />
           <PricingTable for="organization" />
           {/* Clerk renders no control for a visitor with no session (measured
               2026-09-18): the cards carry prices and nothing to press. The next
@@ -309,7 +308,7 @@ export function Landing({ origin, demoCode, demoQr, initialSignedIn }: {
               carries no button of its own — two identical calls to action a
               heading apart is worse than one. `/pricing` has no closing section
               and therefore does add its own. */}
-          <LanderFine>Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.</LanderFine>
+          <LanderFine><PlanLimits />{" "}Plans apply to your organization. Prices, payment and cancellation are handled by Clerk.</LanderFine>
         </LanderSection>
 
         <LanderSection>

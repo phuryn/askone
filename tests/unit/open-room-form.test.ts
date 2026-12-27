@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 // Real form and kit markup; the server action is inert. The browser suite
 // exercises changing Starts, implicit submission and the persisted lifecycle.
-vi.mock("@/app/actions", () => ({ openRoom: vi.fn(), updatePreparedRoom: vi.fn() }));
+vi.mock("@/app/actions", () => ({ openRoom: vi.fn(), updateRoomName: vi.fn() }));
 import { NewRoom, OpenRoomForm, enterSubmits, nextNewRoomBinding } from "@/components/screens/OpenRoomForm";
 import { HOST_INSTRUCTIONS } from "@/lib/room-copy";
+import { ActiveRoomNotice } from "@/components/screens/ActiveRoomNotice";
+import { roomLimitRefusal } from "@/lib/room-limit";
 import { PreparedRoomEditor } from "@/components/screens/PreparedRoomEditor";
 
 function expectOptionalStartsName(markup: string) {
@@ -20,6 +22,47 @@ function expectOptionalStartsName(markup: string) {
   expect(markup).toContain(`<label class="label" for="${id}">Starts (optional)</label>`);
   expect(markup).toContain(`<span class="field__hint" id="${hint}">`);
 }
+
+describe("active room notice", () => {
+  it("links only to the holding consoles in new tabs, with room names as text", () => {
+    const { error, activeRooms } = roomLimitRefusal(3, JSON.stringify(
+      ["ABC234", "BCD234", "CDE234", "DEF234"].map(code => ({
+        code, name: "<Workshop>", is_open: true, opens_at: null, zone: null,
+      })),
+    ));
+    const markup = renderToStaticMarkup(createElement(ActiveRoomNotice, { error, rooms: activeRooms }));
+    expect(markup).toContain("2 of them must stop being active before you can add another.");
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain('href="/rooms/ABC234"');
+    expect(markup.match(/target="_blank"/g)).toHaveLength(4);
+    expect(markup).toContain("&lt;Workshop&gt;");
+    expect(markup).not.toContain("<Workshop>");
+  });
+
+  it("offers a deliberate retry only for a non-live holder when one slot suffices", () => {
+    const details = JSON.stringify(["Live", "Next"].map((name, i) => ({
+      name, code: i ? "ABC234" : "CDE234", is_open: !i, opens_at: "2027-01-20T10:00:00Z", zone: "UTC",
+    })));
+    const markup = (limit: number) => {
+      const { error, activeRooms } = roomLimitRefusal(limit, details, "org-a");
+      return renderToStaticMarkup(createElement(ActiveRoomNotice, { error, rooms: activeRooms, onRelease: "submit" }));
+    };
+    expect(markup(2)).toContain("Stop Next");
+    expect(markup(2)).not.toContain("Stop Live");
+    expect(markup(2)).toContain('name="reservation"');
+    expect(markup(1)).not.toContain('name="reservation"');
+    expect(markup(1)).toContain("2 of them must stop being active");
+  });
+
+  it("keeps actionable copy without exposing an unexpected database detail", () => {
+    const { error, activeRooms } = roomLimitRefusal(10, "internal detail");
+    const markup = renderToStaticMarkup(createElement(ActiveRoomNotice, { error, rooms: activeRooms }));
+    expect(markup).toContain("10 active rooms");
+    expect(markup).toContain("remove its schedule");
+    expect(markup).toContain("A live room set to open by itself needs both.");
+    expect(markup).not.toMatch(/internal detail|href=/);
+  });
+});
 
 describe("new room choices", () => {
   it.each([undefined, false, true])("shows the saved email choice %s only when offered", lastAnswersByEmail => {
@@ -70,9 +113,9 @@ describe("new room choices", () => {
   });
 
   it("keeps A's binding across an A→B→A switch while closed, and rebinds B clean only on open", () => {
-    const orgA = { organization: "org-a", disabled: false, preparedDisabled: false, limit: 1 };
-    const orgAUpdated = { organization: "org-a", disabled: true, preparedDisabled: false, limit: 1 };
-    const orgB = { organization: "org-b", disabled: true, preparedDisabled: false, limit: 10 };
+    const orgA = { organization: "org-a", preparedDisabled: false, limit: 1 };
+    const orgAUpdated = { organization: "org-a", preparedDisabled: true, limit: 1 };
+    const orgB = { organization: "org-b", preparedDisabled: true, limit: 10 };
 
     expect(nextNewRoomBinding(null, orgA, false)).toEqual(orgA);
     expect(nextNewRoomBinding(orgA, { ...orgA }, false)).toBe(orgA);
@@ -90,16 +133,12 @@ describe("new room choices", () => {
     expect(switchedToB).toBe(orgA);
     expect(nextNewRoomBinding(switchedToB, orgB, true)).toEqual(orgB);
   });
-  // The available action leads (design review `2026-11-06`): when the plan
-  // refuses Open now, Save as upcoming is first, primary and Enter's target,
-  // and the refused one follows as a disabled ghost with its reason beside it.
+  // Active room availability is checked on submit, including a retry from the same draft.
   it.each([
-    { disabled: false, preparedDisabled: false, order: ["Open now", "Save as upcoming"], enabled: [true, true] },
-    { disabled: true, preparedDisabled: false, order: ["Save as upcoming", "Open now"], enabled: [true, false] },
-    { disabled: false, preparedDisabled: true, order: ["Open now", "Save as upcoming"], enabled: [true, false] },
-    { disabled: true, preparedDisabled: true, order: ["Open now", "Save as upcoming"], enabled: [false, false] },
-  ])("keeps each action behind only its own quota: $disabled / $preparedDisabled", ({ disabled, preparedDisabled, order, enabled }) => {
-    const markup = renderToStaticMarkup(createElement(OpenRoomForm, { organization: "org-a", disabled, preparedDisabled }));
+    { preparedDisabled: false, order: ["Open now", "Save as upcoming"], enabled: [true, true] },
+    { preparedDisabled: true, order: ["Open now", "Save as upcoming"], enabled: [true, false] },
+  ])("explains the active room limit with preparedDisabled=$preparedDisabled", ({ preparedDisabled, order, enabled }) => {
+    const markup = renderToStaticMarkup(createElement(OpenRoomForm, { organization: "org-a", preparedDisabled }));
     const buttons = [...markup.matchAll(/<button ([^>]+)>([^<]+)<\/button>/g)].map(match => ({
       attributes: match[1], label: match[2], enabled: !match[1].includes('disabled=""'),
     })).filter(button => button.label === "Open now" || button.label === "Save as upcoming");
@@ -116,14 +155,13 @@ describe("new room choices", () => {
       const described = button.attributes.match(/aria-describedby="([^"]+)"/)?.[1];
       expect(described, `${button.label} is described by its reason`).toBeTruthy();
       const reason = markup.match(new RegExp(`<button [^>]*aria-describedby="${described}"[^>]*>[^<]+</button><span class="field__hint" id="${described}">([^<]+)</span>`))?.[1];
-      expect(reason, `${button.label}'s reason sits beside it`).toMatch(button.label === "Open now" ? /^Close the open room first/ : /^All \d+ upcoming slots are in use/);
+      expect(reason, "the reason sits beside Save as upcoming").toMatch(/^All \d+ upcoming slots are in use/);
     }
-    // Said once, beside the control, not again in the meta row under Cancel.
-    if (disabled) expect(markup.split("Close the open room first").length - 1).toBe(1);
+    expect(markup).toContain("Your plan allows 3 active rooms at a time.");
     expect(markup).not.toContain("Starts applies to Prepare");
     // With saving refused, the hint would promise a default that cannot happen.
     expect(markup).toContain(preparedDisabled ? "A start time needs Save as upcoming."
-      : "Adding a start time makes Save as upcoming the default. The room will not open automatically.");
+      : "Adding a start time makes Save as upcoming the default. The room opens by itself at that time. You can change this under Next session on the room’s page.");
     expect(markup).toContain('aria-label="Choose date and time"');
     expectOptionalStartsName(markup);
   });
@@ -138,15 +176,12 @@ describe("new room choices", () => {
     expect(enterSubmits("open", "prepare")).toBe(true);
   });
 
-  it("gives the prepared editor the same calendar with a hint about editing its label, not changing its action", () => {
+  it("keeps the name and Save details in the prepared editor after the date moves to Next session", () => {
     const markup = renderToStaticMarkup(createElement(PreparedRoomEditor, {
-      code: "ABC123", name: "Workshop", startsAt: "2027-03-25T15:30", startsTz: "Europe/Warsaw",
+      code: "ABC123", name: "Workshop",
     }));
-    expect(markup).toContain('aria-label="Choose date and time"');
-    expect(markup).toMatch(/<span class="field__hint"[^>]*>Europe\/Warsaw\. This time is a label; the room opens when you choose Open now\.<\/span>/);
+    expect(markup).toMatch(/<input[^>]*aria-label="Room name"[^>]*value="Workshop"/);
     expect(markup).toContain("Save details");
-    expect(markup).not.toContain("Save as upcoming");
-    expect(markup).toMatch(/<input[^>]*step="any"[^>]*type="datetime-local"/);
-    expectOptionalStartsName(markup);
+    expect(markup).not.toMatch(/Save as upcoming|datetime-local/);
   });
 });

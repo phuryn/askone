@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/app/actions";
 import { useSurveyActions } from "./SurveyActions";
 import { attempt } from "@/lib/action-call";
@@ -16,8 +15,8 @@ import { WordCloudSubmissions } from "./WordCloudSubmissions";
 
 /** `closedNote` is what a draft says when the room is not open. A member room
  *  can be reopened; an anonymous Zoom room cannot, so it passes its own. */
-export function SurveysPanel({ code, roomStatus, surveys, closedNote = "Open the room to launch this survey." }: {
-  code: string; roomStatus: Room["status"]; surveys: SurveyData[]; closedNote?: string;
+export function SurveysPanel({ code, roomStatus, surveys, sessionId, closedNote = "Open the room to launch this survey." }: {
+  code: string; roomStatus: Room["status"]; surveys: SurveyData[]; sessionId?: string | null; closedNote?: string;
 }) {
   const [editor, setEditor] = useState<{ key: string; initial?: SurveyInput } | null>(null);
   // The surveys that existed when the host last finished the new-survey
@@ -26,13 +25,14 @@ export function SurveysPanel({ code, roomStatus, surveys, closedNote = "Open the
   const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
   const sorted = [...surveys].sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.position - b.position || a.id.localeCompare(b.id));
   const atLimit = surveys.length >= MAX_SURVEYS_PER_ROOM;
-  const onScreens = new Set(screenBatch(surveys).map(survey => survey.id));
+  const onScreens = new Set(screenBatch(surveys, sessionId).map(survey => survey.id));
   return <Panel>
     <PanelHead><PanelTitle>Surveys</PanelTitle><PanelCount>{surveys.length}</PanelCount>
       {!editor && roomStatus !== "closed" && <Cluster push><Btn variant="ghost" tap disabled={atLimit} onClick={() => setEditor({ key: crypto.randomUUID() })}>New survey</Btn></Cluster>}
     </PanelHead>
     <PanelPane><Stack>
       {sorted.map((survey) => <SurveyRow key={survey.id} code={code} survey={survey} roomStatus={roomStatus} closedNote={closedNote}
+        earlier={sessionId !== undefined && survey.sessionId != null && survey.sessionId !== sessionId}
         fresh={before !== null && !before.has(survey.id)} current={onScreens.has(survey.id)} atLimit={atLimit} duplicate={() => setEditor({ key: crypto.randomUUID(), initial: editable(survey) })} />)}
       {surveys.length === 0 && <span>{roomStatus === "closed" ? closedNote
         : "No surveys yet. Prepare a choice, rating, quiz or word cloud, then launch it when the room is open."}</span>}
@@ -45,21 +45,21 @@ export function SurveysPanel({ code, roomStatus, surveys, closedNote = "Open the
   </Panel>;
 }
 
-function SurveyRow({ code, survey, roomStatus, fresh, current, atLimit, duplicate, closedNote }: {
-  code: string; survey: SurveyData; roomStatus: Room["status"]; fresh: boolean; current: boolean; atLimit: boolean; duplicate: () => void; closedNote: string;
+function SurveyRow({ code, survey, roomStatus, fresh, current, earlier, atLimit, duplicate, closedNote }: {
+  code: string; survey: SurveyData; roomStatus: Room["status"]; fresh: boolean; current: boolean; earlier: boolean; atLimit: boolean; duplicate: () => void; closedNote: string;
 }) {
   const { closeSurvey, deleteSurvey, launchSurvey, setSurveyResultsPublic } = useSurveyActions();
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
   function run(action: () => Promise<ActionResult>) {
     setError(null);
     start(async () => {
+      // Both member and meeting actions revalidate the host page. A second
+      // router.refresh() can hold the updated card behind another room read.
       const result = await attempt(action);
       if ("error" in result) setError(result.error);
-      else router.refresh();
     });
   }
   // Closed and draft surveys fold to one line and open on demand (owner,
@@ -71,7 +71,7 @@ function SurveyRow({ code, survey, roomStatus, fresh, current, atLimit, duplicat
       {/* Once closed, the same flag decides whether the card is on a screen at
           all, so it becomes the control that takes the card down. */}
       {survey.status === "closed"
-        ? <ClosedSurveyScreens code={code} surveyId={survey.id} resultsPublic={survey.resultsPublic} current={current}>
+        ? <ClosedSurveyScreens code={code} surveyId={survey.id} resultsPublic={survey.resultsPublic} current={current} earlier={earlier}>
             {roomStatus === "open" && <More disabled={pending}>
               {({ close }) => <MonoAction btn disabled={atLimit} onClick={() => { close(); duplicate(); }}>Duplicate as a draft in this room</MonoAction>}
             </More>}

@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 /* `/docs/invite-participants`. Participant caps come from the plan module, so
  * it is replaced with odd values to prove the page derives them. */
 const plan = vi.hoisted(() => ({
-  FREE: { planName: "Free", openRoomLimit: 3, participantCap: 275, aiQuestionLimit: 1, branding: false },
-  PREMIUM: { planName: "Premium", openRoomLimit: 12, participantCap: 2500, aiQuestionLimit: 1, branding: true },
+  FREE: { planName: "Free", activeRoomLimit: 3, participantCap: 275, aiQuestionLimit: 1, branding: false },
+  PREMIUM: { planName: "Premium", activeRoomLimit: 12, participantCap: 2500, aiQuestionLimit: 1, branding: true },
 }));
 vi.mock("@/lib/plan", () => plan);
 /* The page prints its own host from `APP_URL` when it is imported; the
@@ -42,6 +42,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Top", ROOM_PAGE],
   ["Recent", ROOM_PAGE],
   ["Answered", ROOM_PAGE],
+  ["Earlier", ROOM_PAGE],
   ["Guest · add a name", ROOM_PAGE],
   ["Save", ROOM_PAGE],
   ["Joined", HOST_ROOM],
@@ -102,7 +103,7 @@ describe("the Invite participants guide states the enforced facts", () => {
   });
 
   it("counts participants the way the Report does: taking part, not reading", () => {
-    expect(guide).toContain("ask, vote, set a name or answer a survey. Reading the room does not count.");
+    expect(guide).toContain("You count once per room in each session, when you first ask, vote, set a name or answer a survey. Reading the room does not count.");
     expect(source("src/components/screens/RoomReport.tsx")).toContain("when they ask, vote, set a name or answer a survey");
   });
 

@@ -28,7 +28,7 @@ export default function ClaudeDocsPage() {
   return (
     <DocsGuide
       entry={GUIDE}
-      updated="24 December 2026"
+      updated="26 December 2026"
       details={{
         facts: {
           who: "Anyone with an AskOne account. Host tools require an organization administrator.",
@@ -69,8 +69,8 @@ export default function ClaudeDocsPage() {
           <li>Ask Claude to prepare a Q&amp;A room and save your polls as drafts. Use the audience link for the invite and
             the projector link for the big screen.</li>
           <li>Ask Claude to open the room when you’re ready. Your audience uses the join link to ask, upvote and answer polls.</li>
-          <li>Ask Claude to launch each poll when its topic comes up. Review waiting questions and tell Claude which to approve or hide.
-            Ask it to mark questions answered as you go.</li>
+          <li>Ask Claude to launch each poll when its topic comes up. Review this session’s waiting questions and tell Claude which to approve or hide.
+            Ask it to mark questions answered as you go. Claude can read earlier sessions but can only change questions in the current one.</li>
         </ol>
         <p>For example, try &ldquo;Prepare a Q&amp;A room for Friday’s workshop and draft a poll asking whether we should cover planning or delivery first.&rdquo;</p>
       </DocsSection>
@@ -85,7 +85,8 @@ export default function ClaudeDocsPage() {
           For example, try &ldquo;Send my question to the speaker in room K7Q2MX: where can I find the slides?&rdquo;
           Claude can report whether the question is live, waiting for the host, or not accepted.</p>
         <p>Ask Claude what happened to your questions in that room to read your own visible questions, their votes,
-          status and any written host replies. Use the same AskOne account you used to ask; questions you asked in a browser or through ChatGPT are separate. Your question appears without a name.
+          status and host comments. Claude cannot read private email replies. Use the same AskOne account
+          you used to ask. Questions you asked in a browser or through ChatGPT are separate. Your question appears without a name.
           The room&rsquo;s hosts and moderators never see your account or email.</p>
       </DocsSection>
 

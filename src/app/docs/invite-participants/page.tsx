@@ -41,7 +41,7 @@ const unusedList = `${UNUSED.slice(0, -1).join(", ")} or ${UNUSED.at(-1)}`;
 export default function InviteParticipantsPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="11 December 2026"
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Room host or moderator",
@@ -85,8 +85,9 @@ export default function InviteParticipantsPage() {
           </p>
           <ReadingCallout kind="Tip">
             <p>
-              You can send the link before the session. Until you open the room it says &ldquo;This room
-              hasn&rsquo;t opened yet&rdquo;, and it switches to the room by itself once you do.
+              You can send the link before the session. With automatic opening on, the page shows
+              when asking opens in each participant&rsquo;s time zone. Before a manual opening it says
+              &ldquo;This room hasn&rsquo;t opened yet&rdquo;. The page switches to the room once it opens.
             </p>
           </ReadingCallout>
         </GuideStep>
@@ -95,7 +96,8 @@ export default function InviteParticipantsPage() {
           <p>
             Select <strong>Open projector</strong> on the room&rsquo;s console to open the wall in a new
             tab. Put it on the screen behind you or share it in your call. Both walls are always dark.
-            While the room is open, they show the join code, QR code, top questions and live surveys.
+            While the room is open, they show the join code, QR code, top questions and live surveys
+            for this session. A wall left open refreshes at the next automatic opening.
           </p>
           <p>
             Moderators and admins open the presenter&rsquo;s wall, where they can handle questions as
@@ -116,7 +118,8 @@ export default function InviteParticipantsPage() {
             <li>
               They upvote the questions they want answered, and can take a vote back. <strong>Top</strong>{" "}
               ranks the questions by votes and <strong>Recent</strong> by time; <strong>Answered</strong>{" "}
-              collects the ones you have marked answered.
+              collects the ones you have marked answered this session. <strong>Earlier</strong>{" "}
+              shows approved and answered questions from previous sessions. It&rsquo;s there to read.
             </li>
             <li>
               They answer any live survey shown above the questions. A word-cloud answer is screened
@@ -162,13 +165,13 @@ export default function InviteParticipantsPage() {
           </li>
         </ul>
         <p>
-          A participant is counted the first time they take part: ask, vote, set a name or answer a
-          survey. Reading the room does not count. Once a room is full, a newcomer who tries to take
-          part sees &ldquo;This room is full &mdash; it has reached the number of people the plan
-          allows.&rdquo; Everyone already counted carries on. The limit applies to each room
-          separately, and the console&rsquo;s <strong>Joined</strong> figure shows how close you are.
-          A room keeps the limit of the plan it opened under; reopening it applies the
-          organization&rsquo;s current plan.
+          You count once per room in each session, when you first ask, vote, set a name or answer a
+          survey. Reading the room does not count. Once a session is full, anyone trying to join sees
+          &ldquo;This room is full &mdash; it has reached the number of people the plan
+          allows.&rdquo; People already counted in this session can carry on. The console&rsquo;s{" "}
+          <strong>Joined</strong> figure starts over for each session, even if the room stayed open.
+          The new session uses the organization&rsquo;s current plan. Returning participants need
+          a place again.
         </p>
       </DocsSection>
 

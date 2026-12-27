@@ -6,7 +6,6 @@ import { ADDRESS_LINE, COMPANY, DPA, LEGAL_UPDATED } from "@/lib/legal";
 import { MCP_CALL_RETENTION_MONTHS } from "@/lib/mcp-call-policy";
 import { VISITOR_COOKIE, VISITOR_COOKIE_MAX_AGE } from "@/lib/visitor-token";
 import { OrganizationRetention } from "@/components/OrganizationRetention";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
 import { ZoomRetention } from "@/components/ZoomRetention";
 import { MEET_HOST_COOKIE, MEET_HOST_COOKIE_MAX_AGE, MEET_NONCE_COOKIE, MEET_NONCE_MAX_AGE, ZOOM_HANDOFF_COOKIE, ZOOM_HANDOFF_MAX_AGE, ZOOM_HOST_COOKIE, ZOOM_HOST_COOKIE_MAX_AGE,
   ZOOM_KEEP_TICKET_MAX_AGE } from "@/lib/zoom-policy";
@@ -186,8 +185,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           If we find at send time that your account or verified primary address is missing, we end
-          your follows in that room. Otherwise, follows end when we delete the room, normally {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.
-          Reopening cancels that deadline. Until room deletion we keep send records, including the
+          your follows in that room. Otherwise, follows end when we delete the room.
+          Until room deletion we keep send records, including the
           outcome, time and any message ID. We also keep a record of which questions we counted as sent
           or skipped for an inactive address until the questions are deleted.
           To request deletion of your account or questions, contact us at the address above.
@@ -640,12 +639,6 @@ export default function PrivacyPage() {
         <h2>How long we keep it</h2>
         <ul>
           <li>
-            <strong>Organization room data, including rooms kept from Zoom, Google Meet, Google Slides or ChatGPT</strong> — questions, votes, survey answers, participant hashes and
-            display names — is kept while the room is open and for{" "}
-            {ORGANIZATION_CLOSED_RETENTION_DAYS} days after it is closed, and then deleted
-            automatically, as described below.
-          </li>
-          <li>
             <strong>Accounts, including those created to follow questions,</strong> are kept until you ask us to delete
             the account.
           </li>
@@ -677,7 +670,7 @@ export default function PrivacyPage() {
             request; invoices already issued keep the buyer details printed on them.
           </li>
         </ul>
-        <OrganizationRetention />
+        <OrganizationRetention legal />
         <ZoomRetention />
         <ProseBox>
           <p>

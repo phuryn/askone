@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { useSurveyActions } from "./SurveyActions";
 import { attempt } from "@/lib/action-call";
 import { SURVEY_SCREENS } from "@/lib/surveys";
@@ -15,23 +14,22 @@ import { Btn, Cluster, FieldError } from "@/components/kit";
  * one (`screenBatch`), so an older closed survey says so and offers nothing —
  * a button there would change a flag no screen reads. The caller checks
  * survey:manage; `children` joins the button's row. */
-export function ClosedSurveyScreens({ code, surveyId, resultsPublic, current, children }: {
-  code: string; surveyId: string; resultsPublic: boolean; current: boolean; children?: ReactNode;
+export function ClosedSurveyScreens({ code, surveyId, resultsPublic, current, earlier, children }: {
+  code: string; surveyId: string; resultsPublic: boolean; current: boolean; earlier?: boolean; children?: ReactNode;
 }) {
   const { setSurveyResultsPublic } = useSurveyActions();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
   function show(value: boolean) {
     setError(null);
     start(async () => {
       const result = await attempt(() => setSurveyResultsPublic(code, surveyId, value));
       if ("error" in result) setError(result.error);
-      else router.refresh();
     });
   }
   return <>
-    <span>{!current ? SURVEY_SCREENS.superseded : resultsPublic ? SURVEY_SCREENS.on : SURVEY_SCREENS.off}</span>
+    <span>{earlier ? "This survey belongs to an earlier session."
+      : !current ? SURVEY_SCREENS.superseded : resultsPublic ? SURVEY_SCREENS.on : SURVEY_SCREENS.off}</span>
     {(current || children) && <Cluster>
       {current && <Btn variant="ghost" tap disabled={pending} onClick={() => show(!resultsPublic)}>
         {resultsPublic ? "Remove from screens" : "Show again"}</Btn>}

@@ -153,6 +153,7 @@ export type Database = {
       }
       close_emails: {
         Row: {
+          session_id: string | null
           closed_at: string
           first_attempt_at: string | null
           id: string
@@ -167,6 +168,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          session_id?: string | null
           closed_at: string
           first_attempt_at?: string | null
           id?: string
@@ -181,6 +183,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          session_id?: string | null
           closed_at?: string
           first_attempt_at?: string | null
           id?: string
@@ -195,6 +198,7 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          { foreignKeyName: "close_emails_session_fkey"; columns: ["room_id", "session_id"]; isOneToOne: false; referencedRelation: "room_sessions"; referencedColumns: ["room_id", "id"] },
           {
             foreignKeyName: "close_emails_room_id_fkey"
             columns: ["room_id"]
@@ -340,6 +344,7 @@ export type Database = {
       }
       participants: {
         Row: {
+          session_id: string | null
           created_at: string
           display_name: string | null
           id: string
@@ -348,6 +353,7 @@ export type Database = {
           token_hash: string
         }
         Insert: {
+          session_id?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -356,6 +362,7 @@ export type Database = {
           token_hash: string
         }
         Update: {
+          session_id?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -364,6 +371,7 @@ export type Database = {
           token_hash?: string
         }
         Relationships: [
+          { foreignKeyName: "participants_session_fkey"; columns: ["room_id", "session_id"]; isOneToOne: false; referencedRelation: "room_sessions"; referencedColumns: ["room_id", "id"] },
           {
             foreignKeyName: "participants_room_id_fkey"
             columns: ["room_id"]
@@ -382,6 +390,7 @@ export type Database = {
       }
       questions: {
         Row: {
+          session_id: string
           ai_decided_at: string | null
           ai_dispatch_claim_id: string | null
           ai_dispatch_expires_at: string | null
@@ -404,9 +413,11 @@ export type Database = {
           request_id: string | null
           room_id: string
           status: string
+          unpublished_email_reply: boolean
           vote_count: number
         }
         Insert: {
+          session_id?: string
           ai_decided_at?: string | null
           ai_dispatch_claim_id?: string | null
           ai_dispatch_expires_at?: string | null
@@ -429,9 +440,11 @@ export type Database = {
           request_id?: string | null
           room_id: string
           status?: string
+          unpublished_email_reply?: boolean
           vote_count?: number
         }
         Update: {
+          session_id?: string
           ai_decided_at?: string | null
           ai_dispatch_claim_id?: string | null
           ai_dispatch_expires_at?: string | null
@@ -454,9 +467,11 @@ export type Database = {
           request_id?: string | null
           room_id?: string
           status?: string
+          unpublished_email_reply?: boolean
           vote_count?: number
         }
         Relationships: [
+          { foreignKeyName: "questions_session_fkey"; columns: ["room_id", "session_id"]; isOneToOne: false; referencedRelation: "room_sessions"; referencedColumns: ["room_id", "id"] },
           {
             foreignKeyName: "questions_participant_id_fkey"
             columns: ["participant_id"]
@@ -520,8 +535,20 @@ export type Database = {
         }
         Relationships: []
       }
+      room_sessions: {
+        Row: { id: string; room_id: string; started_at: string; ended_at: string | null; scheduled_for: string | null }
+        Insert: { id?: string; room_id: string; started_at: string; ended_at?: string | null; scheduled_for?: string | null }
+        Update: { id?: string; room_id?: string; started_at?: string; ended_at?: string | null; scheduled_for?: string | null }
+        Relationships: [
+          { foreignKeyName: "room_sessions_room_id_fkey"; columns: ["room_id"]; isOneToOne: false; referencedRelation: "rooms"; referencedColumns: ["id"] },
+          { foreignKeyName: "room_sessions_room_id_fkey"; columns: ["room_id"]; isOneToOne: false; referencedRelation: "room_stats"; referencedColumns: ["room_id"] },
+        ]
+      }
       rooms: {
         Row: {
+          current_session_id: string | null
+          schedule_anchor: string | null
+          schedule_open_blocked: boolean
           ai_question_allowance: number | null
           ai_review_batch: string | null
           ai_review_until: string | null
@@ -539,14 +566,22 @@ export type Database = {
           name: string
           opened_at: string | null
           participant_cap: number
+          prepare_creation_start: Json | null
+          session_time_zone: string | null
           purge_after: string | null
           request_id: string | null
+          schedule_auto_open: boolean
+          schedule_carry_over: boolean
+          schedule_repeat: string
           starts_at: string | null
           starts_tz: string | null
           status: string
           workspace_id: string
         }
         Insert: {
+          current_session_id?: string | null
+          schedule_anchor?: string | null
+          schedule_open_blocked?: boolean
           ai_question_allowance?: number | null
           ai_review_batch?: string | null
           ai_review_until?: string | null
@@ -564,14 +599,22 @@ export type Database = {
           name: string
           opened_at?: string | null
           participant_cap?: number
+          prepare_creation_start?: Json | null
+          session_time_zone?: string | null
           purge_after?: string | null
           request_id?: string | null
+          schedule_auto_open?: boolean
+          schedule_carry_over?: boolean
+          schedule_repeat?: string
           starts_at?: string | null
           starts_tz?: string | null
           status?: string
           workspace_id: string
         }
         Update: {
+          current_session_id?: string | null
+          schedule_anchor?: string | null
+          schedule_open_blocked?: boolean
           ai_question_allowance?: number | null
           ai_review_batch?: string | null
           ai_review_until?: string | null
@@ -589,14 +632,20 @@ export type Database = {
           name?: string
           opened_at?: string | null
           participant_cap?: number
+          prepare_creation_start?: Json | null
+          session_time_zone?: string | null
           purge_after?: string | null
           request_id?: string | null
+          schedule_auto_open?: boolean
+          schedule_carry_over?: boolean
+          schedule_repeat?: string
           starts_at?: string | null
           starts_tz?: string | null
           status?: string
           workspace_id?: string
         }
         Relationships: [
+          { foreignKeyName: "rooms_current_session_fkey"; columns: ["id", "current_session_id"]; isOneToOne: false; referencedRelation: "room_sessions"; referencedColumns: ["room_id", "id"] },
           {
             foreignKeyName: "rooms_duplicated_from_fkey"
             columns: ["duplicated_from"]
@@ -755,6 +804,7 @@ export type Database = {
       }
       surveys: {
         Row: {
+          session_id: string | null
           closed_at: string | null
           correct_option_id: string | null
           created_at: string
@@ -772,6 +822,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          session_id?: string | null
           closed_at?: string | null
           correct_option_id?: string | null
           created_at?: string
@@ -789,6 +840,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          session_id?: string | null
           closed_at?: string | null
           correct_option_id?: string | null
           created_at?: string
@@ -806,6 +858,7 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          { foreignKeyName: "surveys_session_fkey"; columns: ["room_id", "session_id"]; isOneToOne: false; referencedRelation: "room_sessions"; referencedColumns: ["room_id", "id"] },
           {
             foreignKeyName: "surveys_correct_option_fkey"
             columns: ["correct_option_id", "id"]
@@ -991,24 +1044,39 @@ export type Database = {
       }
       room_stats: {
         Row: {
+          session_answered_count: number | null
+          session_joined_total: number | null
+          session_question_count: number | null
+          session_waiting_count: number | null
           answered_count: number | null
           here_now: number | null
+          room_here_now: number | null
           joined_total: number | null
           question_count: number | null
           room_id: string | null
           waiting_count: number | null
         }
         Insert: {
+          session_answered_count?: never
+          session_joined_total?: never
+          session_question_count?: never
+          session_waiting_count?: never
           answered_count?: never
           here_now?: never
+          room_here_now?: never
           joined_total?: never
           question_count?: never
           room_id?: string | null
           waiting_count?: never
         }
         Update: {
+          session_answered_count?: never
+          session_joined_total?: never
+          session_question_count?: never
+          session_waiting_count?: never
           answered_count?: never
           here_now?: never
+          room_here_now?: never
           joined_total?: never
           question_count?: never
           room_id?: string | null
@@ -1018,6 +1086,49 @@ export type Database = {
       }
     }
     Functions: {
+      next_room_occurrence: {
+        Args: { p_starts_at: string; p_zone: string | null; p_anchor: string | null; p_repeat: string; p_now: string }
+        Returns: string | null
+      }
+      start_room_session: {
+        Args: { p_room_id: string; p_previous: string | null; p_started_at: string; p_scheduled_for: string | null; p_ended_at: string | null }
+        Returns: string
+      }
+      open_due_room: {
+        Args: { p_workspace_id: string; p_room_id: string; p_expected_start: string; p_demo_code: string;
+          p_participant_cap: number; p_branding: boolean; p_ai_allowance: number }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+        SetofOptions: { from: "*"; to: "rooms"; isOneToOne: true; isSetofReturn: false }
+      }
+      open_due_workspace_rooms: {
+        Args: { p_workspace_id: string; p_demo_code: string; p_participant_cap: number;
+          p_branding: boolean; p_ai_allowance: number }
+        Returns: undefined
+      }
+      earlier_question_page: {
+        Args: { p_code: string; p_workspace_id?: string; p_moderator?: boolean; p_token_hash?: string;
+          p_after?: Json; p_limit?: number }
+        Returns: Json
+      }
+      active_rooms: {
+        Args: { p_workspace_id: string }
+        Returns: { code: string; name: string; is_open: boolean; opens_at: string | null; zone: string | null }[]
+      }
+      open_using_reservation: {
+        Args: {
+          p_workspace_id: string; p_release_code: string; p_expected_start: string; p_expected_zone: string
+          p_demo_code: string; p_open_limit: number; p_participant_cap: number; p_branding: boolean
+          p_room_id?: string; p_code?: string; p_name?: string; p_moderation?: string; p_request_id?: string
+          p_ai_allowance?: number; p_answers_by_email?: boolean
+        }
+        Returns: { opened_code: string; opened_name: string; released_code: string | null; released_name: string | null;
+          deletion_at: string | null; release_zone: string | null }[]
+      }
+      require_room_slot: { Args: { p_workspace_id: string; p_limit: number }; Returns: undefined }
+      organization_room_deadline: {
+        Args: { p_closed_at: string; p_starts_at: string; p_auto_open: boolean; p_previous: string }
+        Returns: string
+      }
       change_presenter_status: {
         Args: { p_question_id: string; p_room_id: string; p_from: string[]; p_to: string }
         Returns: undefined
@@ -1135,26 +1246,7 @@ export type Database = {
           p_request_id?: string
           p_room_id: string
         }
-        Returns: {
-          ai_decided_at: string | null
-          ai_dispatch_claim_id: string | null
-          ai_dispatch_expires_at: string | null
-          ai_model: string | null
-          ai_probability: number | null
-          ai_usage_day: string | null
-          answer_body: string | null
-          answered_at: string | null
-          body: string
-          created_at: string
-          id: string
-          moderation_source: string
-          participant_id: string | null
-          pinned: boolean
-          request_id: string | null
-          room_id: string
-          status: string
-          vote_count: number
-        }
+        Returns: Database["public"]["Tables"]["questions"]["Row"]
         SetofOptions: {
           from: "*"
           to: "questions"
@@ -1209,20 +1301,7 @@ export type Database = {
           p_recipient_hash: string
           p_snapshot_revision?: number
         }
-        Returns: {
-          closed_at: string
-          first_attempt_at: string | null
-          id: string
-          lease_until: string | null
-          payload_hash: string | null
-          provider_id: string | null
-          questions: Json
-          recipient_hash: string
-          room_id: string
-          room_name: string
-          snapshot_revision: number
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["close_emails"]["Row"]
         SetofOptions: {
           from: "*"
           to: "close_emails"
@@ -1232,20 +1311,7 @@ export type Database = {
       }
       close_room: {
         Args: { p_recipient_hash: string; p_room_id: string }
-        Returns: {
-          closed_at: string
-          first_attempt_at: string | null
-          id: string
-          lease_until: string | null
-          payload_hash: string | null
-          provider_id: string | null
-          questions: Json
-          recipient_hash: string
-          room_id: string
-          room_name: string
-          snapshot_revision: number
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["close_emails"]["Row"]
         SetofOptions: {
           from: "*"
           to: "close_emails"
@@ -1255,23 +1321,7 @@ export type Database = {
       }
       close_survey: {
         Args: { p_room_id: string; p_survey_id: string }
-        Returns: {
-          closed_at: string | null
-          correct_option_id: string | null
-          created_at: string
-          id: string
-          kind: string
-          launched_at: string | null
-          mode: string | null
-          position: number
-          question: string
-          rating_max_label: string | null
-          rating_min_label: string | null
-          request_id: string | null
-          results_public: boolean
-          room_id: string
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["surveys"]["Row"]
         SetofOptions: {
           from: "*"
           to: "surveys"
@@ -1302,23 +1352,7 @@ export type Database = {
           p_room_id: string
           p_scores?: number[]
         }
-        Returns: {
-          closed_at: string | null
-          correct_option_id: string | null
-          created_at: string
-          id: string
-          kind: string
-          launched_at: string | null
-          mode: string | null
-          position: number
-          question: string
-          rating_max_label: string | null
-          rating_min_label: string | null
-          request_id: string | null
-          results_public: boolean
-          room_id: string
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["surveys"]["Row"]
         SetofOptions: {
           from: "*"
           to: "surveys"
@@ -1334,6 +1368,10 @@ export type Database = {
       delete_question: {
         Args: { p_workspace_id: string; p_room_id: string; p_question_id: string }
         Returns: number
+      }
+      move_question_to_current_session: {
+        Args: { p_workspace_id: string; p_room_id: string; p_question_id: string }
+        Returns: undefined
       }
       delete_survey: {
         Args: { p_room_id: string; p_survey_id: string }
@@ -1353,28 +1391,7 @@ export type Database = {
           p_source_room_id: string
           p_workspace_id: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1427,14 +1444,7 @@ export type Database = {
       }
       join_room: {
         Args: { p_room_id: string; p_token_hash: string }
-        Returns: {
-          created_at: string
-          display_name: string | null
-          id: string
-          last_seen_at: string
-          room_id: string
-          token_hash: string
-        }
+        Returns: Database["public"]["Tables"]["participants"]["Row"]
         SetofOptions: {
           from: "*"
           to: "participants"
@@ -1444,23 +1454,7 @@ export type Database = {
       }
       launch_survey: {
         Args: { p_room_id: string; p_survey_id: string }
-        Returns: {
-          closed_at: string | null
-          correct_option_id: string | null
-          created_at: string
-          id: string
-          kind: string
-          launched_at: string | null
-          mode: string | null
-          position: number
-          question: string
-          rating_max_label: string | null
-          rating_min_label: string | null
-          request_id: string | null
-          results_public: boolean
-          room_id: string
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["surveys"]["Row"]
         SetofOptions: {
           from: "*"
           to: "surveys"
@@ -1470,14 +1464,7 @@ export type Database = {
       }
       lock_participant: {
         Args: { p_participant_id: string; p_room_id: string }
-        Returns: {
-          created_at: string
-          display_name: string | null
-          id: string
-          last_seen_at: string
-          room_id: string
-          token_hash: string
-        }
+        Returns: Database["public"]["Tables"]["participants"]["Row"]
         SetofOptions: {
           from: "*"
           to: "participants"
@@ -1493,28 +1480,7 @@ export type Database = {
           p_participant_cap: number
           p_room_id: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1536,28 +1502,7 @@ export type Database = {
           p_request_id?: string
           p_workspace_id: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1567,6 +1512,7 @@ export type Database = {
       }
       prepare_room: {
         Args: {
+          p_active_limit?: number
           p_ai_allowance?: number
           p_answers_by_email?: boolean
           p_branding?: boolean
@@ -1580,28 +1526,7 @@ export type Database = {
           p_starts_tz?: string
           p_workspace_id: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1692,28 +1617,7 @@ export type Database = {
           p_participant_cap?: number
           p_room_id: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1735,7 +1639,9 @@ export type Database = {
       }
       room_moderation_state: { Args: { p_room_id: string }; Returns: Json }
       room_report: { Args: { p_room_id: string }; Returns: Json }
+      room_session_report: { Args: { p_workspace_id: string; p_room_id: string }; Returns: Json }
       room_surveys: { Args: { p_room_id: string }; Returns: Json }
+      room_surveys_for_session: { Args: { p_room_id: string; p_session_id: string | null }; Returns: Json }
       save_question_answer: {
         Args: {
           p_answer: string | null
@@ -1795,6 +1701,34 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      ban_question_author: {
+        Args: { p_room_id: string; p_question_id: string; p_participant_id: string; p_banned_by: string }
+        Returns: string
+      }
+      save_room_schedule: {
+        Args: Database["public"]["Functions"]["set_room_schedule"]["Args"] & { p_expected: Json }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+      }
+      set_room_schedule: {
+        Args: {
+          p_active_limit?: number
+          p_workspace_id: string
+          p_room_id: string
+          p_demo_code: string
+          p_starts_at?: string
+          p_starts_tz?: string
+          p_repeat?: string
+          p_auto_open?: boolean
+          p_carry_over?: boolean
+        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+        SetofOptions: {
+          from: "*"
+          to: "rooms"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_room_answers_by_email: {
         Args: { p_workspace_id: string; p_room_id: string; p_answers_by_email: boolean; p_demo_code?: string }
         Returns: boolean
@@ -1838,23 +1772,7 @@ export type Database = {
       }
       set_survey_results_public: {
         Args: { p_public: boolean; p_room_id: string; p_survey_id: string }
-        Returns: {
-          closed_at: string | null
-          correct_option_id: string | null
-          created_at: string
-          id: string
-          kind: string
-          launched_at: string | null
-          mode: string | null
-          position: number
-          question: string
-          rating_max_label: string | null
-          rating_min_label: string | null
-          request_id: string | null
-          results_public: boolean
-          room_id: string
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["surveys"]["Row"]
         SetofOptions: {
           from: "*"
           to: "surveys"
@@ -1891,28 +1809,7 @@ export type Database = {
           p_starts_at?: string
           p_starts_tz?: string
         }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1922,28 +1819,7 @@ export type Database = {
       }
       update_room_name: {
         Args: { p_name: string; p_room_id: string }
-        Returns: {
-          ai_question_allowance: number | null
-          answers_by_email: boolean
-          branding_enabled: boolean
-          closed_at: string | null
-          code: string
-          created_at: string
-          description: string | null
-          duplicated_from: string | null
-          id: string
-          moderation: string
-          moderated: boolean
-          name: string
-          opened_at: string | null
-          participant_cap: number
-          purge_after: string | null
-          request_id: string | null
-          starts_at: string | null
-          starts_tz: string | null
-          status: string
-          workspace_id: string
-        }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: {
           from: "*"
           to: "rooms"
@@ -1975,23 +1851,7 @@ export type Database = {
           p_scores?: number[]
           p_survey_id: string
         }
-        Returns: {
-          closed_at: string | null
-          correct_option_id: string | null
-          created_at: string
-          id: string
-          kind: string
-          launched_at: string | null
-          mode: string | null
-          position: number
-          question: string
-          rating_max_label: string | null
-          rating_min_label: string | null
-          request_id: string | null
-          results_public: boolean
-          room_id: string
-          status: string
-        }
+        Returns: Database["public"]["Tables"]["surveys"]["Row"]
         SetofOptions: {
           from: "*"
           to: "surveys"

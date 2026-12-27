@@ -30,12 +30,13 @@ export function TableRow({
   children,
   href,
   actions,
+  prefetch,
   ...rest
-}: ComponentProps<"button"> & { href?: string; actions?: ReactNode }) {
+}: ComponentProps<"button"> & { href?: string; actions?: ReactNode; prefetch?: boolean }) {
   if (href && actions) {
     return (
       <div className="table__row table__row--actions">
-        <Link className="table__link" href={href}>{children}</Link>
+        <Link className="table__link" href={href} prefetch={prefetch}>{children}</Link>
         <div className="table__actions">{actions}</div>
       </div>
     );
@@ -50,7 +51,7 @@ export function TableRow({
   );
   if (href) {
     return (
-      <Link className="table__row" {...(rest as unknown as ComponentProps<typeof Link>)} href={href}>
+      <Link className="table__row" {...(rest as unknown as ComponentProps<typeof Link>)} href={href} prefetch={prefetch}>
         {inside}
       </Link>
     );

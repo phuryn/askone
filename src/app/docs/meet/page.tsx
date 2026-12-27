@@ -57,7 +57,7 @@ const MARKETPLACE_MY_APPS = "https://workspace.google.com/marketplace/myapps";
 export default function MeetDocsPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="11 December 2026"
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Meet host signed in with Google",
@@ -196,7 +196,7 @@ export default function MeetDocsPage() {
             Choose an organization where you can manage rooms. Review the rooms&rsquo; names and
             question counts. Keep moves <strong>all</strong> your remaining rooms, rather than just the
             one you are looking at; the page warns before confirmation that an incoming open room will
-            close if the organization is already at its open-room limit.
+            close if the organization is already at its active room limit.
           </li>
           <li>
             Confirm the move. Join codes stay the same. Manage the rooms from your organization&rsquo;s

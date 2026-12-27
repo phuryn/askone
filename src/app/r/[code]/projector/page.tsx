@@ -4,7 +4,7 @@ import { cache } from "react";
 import { LiveProjector } from "@/components/screens/LiveProjector";
 import { joinCode } from "@/lib/qr";
 import { requestOrigin } from "@/lib/request";
-import { sharedRoomFeed } from "@/lib/rooms";
+import { publicWallPage } from "@/lib/rooms";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
 import { wallFromFeed } from "@/lib/room-feed";
 
@@ -21,7 +21,7 @@ export const metadata = { title: "Projector", robots: { index: false, follow: fa
 export const dynamic = "force-dynamic";
 
 type ProjectorProps = { params: Promise<{ code: string }> };
-const readWall = cache((code: string) => /^[A-Za-z0-9]{6}$/.test(code) ? sharedRoomFeed(code, true) : null);
+const readWall = cache((code: string) => /^[A-Za-z0-9]{6}$/.test(code) ? publicWallPage(code) : null);
 
 export async function generateViewport({ params }: ProjectorProps) {
   const view = await readWall((await params).code);

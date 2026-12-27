@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // this is a permission correspondence test, not an RPC or CSV test.
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), has: vi.fn(), resolve: vi.fn(), current: vi.fn(), caller: vi.fn(),
-  limit: vi.fn(), rpc: vi.fn(), from: vi.fn(),
+  limit: vi.fn(), rpc: vi.fn(), from: vi.fn(), deliver: vi.fn(), notice: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/authz", async importOriginal => {
@@ -22,7 +22,8 @@ vi.mock("@/lib/session", () => ({ currentCaller: mocks.caller }));
 vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mocks.rpc, from: mocks.from }) }));
 vi.mock("@/lib/request", () => ({ assertSameOrigin: vi.fn() }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
-vi.mock("@/lib/close-email", () => ({ deliverCloseEmail: vi.fn(), recipientHash: () => "hash" }));
+vi.mock("@/lib/close-email", () => ({ deliverCloseEmail: mocks.deliver, recipientHash: () => "hash" }));
+vi.mock("@/lib/answer-mail/closing-notice", () => ({ sendClosingNotice: mocks.notice }));
 vi.mock("@/lib/visitor", () => ({
   requireVisitor: vi.fn(), prepareVisitor: vi.fn(), CookiesRequired: class extends Error {},
   ParticipantBanned: class extends Error {}, RoomFull: class extends Error {}, RoomNotOpen: class extends Error {},
@@ -37,6 +38,7 @@ import { duplicateRoom, closeRoom, deletePreparedRoom, openPreparedRoom, reopenR
 import { GET as exportQa } from "@/app/rooms/[code]/export/route";
 import { GET as exportSurveys } from "@/app/rooms/[code]/export/surveys/route";
 import { ROOM_ACTIONS } from "@/components/screens/room-actions";
+import { FREE } from "@/lib/plan";
 
 const room = { id: "00000000-0000-4000-8000-000000000001", code: "ABC123", status: "open" };
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };

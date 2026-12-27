@@ -17,3 +17,4 @@ export type PresenterUndo = PresenterChange & { wasPinned: boolean };
 export const PRESENTER_UNDO_MS = 8_000;
 export const PRESENTER_POLL_MS = 5_000;
 export const QUESTION_MOVED_ON = "That question has already moved on.";
+export const EARLIER_QUESTION = "This question is from an earlier session.";

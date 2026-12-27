@@ -28,7 +28,6 @@ const sections = {
 /** Bump when the instructions change, not when the file does. Deliberately not
  *  `LEGAL_UPDATED`: that date marks a change to the terms and the policy, and a
  *  support page borrowing it would move every time they did. */
-const GUIDE_UPDATED = "11 December 2026";
 
 export const metadata: Metadata = {
   title: docsTitle(GUIDE),
@@ -55,7 +54,7 @@ const CONTACT_EMAIL = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || "";
 export default function ZoomDocsPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated={GUIDE_UPDATED}
+      entry={GUIDE} updated="26 December 2026"
       details={{
         facts: {
           who: "Host using the Zoom desktop app",
@@ -191,7 +190,7 @@ export default function ZoomDocsPage() {
             Choose an organization where you can manage rooms. Review the rooms&rsquo; names and
             question counts. Keep moves <strong>all</strong> your remaining rooms, rather than
             just the one you are looking at; the page warns before confirmation that an incoming
-            open room will close if the organization is already at its open-room limit.
+            open room will close if the organization is already at its active room limit.
           </li>
           <li>
             Confirm the move. Join codes stay the same. Manage the rooms from your organization&rsquo;s

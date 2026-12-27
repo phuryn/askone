@@ -28,20 +28,21 @@ vi.mock("@/lib/visitor", () => ({
   RoomFull: class extends Error {}, RoomNotOpen: class extends Error {},
 }));
 
-import { duplicateRoom, reopenRoom, askQuestion, closeRoom, deletePreparedRoom, openPreparedRoom, openRoom, setDisplayName, setVote, updatePreparedRoom } from "@/app/actions";
+import { duplicateRoom, reopenRoom, askQuestion, closeRoom, deletePreparedRoom, openPreparedRoom, openRoom,
+  moveQuestionToCurrentSession, saveNextSession, setDisplayName, setVote, updateRoomName } from "@/app/actions";
 import { retryCloseEmail } from "@/app/email-actions";
 import { emailConfigured } from "@/lib/mail";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
 import { ORGANIZATION_CHANGED_ERROR, ORGANIZATION_FIELD } from "@/lib/organization-binding";
 import { FREE, PREMIUM } from "@/lib/plan";
-import type { PreparedRoomInput } from "@/lib/validation";
 
 const roomId = "00000000-0000-4000-8000-000000000001";
 const requestId = "00000000-0000-4000-8000-000000000002";
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
 const caller = { userId: "user-a", orgId: "org-a", orgRole: "org:admin" };
 const room = { id: roomId, code: "ABC123", status: "prepared", starts_at: null, starts_tz: null };
-const input: PreparedRoomInput = { name: "Workshop", startsAt: "2026-09-23T18:00", startsTz: "Europe/Warsaw" };
+const input = { startsAt: "2026-09-23T18:00", startsTz: "Europe/Warsaw" };
+const expected = { startsAt: "2026-10-25T01:30:00Z", startsTz: input.startsTz, repeat: "none", autoOpen: true, carryOver: false } as const;
 function form(values: Record<string, string> = {}) {
   const data = new FormData();
   for (const [key, value] of Object.entries({ roomId, requestId, intent: "prepare", name: "Workshop", "moderated-present": "1", moderated: "on", [ORGANIZATION_FIELD]: "org-a", ...values })) data.set(key, value);
@@ -50,7 +51,6 @@ function form(values: Record<string, string> = {}) {
 const lifecycle = [
   ["duplicate", () => duplicateRoom(form())],
   ["open prepared", () => openPreparedRoom(form())],
-  ["edit prepared", () => updatePreparedRoom("ABC123", input)],
   ["delete prepared", () => deletePreparedRoom(form())],
 ] as const;
 
@@ -67,6 +67,117 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+describe("refusing a new active room without losing the holding rooms", () => {
+  const details = JSON.stringify([
+    { code: "ABC234", name: "Live", is_open: true, opens_at: null, zone: null },
+    { code: "BCD234", name: "Weekly", is_open: true, opens_at: "2027-01-11T09:00:00+00:00", zone: "Europe/Warsaw" },
+    { code: "CDE234", name: "Next", is_open: false, opens_at: "2027-01-12T09:00:00+00:00", zone: "UTC" },
+  ]);
+  it.each([
+    ["create open", () => openRoom({}, form({ intent: "open" }))],
+    ["prepare with a start", () => openRoom({}, form(input))],
+    ["open prepared", () => openPreparedRoom(form())],
+    ["reopen", () => reopenRoom({}, form())],
+    ["schedule", () => saveNextSession(room.code, { organization: "org-a",
+      schedule: { ...input, autoOpen: true }, expected: { ...expected, startsAt: null, startsTz: null, autoOpen: false } })],
+  ] as const)("returns each room once for %s", async (intent, action) => {
+    if (intent === "reopen") mocks.resolve.mockResolvedValue({ room: { ...room, status: "closed" }, workspace });
+    mocks.rpc.mockResolvedValue({ error: { message: "room_limit_reached", details } });
+    const refusal = await action();
+    expect(refusal).toMatchObject({
+      error: "Your plan allows 3 active rooms at a time. To free a slot, make one of your active rooms inactive: close it if it’s open, and "
+        + "if it’s set to open by itself, turn off “Open the room by itself at this time” under Next session or remove its schedule. "
+        + "A live room set to open by itself needs both.",
+      activeRooms: [
+        { code: "ABC234", name: "Live", state: "open" },
+        { code: "BCD234", name: "Weekly", state: expect.stringMatching(/^open · opens by itself on .*Europe\/Warsaw/) },
+        { code: "CDE234", name: "Next", state: expect.stringMatching(/^opens by itself on .*UTC/) },
+      ],
+    });
+    const offered = "activeRooms" in refusal ? refusal.activeRooms?.filter(room => room.reservation) : [];
+    expect(offered?.map(room => room.code)).toEqual(["open prepared", "create open"].includes(intent) ? ["CDE234"] : []);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  const choice = { organization: "org-a", code: "CDE234", start: "2027-01-20T10:00:00Z", zone: "UTC" };
+  const reservation = JSON.stringify(choice);
+  it.each(["prepared", "create"])("retries %s in one call and names both rooms without a deletion date", async intent => {
+    mocks.rpc.mockResolvedValue({ error: null, data: [{ opened_code: room.code, opened_name: "Workshop",
+      released_code: choice.code, released_name: "Next", release_zone: "UTC", deletion_at: "2027-02-19T10:00:00Z" }] });
+    const data = form({ intent: "open", reservation });
+    const result = intent === "prepared" ? await openPreparedRoom(data) : await openRoom({}, data);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith("open_using_reservation", expect.objectContaining({
+      p_workspace_id: workspace.id, p_release_code: choice.code, p_expected_start: choice.start, p_expected_zone: choice.zone,
+      p_open_limit: 3, p_participant_cap: FREE.participantCap, p_branding: false,
+      ...(intent === "prepared" ? { p_room_id: roomId } : { p_name: "Workshop", p_request_id: requestId }),
+    }));
+    expect(result).toMatchObject({
+      openingNotice: expect.stringMatching(/Workshop.*ABC123.*Next.*CDE234.*no longer opens by itself.*date is unchanged. Turn opening by itself back on under Next session/),
+    });
+    expect(result).not.toMatchObject({ openingNotice: expect.stringMatching(/delet|19 February/i) });
+    for (const code of [choice.code, room.code]) expect(mocks.revalidate).toHaveBeenCalledWith("/rooms/" + code);
+  });
+  it("refuses a stale or malformed choice, a different organization and a switch to Save as upcoming", async () => {
+    const changed = { error: expect.stringContaining("schedule changed") };
+    for (const value of ["broken", JSON.stringify({ ...choice, organization: "org-b" })]) {
+      expect(await openPreparedRoom(form({ reservation: value }))).toEqual(changed);
+      expect(await openRoom({}, form({ intent: "open", reservation: value }))).toEqual(changed);
+    }
+    const duplicate = form({ reservation });
+    duplicate.append("reservation", reservation);
+    expect(await openPreparedRoom(duplicate)).toEqual(changed);
+    expect(await openRoom({}, form({ reservation }))).toEqual(changed);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValue({ error: { message: "reservation_changed" } });
+    expect(await openPreparedRoom(form({ reservation }))).toEqual(changed);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it.each(["turn off", "remove"])("omits the deletion date after %s", async action => {
+    vi.useFakeTimers().setSystemTime(new Date("2027-01-10T10:00:00Z"));
+    const closed = { ...room, status: "closed", closed_at: "2026-12-01T10:00:00Z", starts_at: choice.start,
+      starts_tz: choice.zone, schedule_auto_open: true, purge_after: "2027-02-19T10:00:00Z" };
+    mocks.resolve.mockResolvedValue({ room: closed, workspace });
+    mocks.rpc.mockResolvedValue({ data: { ...closed, schedule_auto_open: false,
+      starts_at: action === "remove" ? null : choice.start, starts_tz: action === "remove" ? null : choice.zone } });
+    expect(await saveNextSession(room.code, { organization: "org-a",
+      expected: { ...expected, startsAt: choice.start, startsTz: choice.zone },
+      schedule: action === "remove" ? null : { startsAt: "2027-01-20T10:00", startsTz: choice.zone, autoOpen: false },
+    })).toEqual({ ok: true });
+  });
+});
+
+describe("moving an Earlier question", () => {
+  const questionId = "00000000-0000-4000-8000-000000000003";
+  const move = (organization = "org-a") => moveQuestionToCurrentSession(room.code, { organization, questionId });
+
+  it.each(["org:moderator", "org:admin"])("passes only authorized IDs and refreshes the room for %s", async orgRole => {
+    mocks.current.mockResolvedValue({ workspace, caller: { ...caller, orgRole } });
+    mocks.resolve.mockResolvedValue({ room: { ...room, status: "open" }, workspace });
+    expect(await move()).toEqual({ ok: true });
+    expect(mocks.origin).toHaveBeenCalledOnce();
+    expect(mocks.resolve).toHaveBeenCalledWith(room.code);
+    expect(mocks.limit).toHaveBeenCalledExactlyOnceWith(workspace.id, caller.userId, "moderate", 120);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("move_question_to_current_session", {
+      p_room_id: room.id, p_workspace_id: workspace.id, p_question_id: questionId,
+    });
+    expect(mocks.revalidate).toHaveBeenCalledWith("/rooms/ABC123");
+  });
+
+  it("refuses a stale tab, an unauthorized role and an anonymous workspace before spending the budget", async () => {
+    expect(await move("org-b")).toEqual({ error: ORGANIZATION_CHANGED_ERROR });
+    expect(await move("")).toEqual({ error: ORGANIZATION_CHANGED_ERROR });
+    mocks.current.mockResolvedValueOnce({ workspace, caller: { ...caller, orgRole: "org:member" } });
+    await expect(move()).rejects.toThrow("not-found");
+    mocks.resolve.mockResolvedValue({ room, workspace: { kind: "zoom", clerk_org_id: null } });
+    await expect(move()).rejects.toThrow("not-found");
+    expect(mocks.limit).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe("one room creation action", () => {
@@ -88,7 +199,7 @@ describe("one room creation action", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("prepare_room", {
       p_workspace_id: workspace.id, p_code: expect.any(String), p_name: "Workshop", p_moderated: true,
       p_moderation: "manual", p_ai_allowance: undefined,
-      p_request_id: requestId, p_prepared_limit: 20, p_branding: false,
+      p_request_id: requestId, p_prepared_limit: 20, p_active_limit: 3, p_branding: false,
       p_starts_at: "2026-03-29T01:30:00.000Z", p_starts_tz: "Europe/Warsaw",
     });
     expect(mocks.visitor).not.toHaveBeenCalled();
@@ -129,7 +240,7 @@ describe("one room creation action", () => {
 
   it.each([
     ["prepared_room_limit_reached", "20 upcoming rooms"],
-    ["room_limit_reached", "already have a room open"],
+    ["room_limit_reached", "Your plan allows 3 active rooms"],
     ["request_conflict", "retry differs"],
   ])("returns actionable creation error %s", async (message, expected) => {
     mocks.rpc.mockResolvedValue({ error: { message } });
@@ -249,19 +360,54 @@ describe("prepared lifecycle action boundaries", () => {
     expect(mocks.rpc).toHaveBeenLastCalledWith("reopen_room", expect.objectContaining({ p_branding: false }));
   });
 
-  it("keeps the later repeated-hour instant when only the name is edited, without writing moderation", async () => {
+  it("renames a prepared room without writing any schedule or moderation fields", async () => {
     const later = "2026-10-25T01:30:00+00:00";
     mocks.resolve.mockResolvedValue({ room: { ...room, starts_at: later, starts_tz: "Europe/Warsaw" }, workspace });
-    expect(await updatePreparedRoom("ABC123", { ...input, name: "Renamed", startsAt: "2026-10-25T02:30" })).toEqual({ ok: true });
-    expect(mocks.rpc).toHaveBeenCalledWith("update_prepared_room", { p_room_id: roomId, p_name: "Renamed", p_starts_at: later, p_starts_tz: "Europe/Warsaw" });
+    expect(await updateRoomName("ABC123", "Renamed")).toEqual({ ok: true });
+    expect(mocks.rpc).toHaveBeenCalledWith("update_room_name", { p_room_id: roomId, p_name: "Renamed" });
   });
 
   it("converts an edited repeated time compatibly and clears both schedule fields together", async () => {
     mocks.resolve.mockResolvedValue({ room: { ...room, starts_at: "2026-10-25T01:30:00Z", starts_tz: "Europe/Warsaw" }, workspace });
-    await updatePreparedRoom("ABC123", { ...input, startsAt: "2026-10-25T02:45" });
+    await saveNextSession("ABC123", { organization: "org-a", expected,
+      schedule: { startsAt: "2026-10-25T02:45", startsTz: "UTC" } });
     expect(mocks.rpc.mock.calls[0][1]).toMatchObject({ p_starts_at: "2026-10-25T00:45:00.000Z", p_starts_tz: "Europe/Warsaw" });
-    await updatePreparedRoom("ABC123", { ...input, startsAt: "" });
-    expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_starts_at: undefined, p_starts_tz: undefined });
+    await saveNextSession("ABC123", { organization: "org-a", expected, schedule: null });
+    expect(mocks.rpc.mock.calls[1][1]).toMatchObject({ p_starts_at: undefined, p_starts_tz: undefined, p_expected: expected });
+  });
+
+  it("preserves the later repeated-hour occurrence when changing only the repeat", async () => {
+    const later = "2026-10-25T01:30:00+00:00";
+    mocks.resolve.mockResolvedValue({ room: { ...room, starts_at: later, starts_tz: input.startsTz }, workspace });
+    expect(await saveNextSession("ABC123", { organization: "org-a", expected: { ...expected, startsAt: later },
+      schedule: { ...input, startsAt: "2026-10-25T02:30", repeat: "2weeks" } })).toEqual({ ok: true });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_room_schedule", {
+      p_expected: { ...expected, startsAt: later }, p_active_limit: 3,
+      p_room_id: roomId, p_workspace_id: workspace.id, p_demo_code: "",
+      p_starts_at: later, p_starts_tz: input.startsTz, p_repeat: "2weeks",
+      p_auto_open: undefined, p_carry_over: undefined,
+    });
+  });
+
+  it.each([input, null])("checks the original schedule even if the room has since advanced", async schedule => {
+    mocks.rpc.mockResolvedValueOnce({ error: { message: "schedule_changed" } });
+    expect(await saveNextSession("ABC123", { organization: "org-a", schedule, expected }))
+      .toMatchObject({ stale: true, error: expect.stringContaining("schedule changed") });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_room_schedule", expect.objectContaining({ p_expected: expected }));
+  });
+
+  it.each([input, null])("refuses a stale console, foreign room, or moderator on save and remove", async schedule => {
+    const request = { organization: "org-a", schedule, expected };
+    const other = { ...workspace, id: "workspace-b", clerk_org_id: "org-b" };
+    mocks.current.mockResolvedValueOnce({ workspace: other, caller: { ...caller, orgId: "org-b" }, entitlements: FREE });
+    expect(await saveNextSession("ABC123", request)).toEqual({ error: ORGANIZATION_CHANGED_ERROR });
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    mocks.resolve.mockResolvedValueOnce({ room, workspace: other });
+    await expect(saveNextSession("ABC123", request)).rejects.toThrow("not-found");
+    mocks.current.mockResolvedValueOnce({ workspace, caller: { ...caller, orgRole: "org:moderator" }, entitlements: FREE });
+    await expect(saveNextSession("ABC123", request)).rejects.toThrow("not-found");
+    expect(mocks.limit).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it.each(lifecycle.filter(([name]) => name !== "duplicate"))("%s reports a lifecycle race without throwing the PostgREST 500", async (_name, action) => {
@@ -333,7 +479,7 @@ describe("room duplication and reopening stamp", () => {
     for (const entitlements of [PREMIUM,FREE]) {
       mocks.current.mockResolvedValue({workspace,caller,entitlements});
       expect(await reopenRoom({},form())).toEqual({});
-      expect(mocks.rpc).toHaveBeenLastCalledWith("reopen_room",{p_room_id:roomId,p_open_limit:entitlements.openRoomLimit,
+      expect(mocks.rpc).toHaveBeenLastCalledWith("reopen_room",{p_room_id:roomId,p_open_limit:entitlements.activeRoomLimit,
         p_participant_cap:entitlements.participantCap,p_branding:entitlements.branding});
     }
   });

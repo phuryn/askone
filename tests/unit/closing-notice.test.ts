@@ -35,8 +35,8 @@ it.each([[1, false, "One person is"], [2, true, "2 people are"]] as const)(
     expect(mail.HtmlBody).not.toContain("<Q&A>");
     for (const body of [mail.TextBody, mail.HtmlBody]) {
       expect(body).toContain(who + " waiting for answers by email in Team");
-      expect(body).toContain("Look for “Wants an email answer” in Moderate and Answered.");
-      expect(body).toContain("Use Comment to write a public answer. Mark answered alone sends nothing.");
+      expect(body).toContain("Look for “Wants an email answer” in Moderate, Answered and Earlier.");
+      expect(body).toContain("Use Comment to write an answer. Mark answered alone sends nothing.");
       expect(body.includes("Some answers may already be ready to send.")).toBe(ready);
       expect(body).toContain(HOST_MODERATE);
       expect(body).toContain("How it works");

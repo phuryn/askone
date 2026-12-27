@@ -23,8 +23,10 @@ export function PanelCount({ children }: { children: ReactNode }) {
 
 /** Native disclosure keeps rare settings keyboard reachable without occupying
  * the live console. Read-only callers see no promise of editing. */
-export function PanelDisclosure({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return <details className="panel panel--disclosure">
+export function PanelDisclosure({ title, hint, open, children }: {
+  title: string; hint?: string; open?: boolean; children: ReactNode;
+}) {
+  return <details className="panel panel--disclosure" open={open}>
     <summary className="panel__summary"><Icon glyph={ChevronRight} /><h2 className="panel__title">{title}</h2>
       {hint && <span className="panel__note">{hint}</span>}</summary>
     {children}

@@ -75,6 +75,17 @@ describe("real bearer route boundary with database transport faked", () => {
     expect(response.status).toBe(200);
     expect(mock.rpc).toHaveBeenCalledWith("api_create_room", expect.objectContaining({ p_name: "Product workshop" }));
   });
+  it("reports Earlier as a moderation conflict and hides private text on a textless answer receipt", async () => {
+    tokenRow.scopes = ["rooms:read", "rooms:write"];
+    mock.rpc.mockResolvedValueOnce({ error: { message: "question_earlier_session" } });
+    const refused = await moderateQuestion(writeRequest(JSON.stringify({ action: "approve" })), context());
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "question_not_moderatable", message: "This question is from an earlier session." } });
+    mock.rpc.mockResolvedValueOnce({ data: { id: randomUUID(), status: "answered", answer_body: "Private",
+      answered_at: "2026-12-25T10:00:00Z", unpublished_email_reply: true }, error: null });
+    const receipt = await answerQuestion(writeRequest(), context());
+    expect(await receipt.json()).toMatchObject({ question: { status: "answered", answer: null, answered_at: null } });
+  });
   it("denies all writes with a read-only token before any workspace/room read", async () => {
     for (const route of [createRoom, createSurvey, closeRoom, openRoom, closeSurvey, moderateQuestion, answerQuestion]) {
       const response = await route(writeRequest(), context());

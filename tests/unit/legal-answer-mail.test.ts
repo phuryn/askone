@@ -29,7 +29,7 @@ it("pins voluntary browser-specific following to the verified confirmation and p
 });
 
 it("requires a written answer for either public status and keeps a mark alone waiting", () => {
-  expect.soft(selection).toContain("q.status in ('approved','answered') and q.answer_body ~");
+  expect.soft(selection).toMatch(/\(q\.status in \('approved','answered'\) or \(q\.status='pending' and q\.unpublished_email_reply\)\)\s+and q\.answer_body ~/);
   expect.soft(waiting).toContain("q.status in ('pending','approved','answered')");
   expect(waiting).toContain("q.answer_body is null or q.answer_body !~");
 });
@@ -64,7 +64,7 @@ it("ties both Stops and retention to the delete targets, group lookup and room c
     expect(page).toContain("account, questions and votes");
   }
   expect(policy).toContain("a hash of the Stop code");
-  expect(policy).toContain("30 days after it closes. Reopening cancels that deadline");
+  expect(policy).toContain("If a closed room has a later session scheduled, it is kept until at least 30 days after that session; for a repeating room that is its next session, and repeats that pass without the room opening don't extend it. While it stays closed, changing or removing the schedule never brings that date forward. Reopening the room cancels deletion; closing it again starts over.");
   expect(policy).toContain("To request deletion of your account or questions");
   expect(policy).toContain("Until room deletion we keep send records");
   expect(policy).toContain("verified primary address is missing");

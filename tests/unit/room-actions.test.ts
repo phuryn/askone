@@ -36,7 +36,7 @@ const props: ComponentProps<typeof HostRoom> = {
   report: { participants: 4, engaged: 0, engagedPercent: 0, questions: { approved: 0, answered: 0, waiting: 0, hidden: 0 },
     upvotes: 0, askers: 0, votingNow: 0, surveys: [] },
   surveys: [], questions: [], options: { sort: "top", cursor: null }, nextCursor: null,
-  workspace: { organization: "org-a", label: "Organization", plan: "Free", openRoomLimit: 1, participantCap: 100, role: "moderator",
+  workspace: { organization: "org-a", label: "Organization", plan: "Free", activeRoomLimit: 1, participantCap: 100, role: "moderator",
     canManage: false, canTokens: false, canBilling: false, invoicesEnabled: true, canModerate: false, canSurvey: false, canBan: false },
   code: { url: "https://askone.example/r/ABC123", path: "", size: 21, quiet: 4, png: "" },
   emailSent: false, emailConfigured: false, canRetryEmail: false,

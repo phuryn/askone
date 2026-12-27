@@ -58,8 +58,8 @@ export function Tab({ selected, ...rest }: ComponentProps<"button"> & { selected
 
 /** The segmented variant navigates server views. These are ordinary links,
  * with aria-current rather than tab roles or a client tab keyboard contract. */
-export function TabsNavigation({ label, children }: { label: string; children: ReactNode }) {
-  return <nav className="tabs tabs--segmented" aria-label={label}>{children}</nav>;
+export function TabsNavigation({ label, children, wrap }: { label: string; children: ReactNode; wrap?: boolean }) {
+  return <nav className={wrap ? "tabs tabs--segmented tabs--wrap" : "tabs tabs--segmented"} aria-label={label}>{children}</nav>;
 }
 
 export function TabLink({ selected, scroll = false, ...rest }: ComponentProps<typeof Link> & { selected: boolean }) {

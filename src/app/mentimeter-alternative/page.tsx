@@ -1,3 +1,4 @@
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ComparisonTable, LanderHead, LanderSection, type ComparisonRow } from "@/components/kit";
@@ -13,7 +14,7 @@ import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/g
 import { MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
-import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
+import { ROOM_RETENTION } from "@/lib/organization-retention";
 import { FREE, PREMIUM } from "@/lib/plan";
 
 const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().options.map(option => option.value);
@@ -21,9 +22,8 @@ const [shortScale, longScale] = apiCreateSurveyInput.shape.scale.unwrap().option
 const pageTitle = "Mentimeter Alternative: Free Live Q&A and Polls";
 const heading = "A free Mentimeter alternative for live Q&A, polls and word clouds";
 const description =
-  `AskOne vs Mentimeter: on AskOne ${FREE.planName}, results stay visible after the session, ` +
-  `for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV. AI moderation, ` +
-  `up to ${FREE.participantCap.toLocaleString("en-US")} people per room.`;
+  `AskOne vs Mentimeter: on AskOne ${FREE.planName}, view and export results as CSV until the room is deleted. ` +
+  `AI moderation for up to ${FREE.participantCap.toLocaleString("en-US")} people per room.`;
 
 export const metadata: Metadata = {
   title: pageTitle,
@@ -56,7 +56,7 @@ export default function MentimeterAlternativePage() {
     },
     {
       feature: "Viewing results after a session",
-      ours: `Closed-room Report shows question and survey totals; approved and answered questions stay readable in the room for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after close`,
+      ours: `Closed-room Report shows question and survey totals; approved and answered questions stay readable in the room until deletion`,
       theirs: MENTIMETER_FACTS.viewingResults,
     },
     {
@@ -66,7 +66,7 @@ export default function MentimeterAlternativePage() {
     },
     {
       feature: "Active rooms or presentations",
-      ours: `${FREE.openRoomLimit} open ${roomWord(FREE.openRoomLimit)} at a time (${PREMIUM.openRoomLimit} on ${PREMIUM.planName})`,
+      ours: `${FREE.activeRoomLimit} active ${roomWord(FREE.activeRoomLimit)} at a time (${PREMIUM.activeRoomLimit} on ${PREMIUM.planName}). ${ACTIVE_ROOM_DEFINITION}`,
       theirs: MENTIMETER_FACTS.activeRooms,
     },
     {
@@ -93,8 +93,8 @@ export default function MentimeterAlternativePage() {
       feature: "Paid pricing model",
       ours: (
         <>
-          One {PREMIUM.planName} plan covers the whole organization (up to {PREMIUM.openRoomLimit}{" "}
-          open {roomWord(PREMIUM.openRoomLimit)}, up to {premiumCap} people per room, custom
+          One {PREMIUM.planName} plan covers the whole organization (up to {PREMIUM.activeRoomLimit}{" "}
+          active {roomWord(PREMIUM.activeRoomLimit)}, up to {premiumCap} people per room, custom
           branding). See <Link href="/pricing">Pricing</Link>.
         </>
       ),
@@ -105,7 +105,7 @@ export default function MentimeterAlternativePage() {
   return (
     <ProductPage
       title={heading}
-      description={`Mentimeter’s free accounts created since 4 November 2026 hide some results until you upgrade. On AskOne ${FREE.planName}, your results stay visible after the session, for ${ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV, with live Q&A, polls, ratings, quizzes and word clouds alongside your own slides or video call, and AI moderation included.`}
+      description={`Mentimeter’s free accounts created since 4 November 2026 hide some results until you upgrade. On AskOne ${FREE.planName}, your results stay visible after the session, until the room is deleted, and export as CSV, with live Q&A, polls, ratings, quizzes and word clouds alongside your own slides or video call, and AI moderation included.`}
       primary={{ href: "/sign-up", label: "Start free" }}
       supporting={supporting}
       closingSupporting={closingSupporting}
@@ -133,7 +133,7 @@ export default function MentimeterAlternativePage() {
         <ReadingText>
           <h2>What changes when you use AskOne instead of Mentimeter</h2>
 
-          <h3>Your results stay visible after the session, for {ORGANIZATION_CLOSED_RETENTION_DAYS} days, and export as CSV on Free</h3>
+          <h3>Your results stay visible after the session, until the room is deleted, and export as CSV on Free</h3>
           <p>
             Mentimeter now has two free plans depending on when you signed up (per Mentimeter&rsquo;s
             help centre, though its public plans page still shows only &ldquo;50&rdquo; participants
@@ -156,12 +156,11 @@ export default function MentimeterAlternativePage() {
             Basic.
           </p>
           <p>
-            AskOne caps {FREE.planName} at {FREE.openRoomLimit} open{" "}
-            {roomWord(FREE.openRoomLimit)} at a time and up to {freeCap} participants per room,
+            AskOne caps {FREE.planName} at {FREE.activeRoomLimit} active{" "}
+            {roomWord(FREE.activeRoomLimit)} at a time and up to {freeCap} participants per room,
             counted per room with no monthly pool. An organization room stays open until an
             administrator closes it. When you close the room, approved and answered questions stay
-            readable in the room for {ORGANIZATION_CLOSED_RETENTION_DAYS} days before automatic
-            deletion, the closed-room Report keeps the question and survey totals (including surveys
+            readable in the room until deletion. {ROOM_RETENTION} The closed-room Report keeps the question and survey totals (including surveys
             kept private from the room), and organization administrators can export the Q&amp;A and
             aggregate survey results as CSV on {FREE.planName} and {PREMIUM.planName}. See the{" "}
             <Link href="/docs/survey-results">survey results guide</Link> and{" "}
@@ -307,7 +306,7 @@ export default function MentimeterAlternativePage() {
         <h3>Can I export poll and word cloud results for free without Mentimeter?</h3>
         <p>
           Yes. On AskOne&rsquo;s {FREE.planName} plan, closed organization rooms keep approved and
-          answered questions readable in the room for {ORGANIZATION_CLOSED_RETENTION_DAYS} days, the
+          answered questions readable in the room until deletion, the
           closed-room Report keeps the question and survey totals, and organization administrators
           can export the Q&amp;A and aggregate survey results as CSV. Mentimeter does not allow
           image, PDF or Excel export on Free.
@@ -331,9 +330,10 @@ export default function MentimeterAlternativePage() {
         <h3>Does AskOne work for classrooms, small colleges or live streams without attendee accounts?</h3>
         <p>
           Yes. Attendees, students or viewers open the room link or scan the QR code in any browser
-          with no sign-up or app download. {FREE.planName} rooms hold up to {freeCap} participants at
-          no cost, and {PREMIUM.planName} scales up to {premiumCap} participants per room and up to{" "}
-          {PREMIUM.openRoomLimit} open {roomWord(PREMIUM.openRoomLimit)} under one organization plan.
+          with no sign-up or app download. {FREE.planName} lets you run {FREE.activeRoomLimit} active{" "}
+          {roomWord(FREE.activeRoomLimit)} at once, with up to {freeCap} participants in each.{" "}
+          {PREMIUM.planName} supports up to {PREMIUM.activeRoomLimit} active {roomWord(PREMIUM.activeRoomLimit)}
+          {" "}and {premiumCap} participants per room under one organization plan.
         </p>
 
         <h3>Does AskOne work in Google Meet, Zoom and Google Slides?</h3>
@@ -347,8 +347,8 @@ export default function MentimeterAlternativePage() {
         <h3>How much does AskOne {PREMIUM.planName} cost compared with Mentimeter Basic and Pro?</h3>
         <p>
           {MENTIMETER_FACTS.faqBasicAndPro} AskOne covers the whole organization under one{" "}
-          {PREMIUM.planName} plan with up to {PREMIUM.openRoomLimit} open{" "}
-          {roomWord(PREMIUM.openRoomLimit)}, up to {premiumCap} participants per room and custom
+          {PREMIUM.planName} plan with up to {PREMIUM.activeRoomLimit} active{" "}
+          {roomWord(PREMIUM.activeRoomLimit)}, up to {premiumCap} participants per room and custom
           branding. See <Link href="/pricing">AskOne pricing</Link> for current rates handled by
           Clerk.
         </p>

@@ -71,6 +71,7 @@ export function ModeratedQuestions({
   emailConfigured,
   aiRejectedQuestions = [],
   aiRejectedCount = 0,
+  roomRejectedCount = aiRejectedCount,
   snapshot = null,
   upNextId = null,
   canModerate,
@@ -87,6 +88,7 @@ export function ModeratedQuestions({
   emailConfigured?: boolean;
   aiRejectedQuestions?: Question[];
   aiRejectedCount?: number;
+  roomRejectedCount?: number;
   snapshot?: string | null;
   upNextId?: string | null;
   canModerate: boolean;
@@ -338,7 +340,7 @@ export function ModeratedQuestions({
   function ban(id: string, participantId: string) {
     startMoving(async () => {
       moveOptimistic({ id, to: "hidden" });
-      const result = await attempt(() => banParticipant(code, participantId));
+      const result = await attempt(() => banParticipant(code, participantId, id));
       if ("error" in result) { setError(result.error); return; }
       setError(null);
       setBannedUntil(result.bannedUntil ?? null);
@@ -416,12 +418,12 @@ export function ModeratedQuestions({
   const banStatus = bannedUntil
     ? <PanelPane><PanelNote><span role="status">Participant banned. They can take part again {banTimeLeft(bannedUntil)}. Their existing questions stay hidden.</span></PanelNote></PanelPane>
     : null;
-  const rejectedBlock = canModerate && !audience && !answeredView && (aiRejectedCount > 0 || rejectedRows.length > 0)
+  const rejectedBlock = canModerate && !audience && !answeredView && (roomRejectedCount > 0 || rejectedRows.length > 0)
     ? <PanelDisclosure title={`Rejected by AI (${aiRejectedCount})`} hint="Only moderators and admins can see this list.">
       <PanelPane actions>
-        <PanelNote>Delete them when you have checked them.</PanelNote>
-        <Btn type="button" variant="danger" size="sm" tap disabled={pending || aiRejectedCount === 0} onClick={() => openDeletion("ai-rejected")}>
-          <Icon glyph={Trash} size={14} /> {aiRejectedCount === 0 ? "Delete all…" : aiRejectedCount === 1 ? "Delete 1…" : `Delete all ${aiRejectedCount}…`}
+        <PanelNote>{roomRejectedCount > aiRejectedCount ? "Deletion includes questions rejected by AI in earlier sessions." : "Delete them when you have checked them."}</PanelNote>
+        <Btn type="button" variant="danger" size="sm" tap disabled={pending || roomRejectedCount === 0} onClick={() => openDeletion("ai-rejected")}>
+          <Icon glyph={Trash} size={14} /> {roomRejectedCount === 0 ? "Delete all…" : roomRejectedCount === 1 ? "Delete 1…" : `Delete all ${roomRejectedCount}…`}
         </Btn>
       </PanelPane>
       {rejectedRows.map(({ question: heldQuestion, minHeight }) => {

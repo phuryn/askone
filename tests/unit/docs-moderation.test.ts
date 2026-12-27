@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import ModerationPage from "@/app/docs/moderation/page";
+import { PlanQuestions } from "@/components/screens/PlanQuestions";
 import { PERMISSIONS_BY_ROLE } from "@/lib/authz";
 import { MAX_QUESTION_ANSWER } from "@/lib/limits";
 import { aiSwitchCopy, MODERATION_CHOICES, NAME_MODERATION_REFUSAL, NAME_MODERATION_SANCTION } from "@/lib/moderation-copy";
@@ -33,6 +34,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Moderate", source("src/lib/room-copy.ts")],
   ["Audience view", HOST_ROOM],
   ["Answered", HOST_ROOM],
+  ["Move to the current session", source("src/components/screens/EarlierQuestions.tsx")],
   ["Edit comment", MODERATED_QUESTIONS],
   ["From the host", QUESTION_ANSWER],
   ["Save comment", QUESTION_ANSWER],
@@ -115,19 +117,22 @@ describe("the Moderation guide describes the AI the way the product does", () =>
     expect(guide).toContain("It never judges whether a question is on topic.");
   });
 
-  it("makes the plan claim the public offer makes, in its words", () => {
-    expect(guide).toContain("included on every plan, within fair use");
-    expect(source("src/components/screens/PlanSummary.tsx")).toContain("AI moderation is included on every plan, within fair use.");
-    // The daily allowances are never product copy (`AGENTS.md § 2.6`): no
-    // sentence about the allowance or fair use may carry a number.
-    const allowance = guide.split(/(?<=[.!?])\s+/).filter(sentence => /allowance|fair use/.test(sentence));
-    expect(allowance.length).toBeGreaterThan(0);
-    for (const sentence of allowance) expect(sentence).not.toMatch(/\d/);
+  it("agrees with the pricing answers on AI availability and fair use", () => {
+    for (const copy of [guide, text(markup(PlanQuestions))]) {
+      const sentences = copy.split(/(?<=[.!?])\s+/);
+      const fairUse = sentences.find(sentence => /AI moderation/i.test(sentence) && /fair use/i.test(sentence));
+      expect(fairUse).toMatch(/every plan/i);
+      expect(fairUse).toMatch(/includ/i);
+      // The daily allowances are never product copy (`AGENTS.md § 2.6`).
+      for (const sentence of sentences.filter(line => /allowance|fair use/i.test(line))) {
+        expect(sentence).not.toMatch(/\d/);
+      }
+    }
   });
 
   it("describes a mode change the way the confirmation does", () => {
     expect(ROOM_MODERATION).toContain("become visible to everyone, including on the projector");
-    expect(guide).toContain("becomes visible to everyone at once, including on the projector");
+    expect(guide).toContain("every question waiting for review in this session becomes visible to everyone at once, including on the projector");
     expect(ROOM_MODERATION).toContain("aiSwitchCopy(confirmation.aiCount ?? 0)");
     expect(aiSwitchCopy(2)).toContain("review the 2 questions waiting for you, and every new question");
     expect(guide).toContain("reviews new questions and the waiting questions named in the confirmation");

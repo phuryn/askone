@@ -191,12 +191,11 @@ describe("the Meet guide's facts come from their sources", () => {
 describe("the Meet guide agrees with the privacy policy", () => {
   const privacy = text(markup(PrivacyPage));
 
-  it("makes the privacy policy's organization-room promise in the privacy policy's words", () => {
-    const statement = (page: string) => [...page.matchAll(/<p data-retention="organization">([\s\S]*?)<\/p>/g)].map(match => match[1]);
-    const ours = statement(html);
-    expect(ours).toHaveLength(1);
-    expect(statement(markup(PrivacyPage))).toEqual(ours);
-    expect(guide).toContain(`${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes`);
+  it("shares the base deletion rule and leaves the schedule detail to the policy", () => {
+    const rule = `A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`;
+    expect(guide).toContain(rule);
+    expect(privacy).toContain(rule);
+    expect(guide).not.toContain("later session scheduled");
     expect(guide).not.toMatch(/not running yet/);
     expect(privacy).not.toMatch(/not running yet/);
   });

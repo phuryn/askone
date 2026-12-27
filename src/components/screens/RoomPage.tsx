@@ -13,6 +13,7 @@ import {
   EmptyFine,
   EmptyTitle,
   Feed,
+  FeedInset,
   Field,
   FieldError,
   FieldInput,
@@ -21,11 +22,16 @@ import {
   FieldCount,
   FieldYou,
   Icon,
+  Label,
+  Panel,
+  PanelNote,
   PanelPane,
+  PanelTitle,
   QRow,
   RoomHead,
   RoomViews,
   Screen,
+  Stack,
   Tab,
   TabLink,
   Tabs,
@@ -38,24 +44,27 @@ import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, pr
   prepareParticipation, readParticipantRoom, readParticipantWaiting, type ParticipantResult } from "@/lib/participant-call";
 import { mergeRoomFeed, mergeWaitingState, type AudienceRoomView } from "@/lib/room-feed";
 import { fetchRoomFeed, useRefreshMissingRoom, useRoomPoll } from "./use-room-poll";
+import { openingChanged, openingDelay } from "./use-wall-session-refresh";
 import { EmbedControls } from "./EmbedSession";
 import type { EmbedVendor } from "@/lib/embed";
 import { LiveRoomBrand } from "./LiveRoomBrand";
 import { FeedPages } from "./FeedPages";
-import { questionFeedHref, rankBefore, takesRank, type FeedOptions, type PublicFeedView } from "@/lib/feed";
+import { questionFeedHref, rankBefore, takesRank, type FeedOptions, type PhoneFeedView, type PublicFeedView } from "@/lib/feed";
 import { banTimeLeft } from "@/lib/ban";
 import { questionPinLabel, rankQuestions } from "@/lib/question-order";
 import { AnsweredQuestion, QuestionAge, QuestionAgeClock } from "./QuestionAge";
 import { actionsInFlight, attempt } from "@/lib/action-call";
 import { MAX_DISPLAY_NAME, MAX_QUESTION } from "@/lib/limits";
-import type { Question, PublicRoom, RoomFollowMode } from "@/lib/rooms";
-import { formatRoomStarts } from "@/lib/room-schedule";
+import type { EarlierPage, Question, PublicRoom, RoomFollowMode } from "@/lib/rooms";
+import { EarlierQuestions } from "./EarlierQuestions";
+import { formatRoomStarts, sessionDisplayTime } from "@/lib/room-schedule";
 import type { PublicSurvey } from "@/lib/surveys";
 import { AudienceSurvey } from "./AudienceSurvey";
 import { displayName, questionBody, surveyAnswer, wordCloudAnswer } from "@/lib/validation";
 import { cleanVisibleText } from "@/lib/visible-text";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { nameModerationBlockedMessage } from "@/lib/moderation-copy";
+import { useDeviceZone } from "./useDeviceZone";
 
 /** Screen 2 · the participant's room page. Phone-first; the desktop rendering
  *  is a widened phone.
@@ -73,7 +82,7 @@ export function RoomPage(props: {
   basePath?: string;
   room: PublicRoom;
   questions: Question[];
-  view: PublicFeedView;
+  view: PhoneFeedView;
   answeredCount: number;
   surveys: PublicSurvey[];
   options: FeedOptions;
@@ -89,17 +98,26 @@ export function RoomPage(props: {
   /** How many of their own questions a moderator has not reached yet. */
   waitingOnModeration: number;
   initialFeed?: AudienceRoomView;
+  opening?: { startsAt: string } | null;
+  earlier?: EarlierPage;
   followMode?: RoomFollowMode;
   brandNonce?: string;
   meetingToolbar?: { vendor: EmbedVendor; origin: string };
 }) {
   const { code, view, options, initialFeed, brandNonce, meetingToolbar, embed = false, basePath, demo = false } = props;
+  const earlierView = view === "earlier";
+  const feedView: PublicFeedView = view === "answered" ? "answered" : "audience";
   const [local, setLocal] = useState<{ initial: AudienceRoomView; snapshot: AudienceRoomView }>();
   const current = local?.initial === initialFeed ? local?.snapshot ?? initialFeed : initialFeed;
   const { room, questions, surveys, answeredCount, visitorName, hasVisitorCookie, banned, banExpiresAt,
     nameBlockedUntil, waitingOnModeration, nextCursor } = current ?? props;
   // Closed rooms remain readable and allow a returning follower to stop.
   const open = room.status === "open";
+  const scheduledAt = props.opening?.startsAt;
+  const deviceZone = useDeviceZone();
+  const waiting = !open && props.opening;
+  const waitingDate = waiting && deviceZone
+    ? sessionDisplayTime(waiting.startsAt, deviceZone) : null;
   const logoKey = room.branded ? room.logoKey : null;
   const showPromotions = !room.branded && !demo;
   const base = basePath ?? `/r/${code}`;
@@ -113,13 +131,30 @@ export function RoomPage(props: {
   const [opening, startOpening] = useTransition();
   const reload = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recovery = useRef<{ code: string; ask: boolean } | null>(null);
-  const selection = { ...options, view };
+  const selection = { ...options, view: feedView };
   const pollKey = questionFeedHref(base, options, view);
   const paused = asking || voting || namingPending || answering || opening;
   useEffect(() => () => {
     if (reload.current) clearTimeout(reload.current);
     reload.current = null;
   }, [initialFeed]);
+  // The shared poll only reads. At the saved instant, refresh the ordinary
+  // page so it can check the schedule and produce a cookie-aware open view.
+  useEffect(() => {
+    if (!scheduledAt || !initialFeed) return;
+    const due = Date.now() + openingDelay(scheduledAt, initialFeed.readAt);
+    let timer: ReturnType<typeof setTimeout>;
+    function check() {
+      const delay = due - Date.now();
+      if (delay <= 0 && document.visibilityState === "visible" && !actionsInFlight()) {
+        startOpening(() => router.refresh());
+        return;
+      }
+      timer = setTimeout(check, delay > 0 ? Math.min(delay, 2_147_483_647) : 1000);
+    }
+    check();
+    return () => clearTimeout(timer);
+  }, [router, scheduledAt, initialFeed]);
 
   function applyReceipt(result: { state?: AudienceRoomView | null }) {
     const snapshot = result.state;
@@ -167,24 +202,30 @@ export function RoomPage(props: {
       if (!next || signal.aborted || actionsInFlight()) return;
       refreshMissingRoom(next);
       if (next === "missing" || next.readAt <= current.readAt) return;
-      if ((!open && next.feed.room.status === "open") || (banned && banExpiresAt && Date.parse(banExpiresAt) <= Date.now())) {
+      if ((!open && next.feed.room.status === "open") || (room.sessionStartedAt !== next.feed.room.sessionStartedAt)
+        || (!embed && !demo && openingChanged(scheduledAt, next.feed.room.nextAutoOpenAt))
+        || (banned && banExpiresAt && Date.parse(banExpiresAt) <= Date.now())) {
         // A newly opened page needs its normal cookie-aware render. Spread
         // these one-time renders even when a whole room sees open together.
         reload.current = setTimeout(() => {
           reload.current = null;
-          if (document.visibilityState === "visible" && !actionsInFlight()) startOpening(() => router.refresh());
+          if (document.visibilityState === "visible" && !actionsInFlight()) startOpening(() => {
+            if (!earlierView && options.cursor && room.sessionStartedAt !== next.feed.room.sessionStartedAt) {
+              router.replace(questionFeedHref(base, { ...options, cursor: null }, view), { scroll: false });
+            } else router.refresh();
+          });
         }, Math.random() * 2000);
         return;
       }
       setLocal(previous => {
         const last = previous?.initial === initialFeed ? previous.snapshot : initialFeed;
-        return { initial: initialFeed, snapshot: mergeRoomFeed(last, next, options, view) };
+        return { initial: initialFeed, snapshot: mergeRoomFeed(last, next, options, feedView) };
       });
   });
-  useRoomPoll(pollKey, !!current && !!options.cursor && !banned, paused, async () => {
+  useRoomPoll(pollKey, !!current && !earlierView && !!options.cursor && !banned, paused, async () => {
     if (!reload.current && recovery.current?.code !== code) startOpening(() => router.refresh());
   }, 30_000);
-  useRoomPoll(pollKey, !!current && open && !banned && waitingOnModeration > 0, paused, async signal => {
+  useRoomPoll(pollKey, !!current && !earlierView && open && !banned && waitingOnModeration > 0, paused, async signal => {
     if (!initialFeed || reload.current || recovery.current?.code === code) return;
     const state = await readParticipantWaiting(code, embed, signal);
     if (!state || signal.aborted || actionsInFlight()) return;
@@ -421,16 +462,28 @@ export function RoomPage(props: {
   }
 
   let rank = rankBefore(options.cursor);
+  const waitingCard = waiting && <FeedInset><Panel><PanelPane><Stack gap="var(--s-2)">
+    <Label>Next session</Label>
+    <PanelTitle>{waitingDate ? <time dateTime={waiting.startsAt}>{waitingDate}</time> : "The room opens at the scheduled time"}</PanelTitle>
+    <PanelNote>The room opens by itself then, at this same link.
+      {room.status === "closed" && " Until then you can read the last session’s questions."}</PanelNote>
+  </Stack></PanelPane></Panel></FeedInset>;
+  const waitingField = waiting && <Field
+    input={<FieldInput value="" readOnly disabled aria-label="Ask a question"
+      placeholder={waitingDate ? `Asking opens ${waitingDate}` : "Asking opens at the scheduled time"} />}
+    send={<FieldSend disabled>{QUESTION_CONTROLS.ask}</FieldSend>}
+    meta={room.status === "closed" && <span>Between sessions · the last session’s questions stay here to read</span>}
+  />;
 
   if (room.status === "prepared") {
     const starts = formatRoomStarts(room.startsAt, room.startsTz);
     return (
       <>{roomChrome}<Screen participant compact={embed} meeting={embed} branded={room.branded} demo={demo} offer={offer}>
         <RoomHead name={room.name} live={false} stats={[]} logoKey={logoKey} />
-        <Empty center middle>
+        {waiting ? <>{waitingCard}{waitingField}</> : <Empty center middle>
           <EmptyTitle small>This room hasn&apos;t opened yet</EmptyTitle>
           {starts && <EmptyBody small>{starts}</EmptyBody>}
-        </Empty>
+        </Empty>}
       </Screen></>
     );
   }
@@ -502,19 +555,20 @@ export function RoomPage(props: {
         ]}
       >
       </RoomHead>
+      {waitingCard}
 
-      {optimisticSurveys.map(survey => <AudienceSurvey key={survey.id} survey={survey} pending={answeringIds.has(survey.id)}
+      {!earlierView && optimisticSurveys.map(survey => <AudienceSurvey key={survey.id} survey={survey} pending={answeringIds.has(survey.id)}
         roomOpen={open} answer={(optionIds) => answer(survey, optionIds)} answerText={(text) => answerText(survey, text)}
         error={surveyErrors[survey.id] ?? null}
         promotion={showPromotions && survey.id === offeredSurveyId ? <SurveyOffer meeting={embed} variant={offer} /> : undefined} />)}
-      {Object.entries(surveyErrors).filter(([id]) => !optimisticSurveys.some(survey => survey.id === id)).map(([id, message]) => <PanelPane key={id}>
+      {!earlierView && Object.entries(surveyErrors).filter(([id]) => !optimisticSurveys.some(survey => survey.id === id)).map(([id, message]) => <PanelPane key={id}>
         <span role="alert"><FieldError>{message}</FieldError></span>
       </PanelPane>)}
 
       <RoomViews>
         <TabsNavigation label="Question view">
-          <TabLink selected={!answeredView}
-            href={questionFeedHref(base, { ...options, cursor: answeredView ? null : options.cursor }, "audience")}>
+          <TabLink selected={view === "audience"}
+            href={questionFeedHref(base, { ...options, cursor: view === "audience" ? options.cursor : null }, "audience")}>
             {/* A closed room is not live (owner, `2026-11-07`, call 2). */}
             {open ? "Live" : "Questions"}
           </TabLink>
@@ -522,10 +576,14 @@ export function RoomPage(props: {
             href={questionFeedHref(base, { ...options, cursor: answeredView ? options.cursor : null }, "answered")}>
             Answered ({answeredCount})
           </TabLink>
+          {!!props.earlier?.questionCount && <TabLink selected={earlierView} prefetch={false}
+            href={questionFeedHref(base, { ...options, cursor: earlierView ? options.cursor : null }, "earlier")}>
+            Earlier ({props.earlier.questionCount})
+          </TabLink>}
         </TabsNavigation>
       </RoomViews>
 
-      {ranked.length > 0 && (
+      {!earlierView && ranked.length > 0 && (
         <Tabs>
           <Tab selected={tab === "top"} onClick={() => setTab("top")}>
             Top
@@ -536,7 +594,8 @@ export function RoomPage(props: {
         </Tabs>
       )}
 
-      <QuestionAgeClock><Feed>
+      {earlierView ? <Feed><EarlierQuestions page={props.earlier} zone={deviceZone} /></Feed>
+        : <QuestionAgeClock><Feed>
         {!firstMine && follow}
         {ranked.length === 0 ? (
           <Empty center>
@@ -568,13 +627,13 @@ export function RoomPage(props: {
                 sentence does, and this one is false wherever the title's was.
                 (`2026-09-17`, reading the code after the sweep.) */}
             <EmptyTitle small>{answeredView ? "No answered questions yet." : "The queue is empty."}</EmptyTitle>
-            <EmptyBody small>
+            {(answeredView || !waiting) && <EmptyBody small>
               {answeredView
                 ? "Questions the host has marked answered appear here."
                 : open
                 ? "Ask a question. The room votes, the list re-ranks, and the top one is what the host takes next."
                 : "This room is closed. Asking and voting are off."}
-            </EmptyBody>
+            </EmptyBody>}
           </Empty>
         ) : (
           ranked.map((q) => {
@@ -631,10 +690,10 @@ export function RoomPage(props: {
             );
           })
         )}
-      </Feed></QuestionAgeClock>
-      <FeedPages base={base} cursor={options.cursor} nextCursor={nextCursor} sort={tab} view={view} />
+      </Feed></QuestionAgeClock>}
+      <FeedPages base={base} cursor={options.cursor} nextCursor={earlierView ? props.earlier?.nextCursor ?? null : nextCursor} sort={tab} view={view} />
 
-      {!open ? (
+      {!earlierView && (!open ? waitingField || (
         <Field
           input={
             <FieldInput
@@ -729,7 +788,7 @@ export function RoomPage(props: {
             </span>
           )}
         />
-      )}
+      ))}
     </Screen></>
   );
 }

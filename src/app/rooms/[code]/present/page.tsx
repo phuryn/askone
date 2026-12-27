@@ -6,7 +6,7 @@ import { resolvePresenter } from "@/lib/presenter";
 import { joinCode } from "@/lib/qr";
 import { requestOrigin } from "@/lib/request";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
-import { presenterSnapshot } from "@/lib/rooms";
+import { openScheduledRoom, presenterSnapshot } from "@/lib/rooms";
 
 export const metadata = { title: "Projector", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -14,7 +14,9 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ code: string }> };
 const readWall = cache(async (code: string) => {
   const presenter = await resolvePresenter(code);
-  return presenter ? presenterSnapshot(presenter.room.code, presenter.room.id) : null;
+  if (!presenter) return null;
+  await openScheduledRoom(presenter);
+  return presenterSnapshot(presenter.room.code, presenter.room.id);
 });
 
 export async function generateViewport({ params }: Props) {

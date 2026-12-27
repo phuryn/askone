@@ -10,7 +10,7 @@ vi.mock("@/lib/db", () => ({ db: () => ({ from: mocks.from, rpc: mocks.rpc }) })
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
 import { GET as questions } from "@/app/rooms/[code]/export/route";
 import { GET as surveys } from "@/app/rooms/[code]/export/surveys/route";
-import { CSV_HEADER, SURVEYS_CSV_HEADER } from "@/lib/export";
+import { SESSION_CSV_HEADER, SURVEYS_CSV_HEADER } from "@/lib/export";
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
 const caller = { userId: "user-a", orgId: "org-a", orgRole: "org:admin" };
 const room = { id: "room-a", code: "ABC123", name: "Product office hours" };
@@ -59,7 +59,7 @@ describe.each([["questions", questions], ["surveys", surveys]] as const)("%s CSV
     const response = await get(handler);
     const filename = `askone-ABC123${slug}${kind === "surveys" ? "-surveys" : ""}.csv`;
     expect(response.headers.get("Content-Disposition")).toBe(`attachment; filename="${filename}"; filename*=UTF-8''${filename}`);
-    expect(await response.text()).toBe(kind === "surveys" ? SURVEYS_CSV_HEADER : CSV_HEADER);
+    expect(await response.text()).toBe(kind === "surveys" ? SURVEYS_CSV_HEADER : SESSION_CSV_HEADER);
   });
 });
 

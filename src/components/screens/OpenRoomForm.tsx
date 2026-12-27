@@ -4,20 +4,23 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Plus } from "lucide-react";
 import { openRoom, type OpenRoomState } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
-import { Btn, Choice, ChoiceMore, Choices, Cluster, Field, FieldDateTime, FieldError, FieldGroup, FieldLine, Icon, Label, Overlay, PageHead, PanelTitle, type OverlayHandle } from "@/components/kit";
+import { Btn, Choice, ChoiceMore, Choices, Cluster, Field, FieldDateTime, FieldGroup, FieldLine, Icon, Label, Overlay, PageHead, PanelTitle, type OverlayHandle } from "@/components/kit";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { MAX_PREPARED_ROOMS, MAX_ROOM_NAME } from "@/lib/limits";
+import { FREE } from "@/lib/plan";
 import { ORGANIZATION_FIELD } from "@/lib/organization-binding";
 import { roomRequestKey } from "@/lib/room-request";
 import { roomName, roomSchedule } from "@/lib/validation";
 import type { ModerationMode } from "@/lib/rooms";
 import { ROOM_LABELS } from "@/lib/room-copy";
+import { ActiveRoomNotice, useOpeningNotice } from "./ActiveRoomNotice";
+import { activeRoomAllowance, ACTIVE_ROOM_DEFINITION, UPCOMING_HINT } from "@/lib/room-schedule";
 import { AnswersByEmailCheck } from "./AnswerEmailControls";
 
 /** The same attempt keeps its request id after an uncertain response. Changing
  * any field (including intent or organization) starts a fresh attempt; SQL owns
  * both quotas. */
-type OpenRoomFormProps = { organization: string; disabled?: boolean; preparedDisabled?: boolean; limit?: number; lastAnswersByEmail?: boolean };
+type OpenRoomFormProps = { organization: string; preparedDisabled?: boolean; limit?: number; lastAnswersByEmail?: boolean };
 
 /** Keeps the form bound to the organization its draft and request id belong to
  *  across refreshes — whether the dialog is open or closed — so an A→B→A switch
@@ -33,8 +36,7 @@ export function nextNewRoomBinding(
 ): OpenRoomFormProps {
   if (!current) return incoming;
   if (current.organization === incoming.organization) {
-    return current.disabled === incoming.disabled
-      && current.preparedDisabled === incoming.preparedDisabled
+    return current.preparedDisabled === incoming.preparedDisabled
       && current.limit === incoming.limit
       && current.lastAnswersByEmail === incoming.lastAnswersByEmail
       ? current
@@ -53,7 +55,7 @@ export function nextNewRoomBinding(
  * clean; an already-open dialog stays mounted until closed even if `canManage`
  * flips behind it; while a create is in flight nothing but the form's own
  * outcome closes it. */
-export function NewRoom({ actions, fallback, canManage = true, organization, disabled, preparedDisabled, limit, lastAnswersByEmail, startNew }: OpenRoomFormProps & {
+export function NewRoom({ actions, fallback, canManage = true, organization, preparedDisabled, limit, lastAnswersByEmail, startNew }: OpenRoomFormProps & {
   startNew?: boolean;
   actions?: ReactNode;
   fallback?: ReactNode;
@@ -61,7 +63,7 @@ export function NewRoom({ actions, fallback, canManage = true, organization, dis
 }) {
   const [shown, setShown] = useState(canManage && !!startNew);
   const [pending, setPending] = useState(false);
-  const incoming: OpenRoomFormProps = { organization, disabled, preparedDisabled, limit, lastAnswersByEmail };
+  const incoming: OpenRoomFormProps = { organization, preparedDisabled, limit, lastAnswersByEmail };
   const mountForm = canManage || shown;
   const [bound, setBound] = useState<OpenRoomFormProps | null>(() => mountForm ? incoming : null);
   const next = mountForm ? nextNewRoomBinding(bound, incoming, false) : null;
@@ -95,12 +97,13 @@ export function enterSubmits(wanted: "open" | "prepare", defaultIntent: "open" |
   return !(wanted === "prepare" && defaultIntent === "open");
 }
 
-export function OpenRoomForm({ organization, disabled, preparedDisabled = false, limit = 1, lastAnswersByEmail, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
+export function OpenRoomForm({ organization, preparedDisabled = false, limit = FREE.activeRoomLimit, lastAnswersByEmail, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
   onClose?: () => void;
   /** Runs after the server confirmed the room; the dialog closes on it. */
   onCreated?: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
+  const announce = useOpeningNotice();
   const [boundOrganization] = useState(organization);
   const request = useRef<{ key: string; id: string } | null>(null);
   const created = useRef(false);
@@ -113,17 +116,11 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
   const [emailDraft, setEmailDraft] = useState<boolean>();
   const [startsAt, setStartsAt] = useState("");
   const reasonId = useId();
-  // Supplying Starts makes saving the default; otherwise opening is. When the
-  // plan's quota refuses that default and the other action still works, the
-  // available one leads instead: it is the primary and Enter's target, and the
-  // refused one follows as a disabled secondary with its reason beside it. A
-  // refused primary beside a ghost that works made the one action left look
-  // like the lesser one (design review `2026-11-06`). Both refused: the
-  // default keeps the lead, disabled, which is what a disabled primary is for.
-  const unavailable = (mode: "open" | "prepare") => mode === "open" ? Boolean(disabled) : preparedDisabled;
+  // Only the prepared-room cap disables a button. A host who frees an active
+  // slot in another tab can immediately retry the same draft here.
+  const unavailable = (mode: "open" | "prepare") => mode === "prepare" && preparedDisabled;
   const wanted = startsAt ? "prepare" : "open";
-  const other = wanted === "open" ? "prepare" : "open";
-  const defaultIntent = unavailable(wanted) && !unavailable(other) ? other : wanted;
+  const defaultIntent = unavailable(wanted) ? "open" : wanted;
   const enterBlocked = !enterSubmits(wanted, defaultIntent);
   const [state, formAction, pending] = useActionState<OpenRoomState, FormData>(
     async (previous, form) => {
@@ -173,13 +170,11 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
   useEffect(() => {
     if (!pending && created.current) {
       created.current = false;
+      if (state.openingNotice) announce(state.openingNotice);
       onCreated?.();
     }
-  }, [pending, state, onCreated]);
+  }, [pending, state, onCreated, announce]);
   useEffect(() => () => onPendingChange?.(false), [onPendingChange]);
-  const openLimit = limit === 1
-    ? "Close the open room first — Free is one room at a time"
-    : `Close a room first — your plan allows ${limit} open at once`;
   const preparedLimit = `All ${MAX_PREPARED_ROOMS} upcoming slots are in use. Open or delete an upcoming room first`;
   const order = defaultIntent === "prepare" ? ["prepare", "open"] as const : ["open", "prepare"] as const;
   const button = (mode: "open" | "prepare") => <Btn key={mode} type="submit" data-intent={mode} formNoValidate={mode === "open"}
@@ -212,7 +207,8 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
         <FieldDateTime label="Starts (optional)" name="startsAt" value={startsAt} onChange={(e) => setStartsAt(e.target.value)}
           disabled={pending}
           hint={preparedDisabled ? "A start time needs Save as upcoming."
-            : "Adding a start time makes Save as upcoming the default. The room will not open automatically."} />
+            : UPCOMING_HINT} />
+        <span className="field__hint">{activeRoomAllowance(limit)} {ACTIVE_ROOM_DEFINITION}</span>
         <div className="field__group">
           <Label>Moderation</Label>
           {/* Same three sentences as the room's own console, from one module.
@@ -243,12 +239,12 @@ export function OpenRoomForm({ organization, disabled, preparedDisabled = false,
         {onClose && <Btn type="button" variant="ghost" tap disabled={pending} onClick={onClose}>Cancel</Btn>}
         {order.filter(unavailable).map(mode => <Cluster key={mode}>
           {button(mode)}
-          <span className="field__hint" id={`${reasonId}-${mode}`}>{mode === "open" ? openLimit : preparedLimit}.</span>
+          <span className="field__hint" id={`${reasonId}-${mode}`}>{preparedLimit}.</span>
         </Cluster>)}
       </Cluster>}
       meta={<>
         {pending && <span role="status">Saving room…</span>}
-        {state.error && <FieldError>{state.error}</FieldError>}
+        {state.error && <ActiveRoomNotice error={state.error} rooms={state.activeRooms} pending={pending} onRelease="submit" />}
       </>}
     />
   );

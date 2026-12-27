@@ -13,7 +13,9 @@ vi.mock("@/lib/participant-call", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
+import { EarlierQuestions } from "@/components/screens/EarlierQuestions";
 import { ModeratedQuestions } from "@/components/screens/ModeratedQuestions";
+import { QuestionAnswer } from "@/components/screens/QuestionAnswer";
 import { ProjectorScreen, projectorQuestions } from "@/components/screens/ProjectorScreen";
 import { RoomPage } from "@/components/screens/RoomPage";
 import type { PublicRoom, Question } from "@/lib/rooms";
@@ -82,6 +84,26 @@ describe("host question comments", () => {
     expect(retained).toContain("Keep this visible while it waits.");
     expect(retained).toContain("From the host");
     expect(retained).not.toMatch(/ Comment<\/button>| Edit comment<\/button>/);
+  });
+
+  it.each(["pending", "approved", "answered"] as const)("offers Comment on a marked %s Earlier question without a status change", status => {
+    const q = question({ status });
+    const answered = status === "answered";
+    const row = (emailWaiting: boolean, canModerate = true) => renderToStaticMarkup(createElement(EarlierQuestions, {
+      zone: null, moderate: canModerate ? { code: room.code, organization: "org-a", currentSessionId: "current" } : undefined,
+      page: { questionCount: 1, nextCursor: null, groups: [{ sessionId: "past", startedAt: q.createdAt,
+        questionCount: 1, answered: Number(answered), questions: [{ ...q, emailWaiting }] }] },
+    }));
+    expect(row(true)).toContain(" Comment</button>");
+    expect(row(false)).not.toContain(" Comment</button>");
+    expect(row(true, false)).not.toContain(" Comment</button>");
+    expect(row(true, false)).not.toContain("Move to the current session");
+    const editor = renderToStaticMarkup(createElement(QuestionAnswer, { code: room.code, questionId: q.id,
+      body: null, editing: true, earlier: true, currentStatus: status, answered }));
+    expect(editor).toContain(status === "pending" ? "Their question stays private."
+      : "Readers can see this comment beside the question in Earlier.");
+    expect(editor).toContain("Save comment");
+    expect(editor).not.toContain("Save and mark answered");
   });
 
   it("uses a labelled comment action instead of an Answer label or pencil", () => {

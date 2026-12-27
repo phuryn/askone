@@ -160,16 +160,11 @@ describe("the Zoom guide covers what the listing promises", () => {
 describe("the Zoom guide agrees with the privacy policy about retention", () => {
   const privacy = rendered(PrivacyPage);
 
-  it("makes the privacy policy's organization-room promise in the privacy policy's words", () => {
-    // A promise made twice in two wordings is two promises, and they drift
-    // (`AGENTS.md § 1.6`, the /terms and /privacy pair). Both pages render the
-    // one shared statement; its number is held to the SQL in
-    // `organization-retention.test.ts`.
-    const statement = (html: string) => [...html.matchAll(/<p data-retention="organization">([\s\S]*?)<\/p>/g)].map(match => match[1]);
-    const ours = statement(renderToStaticMarkup(createElement(ZoomDocsPage)));
-    expect(ours).toHaveLength(1);
-    expect(statement(renderToStaticMarkup(createElement(PrivacyPage)))).toEqual(ours);
-    expect(guide).toContain(`${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes`);
+  it("shares the base deletion rule and leaves the schedule detail to the policy", () => {
+    const rule = `A closed room is deleted automatically ${ORGANIZATION_CLOSED_RETENTION_DAYS} days after it closes.`;
+    expect(guide).toContain(rule);
+    expect(privacy).toContain(rule);
+    expect(guide).not.toContain("later session scheduled");
     expect(guide).not.toMatch(/not running yet/);
     expect(privacy).not.toMatch(/not running yet/);
   });

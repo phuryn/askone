@@ -1,3 +1,5 @@
+import { FREE, PREMIUM } from "@/lib/plan";
+import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Prose, ProseBox, ProseMeta } from "@/components/kit";
@@ -86,7 +88,7 @@ export default function TermsPage() {
           Policy. Your Zoom, Google or ChatGPT identity lets you find your temporary rooms again; it does not give you an AskOne
           membership. Choose {ZOOM_KEEP_ACTION}, create an account or sign in, choose an
           organization you may manage, and confirm to retain them there. Keeping moves all your remaining rooms, including closed ones;
-          if the organization is at its open-room limit, an incoming open room will be closed.
+          if the organization is at its active room limit, an incoming open room will be closed.
         </p>
 
         <h2>3. Your content</h2>
@@ -158,13 +160,14 @@ export default function TermsPage() {
         </ul>
 
         <h2>6. Plans and payment</h2>
+        <p>{ACTIVE_ROOM_DEFINITION} Each room counts once. If you downgrade, existing rooms keep their schedules and can still open.</p>
         <ul>
           <li>
-            The Free plan allows <strong>one open room at a time and up to 100 participants</strong>{" "}
-            in it. No card is required, and it does not expire.
+            The Free plan allows <strong>{FREE.activeRoomLimit} active rooms at a time and up to {FREE.participantCap} participants</strong>{" "}
+            in each. No card is required, and it does not expire.
           </li>
           <li>
-            The Premium plan allows <strong>up to 10 rooms open at once and up to 1,000
+            The Premium plan allows <strong>up to {PREMIUM.activeRoomLimit} active rooms at a time and up to {PREMIUM.participantCap.toLocaleString("en-US")}
             participants</strong> per room.
           </li>
           <li>
@@ -200,7 +203,7 @@ export default function TermsPage() {
           happens afterwards, and to rooms started without an account, is below; the detail is in the{" "}
           <Link href="/privacy">Privacy Policy</Link>.
         </p>
-        <OrganizationRetention />
+        <OrganizationRetention legal />
         <ZoomRetention />
 
         <h2>8. Availability</h2>

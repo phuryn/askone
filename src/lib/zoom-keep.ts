@@ -36,13 +36,13 @@ export async function previewZoomKeep(ticket: string): Promise<ZoomKeepPreview> 
     .eq("token_hash", hash).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (source.error) throw source.error;
   if (!source.data) throw new ZoomKeepUnavailable("invalid_keep_ticket");
-  const [rooms, open] = await Promise.all([
+  const [rooms, active] = await Promise.all([
     db().from("rooms").select("code,name,status,opened_at,closed_at,questionTotals:questions!questions_room_id_fkey(count)")
       .eq("workspace_id", source.data.workspace_id).order("opened_at", { ascending: false }).order("id"),
-    db().from("rooms").select("id", { count: "exact", head: true }).eq("workspace_id", target.workspace.id).eq("status", "open"),
+    db().rpc("active_rooms", { p_workspace_id: target.workspace.id }, { count: "exact", head: true }),
   ]);
   if (rooms.error) throw rooms.error;
-  if (open.error) throw open.error;
+  if (active.error) throw active.error;
   // SQL runs expiry at confirmation. Preview mirrors it without mutating data
   // from a member GET; a scheduled expiry between the two may reduce this set.
   const now = Date.now();
@@ -53,7 +53,7 @@ export async function previewZoomKeep(ticket: string): Promise<ZoomKeepPreview> 
   return { roomCount: surviving.length,
     rooms: surviving.map(r => ({ code: r.code, name: r.name, questionCount: r.questionTotals[0]?.count ?? 0 })),
     openRoomCode: live?.code ?? null,
-    willCloseOpenRoom: !!live && (open.count ?? 0) >= target.entitlements.openRoomLimit };
+    willCloseOpenRoom: !!live && (active.count ?? 0) >= target.entitlements.activeRoomLimit };
 }
 
 const keptSchema = z.object({ moved: z.number().int().nonnegative(), closedCode: z.string().nullable() });
@@ -64,7 +64,7 @@ export async function keepZoomRooms(ticket: string, expectedWorkspaceId?: string
   const hash = hashZoomKeepTicket(ticket);
   if (!hash) throw new ZoomKeepUnavailable("invalid_keep_ticket");
   const { data, error } = await db().rpc("keep_zoom_rooms", {
-    p_ticket_hash: hash, p_workspace_id: target.workspace.id, p_open_limit: target.entitlements.openRoomLimit,
+    p_ticket_hash: hash, p_workspace_id: target.workspace.id, p_open_limit: target.entitlements.activeRoomLimit,
   });
   if (error?.code === "PT404") throw new ZoomKeepUnavailable("invalid_keep_ticket");
   if (error) throw error;

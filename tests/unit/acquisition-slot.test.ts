@@ -14,7 +14,7 @@ vi.mock("@/lib/participant-call", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
-import { PlanSummary } from "@/components/screens/PlanSummary";
+import { PlanQuestions } from "@/components/screens/PlanQuestions";
 import { ROOM_OFFER, ROOM_OFFER_APPS, RoomBrand } from "@/components/kit/RoomBrand";
 import { RoomPage } from "@/components/screens/RoomPage";
 import type { PublicRoom } from "@/lib/rooms";
@@ -268,16 +268,16 @@ describe("the closed room and the survey invitation", () => {
   });
 });
 
-describe("one wording for the three surfaces that carry it", () => {
+describe("the public invitation and its footer slot", () => {
   const kit = parse(readFileSync(new URL("../../design/kit.css", import.meta.url), "utf8"));
 
-  it("sells the absence of the line in the words the line actually says", () => {
-    // The K1 receipt: moving the paid logo made four sentences false and the
-    // fourth was this one, because a marketing string is the surface no test
-    // pins. It is pinned now — the summary quotes the constant, so a reworded
-    // offer moves this sentence with it instead of leaving a paying customer
-    // looking for a line that no longer reads that way.
-    expect(renderToStaticMarkup(createElement(PlanSummary))).toContain("with an AskOne invitation");
+  it("describes the invitation generically on Free and its absence on Premium", () => {
+    const questions = renderToStaticMarkup(createElement(PlanQuestions));
+    const cards = questions.split("</article>").map(card => card.replace(/<[^>]*>/g, " "));
+    expect(cards.find(card => /on Free\?/.test(card))).toMatch(/Free rooms[^.]*audience[^.]*an AskOne invitation/i);
+    expect(cards.find(card => /Premium add\?/.test(card))).toMatch(/rooms you open on Premium[^.]*no AskOne invitations/i);
+    expect(questions).not.toContain(ROOM_OFFER);
+    expect(questions).not.toMatch(/Claude|ChatGPT|plugins/i);
   });
 
   it("keeps the demo and ordinary copy in the same top-edged footer slot", () => {

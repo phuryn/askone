@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { env } from "./env";
-import { HOST_LINK_ERROR, STOP_LINK_ERROR, preparedRoomInput, questionAnswer, roomName, surveyInput } from "./validation";
+import { HOST_LINK_ERROR, STOP_LINK_ERROR, questionAnswer, roomName, surveyInput } from "./validation";
 
 /** Run after visible-text cleanup, at the server's audience-facing writes. */
 function hasNoPrivateLink(text: string | null): boolean {
@@ -22,7 +22,6 @@ const hasNoStopLink = (text: string | null) => !text || !/\/api\/answer-stop\//i
 export const publicHostText = z.string().nullable().refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
 
 export const hostRoomName = roomName.refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
-export const hostPreparedRoomInput = preparedRoomInput.extend({ name: hostRoomName });
 export const hostQuestionAnswer = questionAnswer.pipe(publicHostText);
 function fields(draft: z.infer<typeof surveyInput>) {
   const text = [draft.question];
