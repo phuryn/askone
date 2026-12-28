@@ -106,12 +106,14 @@ export function Lamp({ state = "off" }: { state?: "off" | "live" | "good" }) {
 /** `.chip` — a state a participant can see, never a decoration. */
 export function Chip({
   tone,
+  wall,
   children,
 }: {
   tone?: "live" | "answered";
+  wall?: boolean;
   children: ReactNode;
 }) {
-  return <span className={tone ? `chip chip--${tone}` : "chip"}>{children}</span>;
+  return <span className={["chip", tone && `chip--${tone}`, wall && "chip--wall"].filter(Boolean).join(" ")}>{children}</span>;
 }
 
 /** `.onair` — the inline marker in a panel head. */

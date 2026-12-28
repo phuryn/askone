@@ -2,6 +2,7 @@ import { takesRank, type FeedCursor, type FeedOptions, type PublicFeedView } fro
 import type { ProjectorView, PublicRoom, Question, RoomView } from "./rooms";
 import type { PublicSurvey, SharedSurvey } from "./surveys";
 import { topPinId } from "./question-order";
+import type { QuestionTimer, TimerVote } from "./question-timer";
 
 type Cursor = Pick<FeedCursor, "bucket" | "pin" | "score" | "time" | "id">;
 type SharedQuestion = Omit<Question, "mine" | "voted" | "participantId" | "moderationSource" | "status"> & {
@@ -10,17 +11,20 @@ type SharedQuestion = Omit<Question, "mine" | "voted" | "participantId" | "moder
 export type SharedFeedRow = { question: SharedQuestion; cursor: Cursor };
 export type FeedKey = `${"active" | "answered"}:${FeedOptions["sort"]}`;
 export type SharedRoomFeed = {
+  timer?: QuestionTimer;
   room: PublicRoom;
   answeredCount: number;
   feeds: Partial<Record<FeedKey, SharedFeedRow[]>>;
   surveys: SharedSurvey[];
 };
-export type FeedRead = { readAt: number; feed: SharedRoomFeed };
+export type FeedRead = { readAt: number; ageMs?: number; feed: SharedRoomFeed };
 export type AudienceRoomView = RoomView & {
+  timerVote?: TimerVote | null;
   upNextId: string | null;
   readAt: number;
   mine: string[];
   voted: string[];
+  openVoteCount: number;
   choices: Record<string, string[]>;
   clouds: string[];
   ownWaiting: { question: Question; cursor: Cursor; publishedAt?: number }[];
@@ -28,7 +32,11 @@ export type AudienceRoomView = RoomView & {
 };
 
 export type ParticipantWaitingState = {
+  timerVote?: TimerVote | null;
   readAt: number;
+  /** Present together while voting is limited. */
+  voted?: string[];
+  openVoteCount?: number;
   banExpiresAt: string | null;
   nameBlockedUntil: string | null;
   /** null for a closed room. Missing IDs are no longer visible to this visitor. */
@@ -53,12 +61,17 @@ function discloseSurvey(survey: SharedSurvey, choices: string[], answered: boole
   return { ...survey, mine: choices };
 }
 
-export function wallFromFeed(feed: SharedRoomFeed): ProjectorView {
+export function wallFromFeed(feed: SharedRoomFeed, readAt?: number): ProjectorView {
   const surveys = feed.surveys.map(survey => discloseSurvey(survey, [], false));
   const active = feed.feeds["active:top"] ?? [];
   const questions = [...active, ...(feed.feeds["answered:top"] ?? [])]
     .slice(0, surveys.length ? 5 : 8).map(row => question(row));
-  return { room: feed.room, questions, upNextId: topPinId(active[0]?.question), survey: surveys[0] ?? null, surveys };
+  return { room: feed.room, questions, upNextId: nextPin(feed), survey: surveys[0] ?? null, surveys,
+    ...(feed.timer && readAt !== undefined ? { timer: { ...feed.timer, readAt } } : {}) };
+}
+
+function nextPin(feed: SharedRoomFeed) {
+  return topPinId(feed.feeds["active:top"]?.find(row => row.question.id !== feed.timer?.questionId)?.question);
 }
 
 /** Match question_feed's keyset ordering, including the private rows which
@@ -76,8 +89,10 @@ export function mergeRoomFeed(current: AudienceRoomView, next: FeedRead, options
   if (current.banned) return { ...current, room, readAt: next.readAt };
   const surveys = next.feed.surveys.map(survey =>
     discloseSurvey(survey, current.choices[survey.id] ?? [], current.clouds.includes(survey.id)));
-  const upNextId = topPinId(feeds["active:top"]?.[0]?.question);
-  const updated = { ...current, readAt: next.readAt, room, upNextId, surveys, answeredCount, survey: surveys[0] ?? null };
+  const timer = next.feed.timer && { ...next.feed.timer, readAt: next.readAt + (next.ageMs ?? 0) };
+  const updated = { ...current, readAt: next.readAt, room, upNextId: nextPin(next.feed), surveys, answeredCount,
+    timer, timerVote: timer && current.timerVote?.roundId === timer.roundId ? current.timerVote : null,
+    survey: surveys[0] ?? null };
   if (options.cursor) return updated;
 
   const mine = new Set(current.mine);
@@ -109,12 +124,14 @@ export function mergeWaitingState(current: AudienceRoomView, state: ParticipantW
   if (banExpiresAt || !state.questions || current.room.status !== "open") return { ...updated, waitingOnModeration: 0 };
 
   const statuses = new Map(state.questions.map(question => [question.id, question.status]));
+  const voted = state.voted && new Set(state.voted);
+  const withVote = (q: Question) => voted ? { ...q, voted: voted.has(q.id) } : q;
   const ownWaiting = current.ownWaiting.flatMap(row => {
     const status = statuses.get(row.question.id);
     if (!status || status === "answered") return [];
-    if (status === row.question.status) return [row];
+    if (status === row.question.status) return [{ ...row, question: withVote(row.question) }];
     const question: Question = {
-      ...row.question, status,
+      ...withVote(row.question), status,
       moderationSource: status === "hidden" ? "ai" : undefined,
       byName: nameBlockedUntil ? null : row.question.byName,
     };
@@ -129,10 +146,12 @@ export function mergeWaitingState(current: AudienceRoomView, state: ParticipantW
   const oldPrivate = new Set(current.ownWaiting.map(row => row.question.id));
   const updatedPrivate = new Map(ownWaiting.map(row => [row.question.id, row.question]));
   const questions = current.questions.flatMap(question => {
-    if (!oldPrivate.has(question.id)) return [question];
+    if (!oldPrivate.has(question.id)) return [withVote(question)];
     const row = updatedPrivate.get(question.id);
     return row ? [row] : [];
   });
   return { ...updated, questions, ownWaiting,
+    timerVote: state.timerVote === undefined ? current.timerVote : state.timerVote,
+    voted: state.voted ?? current.voted, openVoteCount: state.openVoteCount ?? current.openVoteCount,
     waitingOnModeration: state.questions.filter(question => question.status === "pending").length };
 }

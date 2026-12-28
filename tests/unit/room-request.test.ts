@@ -10,6 +10,12 @@ import { roomRequestKey } from "@/lib/room-request";
 const base = { name: "Standup", moderated: true, startsAt: "", startsTz: "Europe/Warsaw" };
 
 describe("the key an uncertain attempt is retried under", () => {
+  it.each(["open", "prepare"] as const)("keeps both staged choices in the %s draft key", intent => {
+    const key = roomRequestKey(intent, base);
+    expect(roomRequestKey(intent, { ...base, voteLimit: "", questionMinutes: "" })).toBe(key);
+    expect(new Set([key, roomRequestKey(intent, { ...base, voteLimit: "3" }),
+      roomRequestKey(intent, { ...base, questionMinutes: "3" })]).size).toBe(3);
+  });
   it.each(["open", "prepare"] as const)("distinguishes hidden, off and on for %s", intent => {
     const keys = [undefined, false, true].map(answersByEmail => roomRequestKey(intent, { ...base, answersByEmail }));
     expect(new Set(keys).size).toBe(3);

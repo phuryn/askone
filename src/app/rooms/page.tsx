@@ -2,10 +2,11 @@ import { redirect } from "next/navigation";
 import { HostRooms } from "@/components/screens/HostRooms";
 import { BrandBanner } from "@/components/screens/BrandBanner";
 import { RoomBrandStyle } from "@/components/RoomBrandStyle";
+import { LEAN_COFFEE } from "@/lib/room-discussion";
 import { showBrandBanner } from "@/lib/branding";
 import { roomBrandViewport } from "@/lib/room-brand-viewport";
-import { currentWorkspace, listRooms, openDueRoomsForList } from "@/lib/rooms";
-import { hasSignupSource, withoutSignupSource } from "@/lib/signup-source";
+import { currentWorkspace, listRooms, openDueRoomsForList, requestSignupSource } from "@/lib/rooms";
+import { hasSignupSource, signupHref, withoutSignupSource } from "@/lib/signup-source";
 import { memberBrand, workspaceBrand } from "@/lib/workspace-brand";
 
 /** The console shows counts that move while the host watches them. */
@@ -31,9 +32,13 @@ const SIGN_IN = "/sign-in?redirect_url=%2Frooms";
  *  that open and close rooms are gated separately on `room:manage`. */
 export default async function RoomsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
+  const leanCoffee = query.new === "1" && query.preset === "lean-coffee";
+  const signIn = leanCoffee
+    ? `/sign-in?redirect_url=${encodeURIComponent(signupHref(LEAN_COFFEE.href, await requestSignupSource()))}`
+    : SIGN_IN;
   const cursor = typeof query.after === "string" ? query.after : null;
   const current = await currentWorkspace();
-  if (!current) redirect(SIGN_IN);
+  if (!current) redirect(signIn);
   // The sign-up source rides here in the return address only so that the
   // first render can count it (`callerWorkspace`, through the proxy's header).
   // It has been counted by now, so drop it before anything renders: the
@@ -49,11 +54,12 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
     maySeeBanner ? workspaceBrand(current.workspace, current.caller) : null,
     memberBrand(current.workspace, current.caller, current.entitlements),
   ]);
-  if (!rooms) redirect(SIGN_IN);
+  if (!rooms) redirect(signIn);
 
   return <>
     <RoomBrandStyle brand={brand} />
     <HostRooms
+      leanCoffee={leanCoffee}
       startNew={current.view.canManage && query.new === "1"}
       lastAnswersByEmail={rooms.lastAnswersByEmail}
       open={rooms.open}

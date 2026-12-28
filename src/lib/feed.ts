@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const cursorSchema = z.object({
-  bucket: z.number().int().min(0).max(2),
+  bucket: z.number().int().min(-1).max(2), // Now precedes the waiting bucket.
   pin: z.number().int().min(0).max(1),
   score: z.number().int().min(-2147483647).max(0),
   time: z.string().regex(/^-?\d+(\.\d+)?$/).max(30),

@@ -18,13 +18,13 @@ export type DocsEntry = {
 
 /** Date of the latest update to the shared guides. Some integration references
  *  also show the date their own instructions were last revised. */
-export const DOCS_UPDATED = "26 December 2026";
+export const DOCS_UPDATED = "28 December 2026";
 
 export const DOCS_INDEX = {
   href: "/docs",
   title: "Guides",
   summary: "How to run live Q&A and surveys with AskOne: rooms, participants, surveys, moderation, results, data retention and integrations.",
-  updated: "26 December 2026",
+  updated: "28 December 2026",
 } as const;
 
 /** The product guides, in the order a new host needs them. */
@@ -32,12 +32,12 @@ export const DOCS_GUIDES = [
   {
     href: "/docs/open-a-room",
     title: "Open a room",
-    summary: "Sign in, create a room, choose its moderation, open it now or save it for later, and how many rooms your plan keeps open.",
+    summary: "Create a room, set moderation, votes and a timer, then open it now or schedule it for later.",
   },
   {
     href: "/docs/invite-participants",
     title: "Invite participants",
-    summary: "Share the join link, code or QR code, put the projector view on screen, and what joining looks like for an audience with no account.",
+    summary: "Share the link, code or QR code, put the wall on screen and see how people join and vote.",
   },
   {
     href: "/docs/publish-a-survey",
@@ -47,7 +47,7 @@ export const DOCS_GUIDES = [
   {
     href: "/docs/moderation",
     title: "Moderation",
-    summary: "No moderation, AI moderation or human moderation, changing it mid-session, the moderator's controls, bans, and inviting moderators.",
+    summary: "Choose how to review questions, run the timer from the console or the wall, ban a participant and invite moderators.",
   },
   {
     href: "/docs/answers-by-email",

@@ -1,4 +1,7 @@
 import { Check } from "lucide-react";
+import type { TimedQuestion } from "@/lib/question-timer";
+import { TimerMarker, useTimerSeconds } from "./QuestionTimer";
+import { votesEach } from "@/lib/room-discussion";
 import type { ReactNode } from "react";
 import { RoomBrand, RoomLogo } from "@/components/kit/RoomBrand";
 import {
@@ -31,8 +34,8 @@ import { QuestionAge, QuestionAgeClock } from "./QuestionAge";
 /** Screen 3 · the projector. The room as the back row reads it: the top
  *  questions, the join code, and nothing to touch.
  *
- *  Ranking is the room's, not ours — pinned first, answered out of the running,
- *  then votes. It re-reads itself every few seconds so the wall keeps up with
+ *  Ranking follows the room — Now, then pins and votes, then answers.
+ *  It re-reads itself every few seconds so the wall keeps up with
  *  the phones. */
 const SHOWN = 8;
 
@@ -46,8 +49,8 @@ export type ProjectorRow = { id: string; question?: Question; minHeight?: number
  * preview always costs two slots; an answered question shows the full text and
  * keeps the length-based cost. With no comment every item still costs one,
  * preserving the shipped order and occupancy exactly. */
-export function projectorQuestions(questions: Question[], slots: number): Question[] {
-  const ordered = rankQuestions(questions, "top");
+export function projectorQuestions(questions: Question[], slots: number, nowId?: string): Question[] {
+  const ordered = rankQuestions(questions, "top", false, nowId);
   const shown: Question[] = [];
   let occupied = 0;
   for (const question of ordered) {
@@ -71,6 +74,7 @@ export function ProjectorScreen({
   room,
   questions,
   upNextId = null,
+  timer,
   surveys,
   code,
   compact = false,
@@ -79,18 +83,31 @@ export function ProjectorScreen({
   room: PublicRoom;
   questions: Question[];
   upNextId?: string | null;
+  timer?: TimedQuestion;
   surveys: PublicSurvey[];
   code: JoinCode;
   compact?: boolean;
-  presenter?: { rows: ProjectorRow[]; bar: ReactNode; toast: ReactNode; controls: (question: Question) => ReactNode };
+  presenter?: {
+    rows: ProjectorRow[];
+    bar: ReactNode;
+    toast: ReactNode;
+    controls: (question: Question, deciding: boolean) => ReactNode;
+    start: (question: Question) => ReactNode;
+    decision: (question: Question) => ReactNode;
+  };
 }) {
   // A call's 16:9 stage is read at arm's length. Keep the same ranked prefix
   // and every survey; spend fewer Q&A slots instead of clipping question text.
-  const ranked: ProjectorRow[] = presenter?.rows ?? projectorQuestions(questions, projectorSlots(compact, surveys.length > 0))
+  const ranked: ProjectorRow[] = presenter?.rows ?? projectorQuestions(questions, projectorSlots(compact, surveys.length > 0), timer?.questionId)
     .map(question => ({ id: question.id, question }));
+  const expired = useTimerSeconds(timer, "expiry") === 0;
 
   let rank = 0;
   const ended = room.status === "closed";
+  const note = room.status === "open" ? [
+    room.moderated && "Questions are reviewed before they appear",
+    room.voteLimit != null && votesEach(room.voteLimit),
+  ].filter(Boolean).join(" · ") : "";
 
   return (
     <Screen projector compact={compact}>
@@ -163,6 +180,8 @@ export function ProjectorScreen({
                 if (!q) return <ProjectorQuestionSpace key={id} minHeight={minHeight} />;
                 const answered = q.status === "answered";
                 const ageAt = answered ? q.answeredAt : q.createdAt;
+                const timed = !answered && timer?.questionId === q.id;
+                const deciding = timed && expired;
                 if (!answered) rank += 1;
                 return (
                   <ProjectorQuestion
@@ -171,14 +190,17 @@ export function ProjectorScreen({
                     minHeight={minHeight}
                     rank={answered ? <Icon glyph={Check} size={26} /> : pad(rank)}
                     text={q.text}
-                    by={q.byName ?? undefined}
-                    age={ageAt ? <QuestionAge at={ageAt} kind={answered ? "answered" : "asked"} /> : undefined}
+                    by={deciding ? undefined : q.byName ?? undefined}
+                    age={!deciding && ageAt ? <QuestionAge at={ageAt} kind={answered ? "answered" : "asked"} /> : undefined}
+                    start={!answered && !timer && presenter?.start(q)}
+                    running={Boolean(presenter && timed && !expired)}
+                    timer={timed ? <TimerMarker timer={timer} wall>{deciding && presenter?.decision(q)}</TimerMarker> : undefined}
                     pinLabel={questionPinLabel(q, upNextId, room.status === "open")}
                     votes={q.votes}
                     answer={q.answer}
                     answered={answered}
                     present={Boolean(presenter)}
-                    controls={presenter?.controls(q)}
+                    controls={presenter?.controls(q, deciding)}
                   />
                 );
               })}
@@ -186,8 +208,7 @@ export function ProjectorScreen({
           ))}
           {/* The offer and, in a moderated room, why a question is not on the
               wall the moment it is asked. Footer, not under the name (L2). */}
-          {(!room.branded || (room.moderated && room.status === "open")) && <ProjectorBase
-            note={room.moderated && room.status === "open" ? "Questions are reviewed before they appear" : undefined}>
+          {(!room.branded || note) && <ProjectorBase note={note}>
             <RoomBrand wall branded={room.branded} />
           </ProjectorBase>}
         </ProjectorMain>

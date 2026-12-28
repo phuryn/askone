@@ -80,7 +80,7 @@ describe("SiteNav", () => {
     expect(sheet).not.toMatch(/<(details|summary)\b/);
   });
 
-  it.each(["/pricing", "/docs", "/live-qa", "/join", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
+  it.each(["/pricing", "/docs", "/live-qa", "/lean-coffee", "/join", "/claude", "/mcp"])("marks %s in its desktop and phone menu", path => {
     const markup = full(path);
     const markedLinks = [...markup.matchAll(/<a\b[^>]*aria-current="page"[^>]*>/g)].map(([anchor]) => hrefs(anchor)[0]);
     expect(markedLinks).toEqual([path, path]);

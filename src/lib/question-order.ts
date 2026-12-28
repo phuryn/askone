@@ -18,10 +18,14 @@ export function questionPinLabel(
 /** Public rows and the member's audience view keep the same local ordering.
  * Stable ties retain the server's cursor order; this also ranks optimistic
  * public questions while their write is pending. */
-export function rankQuestions(questions: Question[], sort: FeedOptions["sort"], oldestWaiting = false): Question[] {
+export function rankQuestions(questions: Question[], sort: FeedOptions["sort"], oldestWaiting = false, nowId?: string): Question[] {
   const list = [...questions];
   if (sort === "recent") return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return list.sort((a, b) => {
+    if (nowId) {
+      const priority = Number(b.id === nowId) - Number(a.id === nowId);
+      if (priority) return priority;
+    }
     const aWaiting = a.status === "pending", bWaiting = b.status === "pending";
     if (aWaiting !== bWaiting) return aWaiting ? -1 : 1;
     if (aWaiting && oldestWaiting) return a.createdAt.localeCompare(b.createdAt);

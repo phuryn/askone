@@ -1,3 +1,5 @@
+import { LEAN_COFFEE } from "./room-discussion";
+
 /** Bounded acquisition labels. Empty fields represent unknown values. */
 export type SignupSource = {
   utm_source: string;
@@ -13,9 +15,9 @@ export const UNKNOWN_SIGNUP_SOURCE: SignupSource = {
 
 export const SIGNUP_SOURCE_HEADER = "x-askone-signup-source";
 
-const PUBLIC_PATHS = new Set([
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/", "/about", "/ai-moderation", "/brand", "/chatgpt", "/claude",
-  "/custom-branding", "/google-meet", "/google-slides", "/live-qa", "/mcp",
+  "/custom-branding", "/google-meet", "/google-slides", "/lean-coffee", "/live-qa", "/mcp",
   "/mentimeter-alternative", "/polls", "/pricing", "/privacy", "/slido-alternative",
   "/support", "/terms", "/zoom", "/docs", "/docs/answers-by-email", "/docs/branding",
   "/docs/chatgpt", "/docs/claude", "/docs/close-a-room", "/docs/invite-participants",
@@ -98,9 +100,11 @@ export function readSignupSource(query: URLSearchParams, ownHost = ""): SignupSo
   }, query.get("signup_landing_path") ?? "");
 }
 
-/** Explicit destinations belong to the existing sign-up flows. */
+/** The preset goes straight to Rooms so a member never visits an auth form. */
 export function signupHref(href: string, source: SignupSource | null): string {
-  if (!source || href !== "/sign-up") return href;
+  if (!source) return href;
+  if (href === LEAN_COFFEE.href) return `${href}&${signupSourceQuery(source)}`;
+  if (href !== "/sign-up") return href;
   return `/sign-up?${new URLSearchParams({ redirect_url: `/rooms?${signupSourceQuery(source)}` })}`;
 }
 
@@ -109,7 +113,7 @@ export function hasSignupSource(query: Record<string, string | string[] | undefi
   return Object.keys(query).some(key => key.startsWith("signup_"));
 }
 
-/** `/rooms` with its own parameters only (`after`, `new`), never `signup_*`.
+/** `/rooms` with its own parameters only (`after`, `new`, the Lean Coffee preset), never `signup_*`.
  *
  *  Never a bare `/rooms`: Netlify completes a redirect target that has no
  *  query with the incoming one (K9, `2026-09-22`; re-read `2026-12-24`:
@@ -122,6 +126,7 @@ export function withoutSignupSource(query: Record<string, string | string[] | un
     const value = query[key];
     if (typeof value === "string") kept.set(key, value);
   }
+  if (query.new === "1" && query.preset === "lean-coffee") kept.set("preset", query.preset);
   if (!kept.toString()) kept.set("welcome", "1");
   return `/rooms?${kept}`;
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { askQuestion, setVote, setDisplayName, answerSurvey, answerWordCloud } from "@/app/actions";
+import { askQuestion, setVote, setTimerVote, setDisplayName, answerSurvey, answerWordCloud } from "@/app/actions";
 import { assertSameOrigin } from "@/lib/request";
 import { displayName, questionBody, surveyAnswer, wordCloudAnswer } from "@/lib/validation";
 import { prepareVisitor } from "@/lib/visitor";
@@ -20,12 +20,13 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("prepare") }),
   z.object({ action: z.literal("ask"), text: z.string().refine(text => questionBody.safeParse(text).success), requestId: z.uuid(), ...choice }),
   z.object({ action: z.literal("vote"), questionId: z.uuid(), voted: z.boolean(), ...choice }),
+  z.object({ action: z.literal("timerVote"), questionId: z.uuid(), roundId: z.uuid(), keepGoing: z.boolean(), ...choice }),
   z.object({ action: z.literal("name"), name: z.string().refine(name => displayName.safeParse(name).success), ...choice }),
   surveyAnswer.extend({ action: z.literal("answer"), ...choice }),
   wordCloudAnswer.extend({ action: z.literal("word_cloud"), ...choice }),
 ]);
 
-/** A waiting check reads only moderation state. The full view also serves
+/** A waiting check reads moderation state and the visitor's limited votes. The full view also serves
  * recovery after an uncertain write and browser bundles from before this split. */
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -68,6 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   }
   const result = data.action === "ask" ? await askQuestion(code, data.text, data.requestId, data.offer)
     : data.action === "vote" ? await setVote(code, data.questionId, data.voted, data.offer)
+    : data.action === "timerVote" ? await setTimerVote(code, data.questionId, data.roundId, data.keepGoing, data.offer)
     : data.action === "answer" ? await answerSurvey(code, data.surveyId, data.optionIds, !data.feed, data.offer)
     : data.action === "word_cloud" ? await answerWordCloud(code, data.surveyId, data.text, !data.feed, data.offer)
     : await setDisplayName(code, data.name, data.offer);

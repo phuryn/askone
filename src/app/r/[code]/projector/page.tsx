@@ -35,5 +35,5 @@ export default async function ProjectorPage({ params }: ProjectorProps) {
   const origin = await requestOrigin();
   const join = await joinCode(`${origin}/r/${view.feed.room.code}`, false);
 
-  return <LiveProjector initial={wallFromFeed(view.feed)} readAt={view.readAt} code={join} nonce={(await headers()).get("x-nonce") ?? undefined} />;
+  return <LiveProjector initial={wallFromFeed(view.feed, view.readAt)} readAt={view.readAt} code={join} nonce={(await headers()).get("x-nonce") ?? undefined} />;
 }

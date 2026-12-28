@@ -17,7 +17,7 @@ vi.mock("@/lib/visitor", () => ({ requireVisitor: mocks.visitor, prepareVisitor:
   CookiesRequired: class extends Error {}, ParticipantBanned: class extends Error {},
   RoomFull: class extends Error {}, RoomNotOpen: class extends Error {} }));
 
-import { previewRoomModeration, updateRoomAnswersByEmail, updateRoomModeration, updateRoomName } from "@/app/actions";
+import { changeQuestionTimer, previewRoomModeration, updateRoomAnswersByEmail, updateRoomDiscussionSetting, updateRoomModeration, updateRoomName } from "@/app/actions";
 import { moderationConfirmation, roomModerationInput } from "@/lib/validation";
 
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
@@ -26,6 +26,8 @@ const room = { id: "room-a", code: "ABC123", status: "open", moderated: true };
 const snapshot = { moderated: true, pendingCount: 4, pendingToken: "a".repeat(32), aiCount: 2, aiToken: "c".repeat(32) };
 const input = { moderation: "none" as const, pendingToken: snapshot.pendingToken };
 const operations = [
+  ["vote limit", () => updateRoomDiscussionSetting(room.code, { organization: "org-a", setting: "vote_limit", value: "3" })],
+  ["question time", () => updateRoomDiscussionSetting(room.code, { organization: "org-a", setting: "question_minutes", value: "8" })],
   ["answers by email", () => updateRoomAnswersByEmail("ABC123", true)],
   ["rename", () => updateRoomName("ABC123", "Renamed")],
   ["preview", () => previewRoomModeration("ABC123")],
@@ -45,6 +47,46 @@ beforeEach(() => {
 });
 
 describe("room settings authorization", () => {
+  it.each(["start", "addMinute", "stop", "markAnswered", "keepGoing", "moveOn"] as const)(
+    "rechecks the rendered organization and moderator for timer %s", async action => {
+      const questionId = crypto.randomUUID(), sessionId = crypto.randomUUID(), roundId = crypto.randomUUID();
+      const run = (organization = "org-a") => changeQuestionTimer(room.code, {
+        organization, sessionId, questionId, command: action === "start" ? { action, minutes: 5 } : { action, roundId },
+      });
+      expect(await run("org-b")).toHaveProperty("error", expect.stringContaining("organization changed"));
+      expect(mocks.resolve).not.toHaveBeenCalled();
+      mocks.current.mockResolvedValueOnce(null);
+      await expect(run()).rejects.toThrow("not-found");
+      mocks.resolve.mockResolvedValueOnce({ workspace: { ...workspace, clerk_org_id: "org-b" }, room });
+      await expect(run()).rejects.toThrow("not-found");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      mocks.current.mockResolvedValue({ workspace, caller: { ...caller, orgRole: "org:moderator" } });
+      mocks.rpc.mockResolvedValueOnce({ data: { token: crypto.randomUUID(), transaction: "42" }, error: null });
+      await run();
+      expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("change_question_timer", {
+        p_workspace_id: workspace.id, p_room_id: room.id, p_session_id: sessionId, p_question_id: questionId,
+        p_action: action, ...(action === "start" ? { p_minutes: 5 } : { p_round_id: roundId }),
+      });
+      expect(mocks.current).toHaveBeenCalledTimes(4);
+    });
+  it.each(["vote_limit", "question_minutes"] as const)("binds %s to the rendered organization and validates the option", async setting => {
+    const change = (value: string, organization = "org-a") => updateRoomDiscussionSetting(room.code, { organization, setting, value });
+    expect(await change("3", "org-b")).toHaveProperty("error", expect.stringContaining("organization changed"));
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(await change("03")).toHaveProperty("error");
+    expect(await change(setting === "vote_limit" ? "8" : "2")).toHaveProperty("error");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    for (const value of ["3", ""]) {
+      expect(await change(value)).toEqual({ ok: true });
+      expect(mocks.rpc).toHaveBeenLastCalledWith("set_room_discussion_setting", {
+        p_workspace_id: workspace.id, p_room_id: room.id, p_demo_code: "DEM123",
+        p_setting: setting, p_value: value === "" ? null : 3,
+      });
+    }
+    mocks.resolve.mockResolvedValue({ workspace, room: { ...room, code: "DEM123" } });
+    await expect(change("3")).rejects.toThrow("not-found");
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
   it.each(operations)("%s refuses foreign, missing, signed-out and moderator callers alike", async (_name, run) => {
     for (const actor of [{ ...caller, orgId: "org-b" }, { ...caller, orgRole: "org:moderator" }, null]) {
       mocks.current.mockResolvedValue(actor ? { workspace, caller: actor } : null);

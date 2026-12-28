@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, Copy, MoreHorizontal, Pin, PinOff, Undo2 } from "lucide-react";
 import { Btn, Icon, MonoAction, Overlay, type OverlayHandle } from "@/components/kit";
 import { Toast } from "@/components/kit/Toast";
@@ -11,7 +11,9 @@ import {
 } from "@/lib/presenter-controls";
 import type { JoinCode } from "@/lib/qr";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
-import type { ProjectorView, Question } from "@/lib/rooms";
+import { TimerDecision, TimerStart, TimerStarts, TimerTools } from "./QuestionTimer";
+import type { TimerCommand } from "@/lib/question-timer";
+import type { PresenterView, Question } from "@/lib/rooms";
 import { THEME_COLORS } from "@/lib/theme";
 import { projectorQuestions, projectorSlots, ProjectorScreen, type ProjectorRow } from "./ProjectorScreen";
 import { createPresenterPointerGuard } from "./presenter-pointer";
@@ -19,16 +21,19 @@ import { PRESENTING_IDLE_MS, usePresentingActivity } from "./usePresentingActivi
 import { useQuestionListActivity } from "./useQuestionListActivity";
 import { useWallSessionRefresh } from "./use-wall-session-refresh";
 
-type Feed = { view: ProjectorView; undo?: PresenterUndo };
-type Notice = { text: string; undo?: PresenterUndo };
-type WriteRender = { view: ProjectorView; focus?: "undo" | { questionId: string; pin: boolean } };
-type PollFocus = { view: ProjectorView; control: HTMLButtonElement; primary?: HTMLButtonElement | null };
+type TimerTarget = { organization: string; sessionId: string; questionId: string };
+type Undo = PresenterUndo | (TimerTarget & { token: string });
+type Change = PresenterChange | (TimerTarget & { command: TimerCommand }) | Undo;
+type Feed = { view: PresenterView; undo?: Undo };
+type Notice = { text: string; undo?: Undo };
+type WriteRender = { view: PresenterView; focus?: "undo" | { questionId: string; target: "pin" | "question" | "timer" } };
+type PollFocus = { view: PresenterView; control: HTMLButtonElement; primary?: HTMLButtonElement | null };
 const REQUEST_TIMEOUT = 10_000;
 const BAR_HIDE_DELAY_MS = 500;
-const ROW_FOCUS = ".projector__tools button:focus-visible";
+const ROW_FOCUS = ".projector__q button:focus-visible";
 const TOAST_FOCUS = ".toast :focus-visible";
 
-export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorView; code: JoinCode; nonce?: string }) {
+export function PresenterScreen({ initial, code, nonce }: { initial: PresenterView; code: JoinCode; nonce?: string }) {
   const [view, setView] = useState(initial);
   useWallSessionRefresh(view.room.nextAutoOpenAt);
   const [available, setAvailable] = useState(true);
@@ -54,7 +59,7 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   const latest = new Map([...(view.heldQuestions ?? []), ...view.questions].map(q => [q.id, q]));
   const rows: ProjectorRow[] = held
     ? held.map(row => ({ ...row, question: latest.get(row.id) }))
-    : projectorQuestions(view.questions, projectorSlots(false, view.surveys.length > 0))
+    : projectorQuestions(view.questions, projectorSlots(false, view.surveys.length > 0), view.timer?.questionId)
       .map(question => ({ id: question.id, question }));
 
   const focusWall = useCallback(() => {
@@ -109,8 +114,11 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     if (write?.view !== view) return;
     writeRender.current = null;
     if (write.focus) {
+      // The first button on a timed row is +1 min. Keep repeated Enter
+      // there, and return to Start after Stop if this question is next.
       const selector = write.focus === "undo" ? ".toast button"
-        : `button[${write.focus.pin ? "data-presenter-pin" : "data-presenter-question"}="${CSS.escape(write.focus.questionId)}"]`;
+        : write.focus.target === "timer" ? `[data-wall-question="${CSS.escape(write.focus.questionId)}"] button`
+        : `button[data-presenter-${write.focus.target}="${CSS.escape(write.focus.questionId)}"]`;
       const control = shell.current?.querySelector<HTMLButtonElement>(selector);
       if (control) control.focus();
       else focusWall();
@@ -163,7 +171,7 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
         const { view: next } = await readFeed(response);
         if (!request.signal.aborted && !writing.current) {
           const control = shell.current?.querySelector<HTMLButtonElement>(ROW_FOCUS);
-          const primary = control?.closest(".projector__tools")?.querySelector<HTMLButtonElement>("[data-presenter-question]");
+          const primary = control?.closest(".projector__q")?.querySelector<HTMLButtonElement>("[data-presenter-question]");
           if (control) pollFocus.current = { view: next, control, primary };
           setView(next);
           setAvailable(true);
@@ -190,12 +198,13 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
     };
   }, [url, hideControls]);
 
-  async function change(input: PresenterChange | PresenterUndo, text?: string, from?: HTMLButtonElement) {
+  async function change(input: Change, text?: string, from?: HTMLButtonElement) {
     if (!available || writing.current) return;
     writing.current = true;
     setBusy(true);
     poll.current?.abort();
-    const undoing = "wasPinned" in input;
+    const undoing = "wasPinned" in input || "token" in input;
+    const action = "action" in input ? input.action : "markAnswered";
     // Leave keyboard focus on Undo while its request settles or the toast expires.
     if (!undoing || !from) setNotice(null);
     try {
@@ -212,19 +221,27 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
       if (!navigator.onLine) return;
       writeRender.current = { view: next.view };
       if (from === document.activeElement) {
-        writeRender.current.focus = !undoing && input.action === "sendBack" ? "undo" : {
-          questionId: input.questionId, pin: input.action === "pin" || input.action === "unpin",
+        writeRender.current.focus = !undoing && action === "sendBack" ? "undo" : {
+          questionId: input.questionId,
+          target: "command" in input ? "timer" : action === "pin" || action === "unpin" ? "pin" : "question",
         };
       }
       setView(next.view);
       setAvailable(true);
-      setNotice(next.undo && text ? { text: `${PRESENTER_ACTIONS[input.action].notice} “${text}”`, undo: next.undo } : null);
+      setNotice(next.undo && text ? { text: `${PRESENTER_ACTIONS[action].notice} “${text}”`, undo: next.undo } : null);
     } catch {
       hideControls();
     } finally {
       writing.current = false;
       setBusy(false);
     }
+  }
+
+  const { timing, timer } = view;
+  function changeTime(q: Question, command: TimerCommand, from?: HTMLButtonElement) {
+    if (!timing) return;
+    const { organization, sessionId } = timing;
+    void change({ organization, sessionId, questionId: q.id, command }, q.text, from);
   }
 
   async function copyWallLink() {
@@ -239,7 +256,7 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
   return <div ref={shell} className="presenter" data-active={rowToolsActive || undefined}
     onPointerMoveCapture={pointer.move}
     onClickCapture={event => {
-      if (!pointer.allowsClick(event) && (event.target as Element).closest(".projector__tools button, .toast button")) {
+      if (!pointer.allowsClick(event) && (event.target as Element).closest(".projector__q button, .toast button")) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -254,8 +271,18 @@ export function PresenterScreen({ initial, code, nonce }: { initial: ProjectorVi
           <span aria-live="polite">{copied ? "Public wall link copied" : "Copy the public wall link"}</span>
         </Btn>
       </PresenterBar>,
-      controls: question => available && <PresenterRowControls question={question}
-        onAction={(action, from) => void change({ action, questionId: question.id }, question.text, from)} />,
+      start: q => available && timing?.nextQuestionId === q.id &&
+        <TimerStart wall minutes={timing.minutes}
+          onClick={event => changeTime(q, { action: "start", minutes: timing.minutes }, keyboardSource(event))} />,
+      decision: q => available && timer && timing?.startedMinutes &&
+        <TimerDecision wall timer={timer} minutes={timing.startedMinutes}
+          onKeep={event => changeTime(q, { action: "keepGoing", roundId: timer.roundId }, keyboardSource(event))}
+          onMove={event => changeTime(q, { action: "moveOn", roundId: timer.roundId }, keyboardSource(event))} />,
+      controls: (q, deciding) => available && <PresenterRowControls question={q} deciding={deciding}
+        startMinutes={!timer ? timing?.minutes : undefined} next={timing?.nextQuestionId === q.id}
+        roundId={timer?.questionId === q.id ? timer.roundId : undefined}
+        onTime={(command, from) => changeTime(q, command, from)}
+        onAction={(action, from) => void change({ action, questionId: q.id }, q.text, from)} />,
       toast: notice && <Toast action={notice.undo && available && <Btn variant="ghost" size="sm" tap type="button"
         onClick={event => notice.undo && void change(notice.undo, undefined, event.detail === 0 ? event.currentTarget : undefined)}>
         Undo
@@ -320,7 +347,16 @@ async function readFeed(response: Response): Promise<Feed> {
   return feed;
 }
 
-function PresenterRowControls({ question, onAction }: {
+function keyboardSource(event: MouseEvent<HTMLButtonElement>) {
+  return event.detail === 0 ? event.currentTarget : undefined;
+}
+
+function PresenterRowControls({ question, onAction, onTime, startMinutes, next, roundId, deciding }: {
+  startMinutes?: number;
+  next: boolean;
+  roundId?: string;
+  deciding: boolean;
+  onTime: (command: TimerCommand, from?: HTMLButtonElement) => void;
   question: Question;
   onAction: (action: PresenterAction, from?: HTMLButtonElement) => void;
 }) {
@@ -331,12 +367,22 @@ function PresenterRowControls({ question, onAction }: {
   const answered = question.status === "answered";
   const action = answered ? "markUnanswered" : "markAnswered";
   const pin = question.pinned ? "unpin" : "pin";
+  function closeMenu(event: MouseEvent<HTMLButtonElement>) {
+    menu.current?.close();
+    const from = event.detail === 0 ? more.current ?? undefined : undefined;
+    from?.focus();
+    return from;
+  }
   return <>
-    <MonoAction type="button" icon title={QUESTION_CONTROLS[action]} aria-label={QUESTION_CONTROLS[action]}
+    {roundId && !deciding && <TimerTools wall
+      onAdd={event => onTime({ action: "addMinute", roundId }, keyboardSource(event))}
+      onStop={event => onTime({ action: "stop", roundId }, keyboardSource(event))} />}
+    {!deciding && <MonoAction type="button" icon title={QUESTION_CONTROLS[action]} aria-label={QUESTION_CONTROLS[action]}
       data-presenter-question={question.id}
-      onClick={event => onAction(action, event.detail === 0 ? event.currentTarget : undefined)}>
+      onClick={event => roundId ? onTime({ action: "markAnswered", roundId }, keyboardSource(event))
+        : onAction(action, keyboardSource(event))}>
       <Icon glyph={answered ? Undo2 : Check} size={20} />
-    </MonoAction>
+    </MonoAction>}
     {!answered && <>
       <MonoAction type="button" icon title={QUESTION_CONTROLS[pin]} aria-label={QUESTION_CONTROLS[pin]}
         data-presenter-pin={question.id}
@@ -347,12 +393,9 @@ function PresenterRowControls({ question, onAction }: {
         <Icon glyph={MoreHorizontal} size={20} />
       </MonoAction>
       <Overlay ref={menu} presentation="popover" id={menuId} label="More actions" onOpenChange={setOpen}>
-        <MonoAction type="button" btn onClick={event => {
-          menu.current?.close();
-          const from = event.detail === 0 ? more.current ?? undefined : undefined;
-          from?.focus();
-          onAction("sendBack", from);
-        }}>
+        {startMinutes && <TimerStarts minutes={startMinutes} next={next}
+          onStart={(minutes, event) => onTime({ action: "start", minutes }, closeMenu(event))} />}
+        <MonoAction type="button" btn onClick={event => onAction("sendBack", closeMenu(event))}>
           <Icon glyph={Undo2} size={15} /> {QUESTION_CONTROLS.sendBack}
         </MonoAction>
       </Overlay>

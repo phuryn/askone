@@ -4,7 +4,7 @@ export type ConsoleDecision = "approve" | "reject" | "recover";
 export type ModerationReceipt = { token: string; transaction: string };
 export type RowDecision = {
   before: Question;
-  decision: ConsoleDecision;
+  decision: ConsoleDecision | "answer";
   phase: "writing" | "committed" | "undoing" | "undone" | "failed" | "undo-failed";
   receipt?: ModerationReceipt;
   transaction?: string;
@@ -27,7 +27,8 @@ export function reconcileDecision(row: RowDecision, current: Question | undefine
   if (row.phase === "undone" || row.phase === "undoing") {
     return { ...base, status: row.before.status, pinned: row.before.pinned, moderationSource: row.before.moderationSource };
   }
-  return { ...base, status: row.decision === "reject" ? "hidden" : "approved", moderationSource: "person", pinned: false } satisfies Question;
+  return { ...base, status: row.decision === "reject" ? "hidden" : row.decision === "answer" ? "answered" : "approved",
+    moderationSource: "person", pinned: false } satisfies Question;
 }
 
 export type HeldRow = { question: Question; minHeight?: number };

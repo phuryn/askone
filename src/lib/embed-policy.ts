@@ -1,3 +1,6 @@
+import { LEAN_COFFEE } from "./room-discussion";
+import { readSignupSource, signupHref } from "./signup-source";
+
 /** Routing/presentation only. This header is overwritten by proxy on every
  * matched request; neither it nor a vendor message grants a permission. */
 export const EMBED_HEADER = "x-askone-surface";
@@ -6,9 +9,22 @@ export const FOLLOW_PRIVACY_HEADER = "x-askone-follow-privacy";
 // Clerk expands the fixed return to an absolute URL when switching forms.
 // Accept only the same configured destination. Never redirect to user input.
 export function isFollowReturn(target: string | null | undefined) {
-  if (target === "/follow") return true;
+  return isFixedReturn(target, "/follow");
+}
+
+export function isFixedReturn(target: string | null | undefined, path: string) {
+  if (target === path) return true;
   const base = process.env.DEPLOY_PRIME_URL || process.env.APP_URL;
-  return !!base && target === new URL("/follow", base).href;
+  return !!base && target === new URL(path, base).href;
+}
+
+// Rebuild the only allowed query from bounded labels. Compare the entire
+// destination, including the origin when Clerk expands it on a form switch.
+export function leanCoffeeReturn(target: string | undefined) {
+  if (typeof target !== "string") return null;
+  const query = new URLSearchParams(target.slice(target.indexOf("?") + 1));
+  const path = signupHref(LEAN_COFFEE.href, readSignupSource(query));
+  return isFixedReturn(target, path) ? path : null;
 }
 
 // The review, confirmation and sign-in-to-follow pages show the account's

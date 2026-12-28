@@ -3,13 +3,16 @@ import { Btn, Lander, LanderCta, LanderFine, LanderLede, LanderTitle } from "@/c
 import { ButtonBlock, ProductHero, ReadingFlow } from "@/components/kit/Reading";
 import { PublicLayout } from "./PublicLayout";
 import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
+import { LEAN_COFFEE } from "@/lib/room-discussion";
 
 export type ProductLink = { href: string; label: string };
 
 function PageLink({ href, label, primary }: ProductLink & { primary?: boolean }) {
-  if (href === "/sign-up") return <PublicSignupButton variant={primary ? "primary" : "ghost"} tap href={href}>{label}</PublicSignupButton>;
+  if (href === "/sign-up" || href === LEAN_COFFEE.href) {
+    return <PublicSignupButton variant={primary ? "primary" : "ghost"} tap href={href} fullLoad={href === LEAN_COFFEE.href}>{label}</PublicSignupButton>;
+  }
   const external = !href.startsWith("/");
-  return <Btn variant={primary ? "primary" : "ghost"} tap href={href} fullLoad={external || href.startsWith("/r/")}
+  return <Btn variant={primary ? "primary" : "ghost"} tap href={href} fullLoad={external || href.startsWith("/r/") || href.startsWith("/rooms?")}
     target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
     {label}
   </Btn>;

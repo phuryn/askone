@@ -37,7 +37,7 @@ const cloud = { id: id(114), question: "Cloud prompt", kind: "word_cloud", mode:
 const privateCloud = { ...cloud, id: id(115), resultsPublic: false };
 const source = {
   room: { ...room, id: "INTERNAL-ROOM", workspaceId: "INTERNAL-WORKSPACE", description: "PRIVATE-NOTES" },
-  readAt: at, answeredCount: 1, waitingOnModeration: 2, visitorName: "PRIVATE-VISITOR", hasVisitorCookie: true,
+  readAt: at, answeredCount: 1, openVoteCount: 7, waitingOnModeration: 2, visitorName: "PRIVATE-VISITOR", hasVisitorCookie: true,
   banned: true, bannedUntil: "BAN-CANARY", nameBlockedUntil: "NAME-BLOCK-CANARY",
   feeds: { "active:top": [row(1, "approved"), row(2, "pending"), row(3, "hidden"), { ...row(4, "hidden"), moderation_source: "person" }],
     "answered:top": [row(5, "answered")] },
@@ -54,6 +54,7 @@ describe("the shared allowlist", () => {
   const { feed } = mapSharedRoomFeed(source);
   const body = JSON.stringify(feed);
   it.each([
+    ["visitor vote count", "openVoteCount"],
     ["pending question", "Question 2"], ["AI-hidden question", "Question 3"], ["human-hidden question", "Question 4"],
     ["moderation source", "moderationSource"], ["moderation model", "model-canary"], ["moderation probability", "probability"],
     ["participant row ID", "PRIVATE-ROW"], ["question ownership", '"mine"'], ["vote receipt", '"voted"'],
@@ -197,11 +198,36 @@ describe("merging a shared poll with a private receipt", () => {
   const current: AudienceRoomView = {
     ...wallFromFeed(read.feed), readAt: at + 200, nextCursor: null, questions: [waiting, durable], answeredCount: 1,
     visitorName: "My name", hasVisitorCookie: true, banned: false, banExpiresAt: null, nameBlockedUntil: null,
-    waitingOnModeration: 1, mine: [id(2)], voted: [id(1), id(2)], choices: { [id(111)]: [id(101)] }, clouds: [id(114)],
+    waitingOnModeration: 1, mine: [id(2)], voted: [id(1), id(2)], openVoteCount: 2, choices: { [id(111)]: [id(101)] }, clouds: [id(114)],
     ownWaiting: [{ question: waiting, cursor: row(2, "pending").cursor }],
   };
   const top = { sort: "top", cursor: null } as const;
   const state = { readAt: at + 400, banExpiresAt: null, nameBlockedUntil: null };
+  it("publishes only the clock and expired tally, accounts for cache age and discards old receipts", () => {
+    const timer = { questionId: id(1), roundId: id(50), endsAt: at + 250, state: "expired", keepGoing: 6, moveOn: 2 };
+    const timerVote = { roundId: timer.roundId, keepGoing: true };
+    const shared = mapSharedRoomFeed({ ...source, readAt: at + 300, timerVote,
+      timer: { ...timer, votes: [timerVote], participantId: id(51), startedMinutes: 5 } });
+    expect(shared.feed.timer).toEqual(timer);
+    expect(shared.feed).not.toHaveProperty("timerVote");
+    const voted = mergeRoomFeed({ ...current, timerVote }, shared, top, "audience");
+    expect(voted.timerVote).toEqual(timerVote);
+    const restarted = mapSharedRoomFeed({ ...source, readAt: at + 400,
+      timer: { ...timer, roundId: id(52), endsAt: at + 180400, state: "running" } });
+    const next = mergeRoomFeed(voted, { ...restarted, ageMs: 2000 }, top, "audience");
+    expect(next.timerVote).toBeNull();
+    expect(next.timer).toEqual({ questionId: id(1), roundId: id(52), endsAt: at + 180400, state: "running", readAt: at + 2400 });
+  });
+  it("keeps the count private across shared updates and refreshes votes even beyond the current page", () => {
+    const shared = mapSharedRoomFeed({ ...source, room: { ...source.room, code: "ABC456", voteLimit: 3 }, readAt: at + 300 });
+    const latest = mergeRoomFeed({ ...current, room: { ...current.room, code: "ABC456" } }, shared, top, "audience");
+    expect(latest.room.voteLimit).toBe(3);
+    expect(latest.openVoteCount).toBe(2);
+    const fresh = mergeWaitingState(latest, { ...state, questions: [], voted: [id(80)], openVoteCount: 1 }, "top");
+    expect(fresh.openVoteCount).toBe(1);
+    expect(fresh.questions.find(q => q.id === id(1))?.voted).toBe(false);
+    expect(mergeWaitingState(fresh, { ...state, questions: [], voted: [], openVoteCount: 0 }, "top")).toBe(fresh);
+  });
   it("uses the same room-wide pin for Top, Recent, a cursor page and the wall", () => {
     const first = { ...row(31, "approved", 12), pinned: true };
     const second = { ...row(32, "approved", 2), pinned: true };

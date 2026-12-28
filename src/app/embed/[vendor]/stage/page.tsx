@@ -40,6 +40,6 @@ export default async function EmbedStage(props: StageProps) {
   // Meet (owner, 2026-10-03). The stage owns a dark ground and centres the wall.
   return <div className="stage-wall" data-theme="dark">
     {vendor === "zoom" && <EmbedControls vendor="zoom" code={code} stage origin={origin} />}
-    <LiveProjector initial={wallFromFeed(view.feed)} readAt={view.readAt} code={join} compact nonce={(await headers()).get("x-nonce") ?? undefined} />
+    <LiveProjector initial={wallFromFeed(view.feed, view.readAt)} readAt={view.readAt} code={join} compact nonce={(await headers()).get("x-nonce") ?? undefined} />
   </div>;
 }

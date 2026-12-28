@@ -43,7 +43,7 @@ const nowrapExceptions: Record<string, string> = {
   ".survey__count": "Votes and percentage are machine numbers in a fixed comparison column; a percentage must never break inside its digits.",
   ".survey__step-share": "A rating column's share is one machine number above its bar; `100%` broken after its digits reads as two values (call 3, `2026-11-07`).",
   ".qrow__age": "Relative question age is a single generated label in the byline.",
-  ".projector__flag": "The wall pin indicator is one generated label on the byline's baseline.",
+  ".chip--wall": "Each wall tag contains one fixed pin or timer label and a short countdown.",
   ".projector__votes": "A wall's vote count is one number, readable from the back of the room.",
   ".projector__by-name": "The wall has one byline. Clip only its display name to leave the generated age readable.",
   ".qrow__meta--pin .qrow__by": "The console's pin label, name and age stay on one line so a new pin leaves the actions in place.",

@@ -67,6 +67,8 @@ export default async function HostRoomPage(props: RoomProps) {
     <RoomBrandStyle brand={view.brand} />
     <HostRoom
       answersByEmail={view.answersByEmail}
+      discussion={view.discussion}
+      timing={view.timing}
       emailQueueEnabled={view.emailQueueEnabled}
       readyAnswers={view.readyAnswers}
       room={view.room}

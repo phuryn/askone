@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
 import { Empty, EmptyBody, EmptyFine, EmptyTitle, Screen } from "@/components/kit";
 import { FREE } from "@/lib/plan";
-import { isFollowReturn } from "@/lib/embed-policy";
+import { isFollowReturn, leanCoffeeReturn } from "@/lib/embed-policy";
 import { followAuthSubtitle } from "@/lib/room-copy";
 
 /** Clerk's own sign-in, wearing the design (`src/lib/clerk-appearance.ts`).
@@ -21,6 +21,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const target = (await searchParams).redirect_url;
   const keeping = target === "/keep";
   const following = isFollowReturn(target);
+  const preset = leanCoffeeReturn(target);
   return (
     <Screen>
       <Empty center middle>
@@ -31,7 +32,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             : <>Hosting needs an account. Joining one never does — your audience opens the link on a phone and starts asking.</>}
         </EmptyBody>
         <SignIn {...(following ? { signUpUrl: "/sign-up?redirect_url=%2Ffollow", forceRedirectUrl: "/follow", signUpForceRedirectUrl: "/follow" }
-          : keeping ? { forceRedirectUrl: "/keep", signUpForceRedirectUrl: "/keep" } : {})} />
+          : preset ? {
+              signUpUrl: `/sign-up?redirect_url=${encodeURIComponent(preset)}`,
+              forceRedirectUrl: preset, signUpForceRedirectUrl: preset,
+            }
+            : keeping ? { forceRedirectUrl: "/keep", signUpForceRedirectUrl: "/keep" } : {})} />
         {!following && <EmptyFine>
           {FREE.planName} plan &middot;{" "}
           up to {FREE.activeRoomLimit} active rooms at a time{" "}

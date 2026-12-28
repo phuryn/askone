@@ -1,10 +1,12 @@
 import { Hourglass, ShieldCheck, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-  Btn, Chip, Choice, Choices, Cluster, Field, FieldGroup, FieldInput, FieldLine, FieldSend, Icon, Label,
+  Btn, Chip, FeedInset, PanelNote, Choice, Choices, Cluster, Field, FieldGroup, FieldInput, FieldLine, FieldSend, Icon, Label,
   Marquee, MarqueeFoot, Meter, Meters, MonoAction, Panel, PanelHead, PanelPane, PanelTitle,
   ProjectorList, ProjectorQuestion, Qr, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
 } from "@/components/kit";
+import { votesLine, LEAN_COFFEE } from "@/lib/room-discussion";
+import { PhoneTimer, TimerStart, TimerBallotExample } from "./QuestionTimer";
 import { Shot, type ShotFrame } from "@/components/kit/Shot";
 import { MEET_PRESENT_WALL } from "@/lib/embed";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
@@ -29,6 +31,35 @@ function Audience() {
     <Field input={<FieldInput aria-label="Ask a question" placeholder="Ask a question" />}
       send={<FieldSend type="button">{QUESTION_CONTROLS.ask}</FieldSend>} />
   </Stack>;
+}
+
+const topic = "Which two items do we drop if the release slips?";
+
+function Discussion() {
+  return <Stack gap="var(--s-3)">
+    <RoomHead as="div" name="Team Lean Coffee" live showTheme={false} stats={[]} />
+    <div className="shot__questions">
+      <FeedInset><PanelNote>{votesLine(LEAN_COFFEE.votes, 2)}</PanelNote></FeedInset>
+      <QRow gutter="01" text={topic} meta={<PhoneTimer seconds={272} />} vote={<Vote type="button" count={8} on />} />
+      <QRow gutter="02" text="Can design review move to Wednesdays?" meta={<QuestionAgeText>6 min ago</QuestionAgeText>}
+        vote={<Vote type="button" count={6} on />} />
+    </div>
+  </Stack>;
+}
+
+function StartTopic() {
+  return <Panel as="div">
+    <PanelHead><PanelTitle as="p">Questions</PanelTitle></PanelHead>
+    <QRow gutter="01" text={topic} meta={<QuestionAgeText>7 min ago</QuestionAgeText>} vote={<VoteCount count={8} />}
+      actions={<TimerStart minutes={LEAN_COFFEE.minutes} />} />
+  </Panel>;
+}
+
+function TopicVote() {
+  return <div className="shot__questions">
+    <QRow gutter="01" text={topic} meta={<PhoneTimer seconds={0} />} actions={<TimerBallotExample />}
+      vote={<Vote type="button" count={8} on />} />
+  </div>;
 }
 
 function JoinCode({ code, framed }: { code: string; framed?: boolean }) {
@@ -163,6 +194,9 @@ function PreparedRoom() {
 }
 
 const scenes = {
+  topic: { frame: "phone", content: Discussion, label: "Phone · audience", caption: "The topic you’re discussing stays first as people vote." },
+  "start-topic": { frame: "window", content: StartTopic, label: "Console · host", caption: "Start the timer on the next topic." },
+  "topic-vote": { frame: "phone", content: TopicVote, label: "Phone · audience", caption: "When time runs out, everyone gets a say." },
   "join-code": { frame: "code", content: () => <JoinCode code={room.code} framed />, label: "Join code", caption: "Example join code and room address on the wall." },
   phone: { frame: "phone", content: () => <Audience />, label: "Phone · audience", caption: "Example audience room. A participant has upvoted the top question and can ask from the same screen." },
   window: { frame: "window", content: Console, label: "Console · host", caption: "Example host queue. The host can review a waiting question or pin a question to take next." },

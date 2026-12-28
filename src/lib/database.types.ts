@@ -388,6 +388,24 @@ export type Database = {
           },
         ]
       }
+      question_timers: {
+        Row: { room_id: string; question_id: string; round_id: string; started_minutes: number; ends_at: string }
+        Insert: { room_id: string; question_id: string; round_id?: string; started_minutes: number; ends_at: string }
+        Update: Partial<Database["public"]["Tables"]["question_timers"]["Row"]>
+        Relationships: [
+          { foreignKeyName: "question_timers_room_id_fkey"; columns: ["room_id"]; isOneToOne: true; referencedRelation: "rooms"; referencedColumns: ["id"] },
+          { foreignKeyName: "question_timers_question_id_fkey"; columns: ["question_id"]; isOneToOne: true; referencedRelation: "questions"; referencedColumns: ["id"] },
+        ]
+      }
+      question_timer_votes: {
+        Row: { room_id: string; round_id: string; participant_id: string; keep_going: boolean }
+        Insert: Database["public"]["Tables"]["question_timer_votes"]["Row"]
+        Update: Partial<Database["public"]["Tables"]["question_timer_votes"]["Row"]>
+        Relationships: [
+          { foreignKeyName: "question_timer_votes_room_id_round_id_fkey"; columns: ["room_id", "round_id"]; isOneToOne: false; referencedRelation: "question_timers"; referencedColumns: ["room_id", "round_id"] },
+          { foreignKeyName: "question_timer_votes_participant_id_room_id_fkey"; columns: ["participant_id", "room_id"]; isOneToOne: true; referencedRelation: "participants"; referencedColumns: ["id", "room_id"] },
+        ]
+      }
       questions: {
         Row: {
           session_id: string
@@ -562,6 +580,8 @@ export type Database = {
           ai_review_batch: string | null
           ai_review_until: string | null
           answers_by_email: boolean
+          vote_limit: number | null
+          question_minutes: number | null
           api_creation_payload: Json | null
           branding_enabled: boolean
           closed_at: string | null
@@ -595,6 +615,8 @@ export type Database = {
           ai_review_batch?: string | null
           ai_review_until?: string | null
           answers_by_email?: boolean
+          vote_limit?: number | null
+          question_minutes?: number | null
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -628,6 +650,8 @@ export type Database = {
           ai_review_batch?: string | null
           ai_review_until?: string | null
           answers_by_email?: boolean
+          vote_limit?: number | null
+          question_minutes?: number | null
           api_creation_payload?: Json | null
           branding_enabled?: boolean
           closed_at?: string | null
@@ -1129,6 +1153,7 @@ export type Database = {
           p_demo_code: string; p_open_limit: number; p_participant_cap: number; p_branding: boolean
           p_room_id?: string; p_code?: string; p_name?: string; p_moderation?: string; p_request_id?: string
           p_ai_allowance?: number; p_answers_by_email?: boolean
+          p_vote_limit?: number; p_question_minutes?: number
         }
         Returns: { opened_code: string; opened_name: string; released_code: string | null; released_name: string | null;
           deletion_at: string | null; release_zone: string | null }[]
@@ -1501,6 +1526,8 @@ export type Database = {
         Args: {
           p_ai_allowance?: number
           p_answers_by_email?: boolean
+          p_vote_limit?: number
+          p_question_minutes?: number
           p_branding?: boolean
           p_code: string
           p_moderated: boolean
@@ -1524,6 +1551,8 @@ export type Database = {
           p_active_limit?: number
           p_ai_allowance?: number
           p_answers_by_email?: boolean
+          p_vote_limit?: number
+          p_question_minutes?: number
           p_branding?: boolean
           p_code: string
           p_moderated: boolean
@@ -1550,6 +1579,10 @@ export type Database = {
       participant_room_feed: {
         Args: { p_after?: Json; p_code: string; p_sort?: string; p_token_hash?: string; p_view?: string }
         Returns: Json
+      }
+      participant_session_votes: {
+        Args: { p_room_id: string; p_participant_id: string }
+        Returns: { voted: string[]; open_vote_count: number }[]
       }
       participant_waiting_state: {
         Args: { p_code: string; p_token_hash: string }
@@ -1601,6 +1634,16 @@ export type Database = {
         Args: { p_workspace_id: string; p_room_id: string; p_question_id: string; p_batch: string; p_claim_id: string;
           p_status?: string; p_model?: string; p_probability?: number }
         Returns: boolean
+      }
+      change_question_timer: {
+        Args: { p_workspace_id: string; p_room_id: string; p_session_id: string; p_question_id: string;
+          p_action: string; p_round_id?: string; p_minutes?: number }
+        Returns: Json
+      }
+      question_timer_state: { Args: { p_room_id: string }; Returns: Json }
+      set_question_timer_vote: {
+        Args: { p_room_id: string; p_question_id: string; p_round_id: string; p_participant_id: string; p_keep_going: boolean }
+        Returns: undefined
       }
       question_feed: {
         Args: {
@@ -1737,6 +1780,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_room_discussion_setting: {
+        Args: { p_workspace_id: string; p_room_id: string; p_setting: string; p_value: number | null; p_demo_code?: string }
+        Returns: undefined
       }
       set_room_answers_by_email: {
         Args: { p_workspace_id: string; p_room_id: string; p_answers_by_email: boolean; p_demo_code?: string }

@@ -6,6 +6,9 @@ vi.mock("@clerk/nextjs", () => ({ PricingTable: () => null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
+import LeanCoffeePage, { metadata as leanCoffee } from "@/app/lean-coffee/page";
+import { DOCS_GUIDES, DOCS_INTEGRATIONS } from "@/lib/docs";
+import { LEAN_COFFEE } from "@/lib/room-discussion";
 import PollsPage, { metadata as polls } from "@/app/polls/page";
 import AiModerationPage, { metadata as moderation } from "@/app/ai-moderation/page";
 import CustomBrandingPage, { metadata as branding } from "@/app/custom-branding/page";
@@ -22,6 +25,27 @@ import { surveyInput } from "@/lib/validation";
 import { headings, links, markup, normalise, source, text } from "./support/docs";
 
 describe("product-page claims", () => {
+  it("links Lean Coffee to the guides for each job and opens the preset and configured demo", () => {
+    vi.stubEnv("DEMO_ROOM_CODE", "ABC123");
+    try {
+      const html = markup(LeanCoffeePage);
+      const jobs = ["/docs/open-a-room", "/docs/invite-participants", "/docs/moderation", "/docs/close-a-room",
+        "/docs/zoom", "/docs/meet"];
+      const guides = [...DOCS_GUIDES, ...DOCS_INTEGRATIONS].filter(g => jobs.includes(g.href));
+      expect(guides.map(g => g.href)).toEqual(jobs);
+      expect(links(html).filter(link => link.startsWith("/docs/"))).toEqual(jobs);
+      for (const guide of guides) expect(text(html)).toContain(guide.title);
+      expect(links(html).filter(link => normalise(link) === LEAN_COFFEE.href)).toHaveLength(2);
+      expect(links(html).filter(link => link === "/r/ABC123")).toHaveLength(2);
+      expect(text(html)).toContain(`up to ${FREE.participantCap} people per room`);
+      expect(text(html)).toContain(`${FREE.activeRoomLimit} active rooms at once`);
+      vi.stubEnv("DEMO_ROOM_CODE", "");
+      expect(links(markup(LeanCoffeePage)).some(link => link.startsWith("/r/"))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sells the accepted survey types, rating scales and quiz key disclosure", () => {
     const page = text(markup(PollsPage));
     const base = { question: "Example", resultsPublic: true };
@@ -115,6 +139,7 @@ describe("product-page claims", () => {
   });
 
   it.each([
+    ["/lean-coffee", LeanCoffeePage, leanCoffee],
     ["/polls", PollsPage, polls],
     ["/ai-moderation", AiModerationPage, moderation],
     ["/custom-branding", CustomBrandingPage, branding],

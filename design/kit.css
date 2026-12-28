@@ -75,6 +75,9 @@
 .screen--embed .projector { min-height: 0; gap: var(--s-5); padding: var(--s-5); grid-template-columns: minmax(0, 1fr) 208px; }
 .screen--embed .projector__main { gap: var(--s-5); }
 .screen--embed .projector__list { gap: var(--s-4); }
+/* The tag adds its own padding. Keep three short topics below the meeting
+   toolbar on a 960 × 540 stage, with longer questions free to grow. */
+.screen--embed .projector__list:has(.chip--wall) { gap: var(--s-2); }
 .screen--embed .projector__title { font-size: var(--fs-display-m); }
 .screen--embed .projector__q, .screen--embed .projector__colhead { grid-template-columns: 36px minmax(0, 1fr) minmax(var(--wall-embed-votes), max-content); gap: var(--s-3); padding-bottom: var(--s-2); }
 .screen--embed .projector__text, .screen--embed .projector__note, .screen--embed .projector__comment p { font-size: var(--fs-display-s); }
@@ -1054,6 +1057,34 @@
 .field--stacked .field__row, .field--stacked .field__meta { flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .field--stacked .field__input { width: 100%; max-width: 100%; flex: 0 1 auto; }
 .field__group { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+/* A single native select. The glyph never catches the click. */
+.field__select {
+  display: inline-flex;
+  position: relative;
+  align-self: flex-start;
+  align-items: center;
+  inline-size: max-content;
+  max-inline-size: 100%;
+}
+.field__select > select.field__input {
+  appearance: none;
+  flex: 0 1 auto;
+  width: auto;
+  padding-inline-end: var(--tap);
+}
+.field__select > .icon {
+  position: absolute;
+  inset-inline-end: var(--s-4);
+  color: var(--mute);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .field__select > select.field__input {
+    appearance: auto;
+    padding-inline-end: var(--s-4);
+  }
+  .field__select > .icon { display: none; }
+}
 .field__group--check { gap: var(--s-1); max-width: 100%; }
 .field__group--check .check__label { min-width: 0; }
 .field__group--check .field__hint { margin: 0; }
@@ -1599,9 +1630,30 @@ a.survey__promo:hover { color: var(--text); }
 .projector__by { display: flex; align-items: baseline; gap: var(--s-2); margin-top: var(--s-3); font-size: 20px; color: var(--mute); }
 .projector__by-name, .qrow__meta--pin .qrow__by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projector__by .qrow__age { font-size: inherit; }
-/* The pin is inline with the label's text, which supplies the byline baseline. */
-.projector__flag { flex: none; white-space: nowrap; font-family: var(--font-body); }
-.projector__flag .icon { margin-inline-end: var(--s-1); }
+.chip--wall {
+  font-size: var(--fs-wall-address);
+  line-height: var(--lh-tight);
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-5);
+  white-space: nowrap;
+  flex: none;
+}
+.chip--wall .lamp { inline-size: var(--s-4); block-size: var(--s-4); }
+.chip--wall .chip__countdown { font-size: var(--fs-display-l); font-variant-numeric: tabular-nums; }
+.projector__by--tagged { align-items: center; flex-wrap: wrap; gap: var(--s-4); }
+.projector__by--tagged .qrow__by { font-size: inherit; }
+/* The presenter controls share a row with the reading column. At tablet
+   widths that column can be narrower than on a phone. */
+.projector__text { container: wall-question / inline-size; }
+@container wall-question (max-width: 260px) {
+  .projector__by--tagged { gap: var(--s-2); font-size: var(--fs-caption); }
+  .chip--wall { font-size: var(--fs-body-s); gap: var(--s-1); padding: var(--s-1) var(--s-2); }
+  .chip--wall .icon { width: var(--icon-m); height: var(--icon-m); }
+  .chip--wall .chip__countdown { font-size: var(--fs-body); }
+}
+.screen--embed .chip--wall { font-size: var(--fs-body-s); gap: var(--s-1); padding: var(--s-1) var(--s-2); }
+.screen--embed .chip--wall .icon { width: var(--icon-m); height: var(--icon-m); }
+.screen--embed .chip--wall .chip__countdown { font-size: var(--fs-body); }
 .projector__q--held-space { border-color: transparent; }
 /* The open wall's empty state: the one instruction a whole room reads, so it
    is the largest type on the wall, then the lede in the reading face, then the
@@ -1652,6 +1704,28 @@ a.survey__promo:hover { color: var(--text); }
   pointer-events: none;
   transition: opacity var(--dur) var(--ease);
 }
+.mono-action--wall {
+  font-size: var(--fs-body);
+  min-inline-size: var(--tap);
+  padding-inline: var(--s-3);
+  justify-content: center;
+}
+.projector--present .projector__by--tagged { font-family: var(--font-body); }
+.projector__by--tagged .cluster { min-inline-size: 0; }
+.projector__by--tagged .qrow__by { font-variant-numeric: tabular-nums; }
+/* Reserve the running tools even when the pointer leaves. On smaller
+   screens keep the reading column and stack the tools under the count. */
+@media (min-width: 1100px) {
+  .projector--present .projector__q--timer {
+    grid-template-columns: var(--wall-present-rank) minmax(0, 1fr) max-content;
+  }
+}
+/* The count-to-tools gap must stay the same as an idle row. A timer
+   started elsewhere must not move Mark answered under the pointer. */
+@media (width < 1100px) {
+  .projector__q--timer .projector__tools { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+  .projector__q--timer .mono-action--wall { order: 1; }
+}
 .projector__tools > .mono-action--icon { width: var(--tap); height: var(--tap); }
 /* `:popover-open` gets rules of its own: `:has()` refuses a selector it cannot
    parse, and a browser without popovers (Safari before 17, Firefox before 125)
@@ -1660,7 +1734,7 @@ a.survey__promo:hover { color: var(--text); }
 .projector__tools:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .projector__tools:has(:popover-open) { opacity: 1; pointer-events: auto; }
 .presenter[data-active] .projector__q:hover:has(.projector__tools button),
-.projector__q:has(.projector__tools :focus-visible) {
+.projector__q:has(button:focus-visible) {
   background: var(--hover);
 }
 .projector__q:has(.projector__tools :popover-open) { background: var(--hover); }

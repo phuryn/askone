@@ -21,6 +21,7 @@ type Row = Tables<"rooms">;
 function row(id: string, status: string, overrides: Partial<Row> = {}): Row {
   return {
     id, code: "ABC123", name: id, status, description: null, workspace_id: workspace.id,
+    vote_limit: null, question_minutes: null,
     duplicated_from: null, branding_enabled: false, answers_by_email: false, participant_cap: 100, moderation: "manual",
     ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true, request_id: null,
     created_at: "2026-09-16T10:00:00Z", opened_at: status === "prepared" ? null : "2026-09-16T11:00:00Z",

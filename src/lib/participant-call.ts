@@ -24,6 +24,8 @@ export const askQuestion = (code: string, text: string, requestId: string, feed:
   call(code, { action: "ask", text, requestId, feed, offer }, embed);
 export const setVote = (code: string, questionId: string, voted: boolean, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
   call(code, { action: "vote", questionId, voted, feed, offer }, embed);
+export const setTimerVote = (code: string, questionId: string, roundId: string, keepGoing: boolean, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
+  call(code, { action: "timerVote", questionId, roundId, keepGoing, feed, offer }, embed);
 export const setDisplayName = (code: string, name: string, feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>
   call(code, { action: "name", name, feed, offer }, embed);
 export const answerSurvey = (code: string, surveyId: string, optionIds: string[], feed: FeedSelection, embed: boolean, offer?: RoomOfferVariant) =>

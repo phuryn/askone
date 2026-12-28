@@ -32,7 +32,7 @@ const CONTACT_EMAIL = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || "";
 export default function CloseARoomPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="26 December 2026"
+      entry={GUIDE} updated="28 December 2026"
       details={{
         facts: {
           who: "Organization administrator",
@@ -44,7 +44,7 @@ export default function CloseARoomPage() {
       }}
       intro={<>
         <p>
-          Closing a room ends the session&rsquo;s participation without deleting anything. This guide
+          Closing a room ends participation. Questions keep their votes and answers. This guide
           covers what closing does, reopening and duplicating a room, and how long AskOne keeps room
           data.
         </p>
@@ -58,6 +58,7 @@ export default function CloseARoomPage() {
             a room. Closing:
           </p>
           <ul>
+            <li>ends the question timer and clears the votes about extra time.</li>
             <li>stops anyone new joining, and stops questions, votes and survey answers;</li>
             <li>
               closes every live survey at the same moment, and the results you shared go up for
@@ -106,8 +107,8 @@ export default function CloseARoomPage() {
         <GuideStep {...sections.duplicate} shot={<GuideShot scene="duplicate" />}>
           <p>
             <strong>Duplicate</strong> creates an upcoming room with a new code. Its first session
-            starts when you open it. It keeps the name, description, moderation setting and a draft of
-            every survey, ready to launch again, but none of the start time, questions, votes,
+            starts when you open it. It keeps the name, description, moderation setting, vote limit,
+            time per question and a draft of every survey, ready to launch again, but none of the start time, questions, votes,
             participants or answers. You can duplicate a room in any state, and the copy counts toward
             your {MAX_PREPARED_ROOMS} upcoming rooms.
           </p>

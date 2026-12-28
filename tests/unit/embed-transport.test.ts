@@ -23,8 +23,8 @@ describe("shared embed transport", () => {
     expect((await post({ text: "x".repeat(4097) })).status).toBe(413);
     expect((await post({}, "../rooms")).status).toBe(404);
   });
-  it("polls only moderation state on the embed cookie's path and keeps the response private", async () => {
-    const state = { readAt: 1, questions: [], banExpiresAt: null, nameBlockedUntil: null };
+  it("polls moderation and limited votes on the embed cookie's path and keeps the response private", async () => {
+    const state = { readAt: 1, questions: [], banExpiresAt: null, nameBlockedUntil: null, voted: ["one"], openVoteCount: 1 };
     mocks.waiting.mockResolvedValue(state);
     const response = await GET(new Request("https://askone.org/embed/r/ABC123/participate?waiting=1&participantId=foreign"),
       { params: Promise.resolve({ code: "ABC123" }) });

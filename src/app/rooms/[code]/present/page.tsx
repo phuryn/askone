@@ -16,7 +16,7 @@ const readWall = cache(async (code: string) => {
   const presenter = await resolvePresenter(code);
   if (!presenter) return null;
   await openScheduledRoom(presenter);
-  return presenterSnapshot(presenter.room.code, presenter.room.id);
+  return presenterSnapshot(presenter);
 });
 
 export async function generateViewport({ params }: Props) {

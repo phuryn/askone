@@ -13,7 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: new URL("/", site).toString(), lastModified: updated, priority: 1 },
     { url: new URL("/pricing", site).toString(), lastModified: updated, priority: 0.8 },
-    ...["/live-qa", "/polls", "/ai-moderation", "/custom-branding", "/slido-alternative", "/mentimeter-alternative"].map(path =>
+    ...["/live-qa", "/lean-coffee", "/polls", "/ai-moderation", "/custom-branding", "/slido-alternative", "/mentimeter-alternative"].map(path =>
       ({ url: new URL(path, site).toString(), lastModified: updated, priority: 0.8 }),
     ),
     { url: new URL("/join", site).toString(), lastModified: updated, priority: 0.5 },

@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 export default function ModerationPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="26 December 2026"
+      entry={GUIDE} updated="28 December 2026"
       details={{
         facts: {
           who: "Administrators choose the mode. Administrators and moderators review questions.",
@@ -118,9 +118,9 @@ export default function ModerationPage() {
             <strong>Moderate</strong>, with waiting and approved questions and their controls;{" "}
             <strong>Audience view</strong>, which shows the questions as the room sees them, in the
             room&rsquo;s order; and <strong>Answered</strong>. Earlier appears when there are questions
-            from past sessions to read. Questions that arrive while you are working wait behind
-            a <strong>new questions</strong> button at the bottom of the screen instead of moving the list
-            under your finger.
+            from past sessions to read. If you already have questions on screen, new ones wait behind
+            a <strong>new questions</strong> button at the bottom. A question marked Now appears in
+            the list as soon as you finish what you&rsquo;re doing, without a tap.
           </p>
           <ul>
             <li>
@@ -130,8 +130,8 @@ export default function ModerationPage() {
               or until the next session starts if that comes first.
             </li>
             <li>
-              Use <strong>{QUESTION_CONTROLS.pin}</strong> on an approved question to bring it to the front.
-              The top pin reads <strong>{QUESTION_PIN_LABELS.top}</strong> in an open room. Other pins,
+              Use <strong>{QUESTION_CONTROLS.pin}</strong> on an approved question to give it priority.
+              The question marked Now stays first in Top. The first other pin reads <strong>{QUESTION_PIN_LABELS.top}</strong> in an open room. Other pins,
               including all pins in the session that just closed, read <strong>{QUESTION_PIN_LABELS.pinned}</strong>.
               Use <strong>{QUESTION_CONTROLS.unpin}</strong> to clear the pin.
             </li>
@@ -143,7 +143,8 @@ export default function ModerationPage() {
               In the current session, <strong>Comment</strong> adds one note of up to {MAX_QUESTION_ANSWER.toLocaleString("en-US")}{" "}
               characters, shown under the question as <strong>From the host</strong> on the phones and
               the projector. <strong>Save comment</strong> leaves the question&rsquo;s status alone;{" "}
-              <strong>Save and mark answered</strong> does both. <strong>Edit comment</strong> and{" "}
+              <strong>Save and mark answered</strong> does both. On a timed question, it also ends
+              the timer without offering Undo. <strong>Edit comment</strong> and{" "}
               <strong>Remove comment</strong> change it later. The order stays in place while you write.
               If someone marks the question answered, you can still save. If they hide it, send it back
               or delete it, you can copy your draft.
@@ -172,6 +173,20 @@ export default function ModerationPage() {
             offers <strong>Send back</strong> (in Safari 16 and older, send a question back from the
             console). You have eight seconds to choose <strong>Undo</strong> in the same session.
             Answered questions give up their rank and fill spare spaces below the open ones.
+          </p>
+          <p>
+            When an administrator sets a time per question, the presenter’s wall and Moderate show{" "}
+            <strong>Start</strong> with the room’s time on the next question. Use the … menu to start
+            another question or choose another length. While the timer runs, the row’s tools offer{" "}
+            <strong>+1 min</strong> and <strong>Stop</strong>. Stopping returns the question to its
+            usual place. Starting and stopping leave pins alone. Changing the room’s time applies
+            to the next timer you start. Choosing <strong>Off</strong> ends the current round.
+          </p>
+          <p>
+            When time runs out, people vote on their phones. The majority choice lights up, and you
+            decide even on a tie. <strong>Keep going</strong> adds half the original time rounded up
+            and starts a fresh vote at the end. <strong>Move on</strong> marks the question answered.
+            Undo brings the question back without the timer. Start the next one when you’re ready.
           </p>
         </GuideStep>
 
@@ -227,6 +242,7 @@ export default function ModerationPage() {
               Approve, reject, send back, pin and unpin questions, comment on them, and mark them
               answered or unanswered.
             </li>
+            <li>Run the timer from the console or the presenter’s wall.</li>
             <li>Ban a participant.</li>
             <li>
               Create, launch and close surveys, choose whether their results are shared, and see their
@@ -238,7 +254,7 @@ export default function ModerationPage() {
           <h3>What only an administrator can do</h3>
           <ul>
             <li>Create, open, close, reopen, rename, duplicate or delete rooms, and edit their description.</li>
-            <li>Change a room&rsquo;s moderation setting.</li>
+            <li>Change a room&rsquo;s moderation setting, vote limit or time per question.</li>
             <li>Export a room&rsquo;s questions or survey results.</li>
             <li>Invite members, and manage billing, the organization&rsquo;s logo and API tokens.</li>
           </ul>

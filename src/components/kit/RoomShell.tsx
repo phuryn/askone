@@ -1,5 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
+import { Icon } from "./Icon";
 import { Lamp } from "./primitives";
 import { RoomLogo } from "./RoomBrand";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
@@ -164,7 +166,10 @@ export function CodeField({ id, name, label, defaultValue, hint, error, children
 }
 
 export function FieldSelect(props: ComponentProps<"select">) {
-  return <select className="field__input" {...props} />;
+  return <span className="field__select">
+    <select className="field__input" {...props} />
+    <Icon glyph={ChevronDown} size={16} />
+  </span>;
 }
 
 export function FieldSend(props: ComponentProps<"button">) {

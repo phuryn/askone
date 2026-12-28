@@ -40,9 +40,11 @@ import {
 } from "@/components/kit";
 import { SurveyOffer } from "@/components/kit/RoomPromotions";
 import { roomOfferEligible, type RoomOfferVariant } from "@/lib/room-offer";
-import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, prepareEmbedParticipation,
+import { PhoneTimer, TimerBallot, useTimerSeconds } from "./QuestionTimer";
+import { answerSurvey, answerWordCloud, askQuestion, setDisplayName, setVote, setTimerVote, prepareEmbedParticipation,
   prepareParticipation, readParticipantRoom, readParticipantWaiting, type ParticipantResult } from "@/lib/participant-call";
 import { mergeRoomFeed, mergeWaitingState, type AudienceRoomView } from "@/lib/room-feed";
+import { votesLine } from "@/lib/room-discussion";
 import { fetchRoomFeed, useRefreshMissingRoom, useRoomPoll } from "./use-room-poll";
 import { openingChanged, openingDelay } from "./use-wall-session-refresh";
 import { EmbedControls } from "./EmbedSession";
@@ -225,7 +227,9 @@ export function RoomPage(props: {
   useRoomPoll(pollKey, !!current && !earlierView && !!options.cursor && !banned, paused, async () => {
     if (!reload.current && recovery.current?.code !== code) startOpening(() => router.refresh());
   }, 30_000);
-  useRoomPoll(pollKey, !!current && !earlierView && open && !banned && waitingOnModeration > 0, paused, async signal => {
+  // A vote can come back on a question outside the shared first page.
+  const checkVotes = room.voteLimit != null && hasVisitorCookie;
+  useRoomPoll(pollKey, !!current && !earlierView && open && !banned && (waitingOnModeration > 0 || checkVotes), paused, async signal => {
     if (!initialFeed || reload.current || recovery.current?.code === code) return;
     const state = await readParticipantWaiting(code, embed, signal);
     if (!state || signal.aborted || actionsInFlight()) return;
@@ -246,6 +250,8 @@ export function RoomPage(props: {
     questions,
     updateQuestions,
   );
+  const [used, setUsed] = useOptimistic(current?.openVoteCount ?? 0);
+  const outOfVotes = room.voteLimit != null && used >= room.voteLimit;
   const tab = options.sort;
   const answeredView = view === "answered";
   const request = useRef<{ text: string; id: string } | null>(null);
@@ -298,7 +304,18 @@ export function RoomPage(props: {
     if (open && !banned && !hasVisitorCookie && navigator.cookieEnabled) void prepare();
   }, [open, banned, hasVisitorCookie]);
 
-  const ranked = useMemo(() => rankQuestions(optimisticQuestions, tab), [optimisticQuestions, tab]);
+  const timer = open && !banned && view === "audience" ? current?.timer : undefined;
+  const seconds = useTimerSeconds(timer, "minute");
+  const ranked = useMemo(() => rankQuestions(optimisticQuestions, tab, false, timer?.questionId), [optimisticQuestions, tab, timer?.questionId]);
+
+  function voteOnTime(keepGoing: boolean) {
+    if (!timer || voting) return;
+    startVoting(async () => {
+      if (!await prepare()) return;
+      const result = await submitWrite(() => setTimerVote(code, timer.questionId, timer.roundId, keepGoing, selection, embed, offer));
+      setError("error" in result ? result.error : null);
+    });
+  }
 
   const follow = useRoomFollow(code, cookiesOn ? props.followMode : undefined, open, asks);
   const firstMine = ranked.find(q => q.mine && !q.id.startsWith("optimistic:"));
@@ -307,10 +324,11 @@ export function RoomPage(props: {
     // While a vote saves, a press is ignored rather than the button disabled:
     // disabling the focused button drops keyboard focus to the page, and a
     // second Space to take the vote back did nothing (L35, BACKLOG 35).
-    if (voting || q.id.startsWith("optimistic:")) return;
+    if (voting || q.id.startsWith("optimistic:") || (outOfVotes && !q.voted)) return;
 
     startVoting(async () => {
       updateOptimistic({ type: "vote", id: q.id, voted: !q.voted });
+      if (room.voteLimit != null) setUsed(used + (q.voted ? -1 : 1));
       if (!await prepare()) return;
       const result = await submitWrite(() => setVote(code, q.id, !q.voted, selection, embed, offer));
       if ("error" in result) {
@@ -334,7 +352,7 @@ export function RoomPage(props: {
         question: {
           id: optimisticId,
           text,
-          votes: 1,
+          votes: room.voteLimit == null ? 1 : 0,
           // This is only a provisional state on the asker's phone. SQL reads
           // the current setting under its room lock; the action receipt adopts
           // that result if the host changed moderation while this ask was sent.
@@ -342,7 +360,7 @@ export function RoomPage(props: {
           pinned: false,
           byName: visitorName,
           mine: true,
-          voted: true,
+          voted: room.voteLimit == null,
           createdAt: new Date().toISOString(),
           participantId: null,
           answer: null,
@@ -596,6 +614,9 @@ export function RoomPage(props: {
 
       {earlierView ? <Feed><EarlierQuestions page={props.earlier} zone={deviceZone} /></Feed>
         : <QuestionAgeClock><Feed>
+        {open && !answeredView && room.voteLimit != null && <FeedInset>
+          <PanelNote><span role="status">{votesLine(room.voteLimit, used)}</span></PanelNote>
+        </FeedInset>}
         {!firstMine && follow}
         {ranked.length === 0 ? (
           <Empty center>
@@ -639,7 +660,8 @@ export function RoomPage(props: {
           ranked.map((q) => {
             const waiting = q.status === "pending";
             const answered = q.status === "answered";
-            const pinLabel = questionPinLabel(q, current?.upNextId ?? null, open);
+            const timed = q.status === "approved" && timer?.questionId === q.id;
+            const pinLabel = !timed && questionPinLabel(q, current?.upNextId ?? null, open);
             const rejected = q.status === "hidden" && q.moderationSource === "ai" && q.mine;
             if (takesRank(q.status)) rank += 1;
 
@@ -650,9 +672,11 @@ export function RoomPage(props: {
                 }
                 gutter={rejected ? <Icon glyph={X} size={13} /> : waiting ? <Icon glyph={Hourglass} size={13} /> : answered ? <Icon glyph={Check} size={13} /> : pad(rank)}
                 text={q.text}
+                actions={timed && !seconds && <TimerBallot timer={timer} vote={current?.timerVote} busy={voting} onVote={voteOnTime} />}
                 answer={q.answer ? <QuestionAnswer body={q.answer} answered={answered} /> : undefined}
                 meta={
                   <>
+                    {timed && <PhoneTimer seconds={seconds} />}
                     {pinLabel && (
                       <Chip>
                         <Icon glyph={Pin} size={10} /> {pinLabel}
@@ -673,14 +697,15 @@ export function RoomPage(props: {
                     )}
                     {q.byName && <By>{q.byName}</By>}
                     {q.mine && <By>you asked this</By>}
-                    {!answered && <QuestionAge at={q.createdAt} />}
+                    {/* Beside "4 min left", an asked age reads as a second clock. */}
+                    {!answered && !timed && <QuestionAge at={q.createdAt} />}
                   </>
                 }
                 vote={
                   <Vote
                     count={q.votes}
                     on={q.voted}
-                    disabled={!open || answered || rejected || q.id.startsWith("optimistic:")}
+                    disabled={!open || answered || rejected || q.id.startsWith("optimistic:") || (outOfVotes && !q.voted)}
                     aria-disabled={voting || undefined}
                     onClick={() => vote(q)}
                   />

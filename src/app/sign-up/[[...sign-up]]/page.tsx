@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SignUp } from "@clerk/nextjs";
 import { Empty, EmptyBody, EmptyFine, EmptyTitle, Screen } from "@/components/kit";
 import { FREE } from "@/lib/plan";
-import { isFollowReturn } from "@/lib/embed-policy";
+import { isFollowReturn, leanCoffeeReturn } from "@/lib/embed-policy";
 import { followAuthSubtitle } from "@/lib/room-copy";
 
 /** The other half of Clerk's own flow, on the same screen shape. `noindex` for
@@ -17,6 +17,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   const target = (await searchParams).redirect_url;
   const keeping = target === "/keep";
   const following = isFollowReturn(target);
+  const preset = leanCoffeeReturn(target);
   return (
     <Screen>
       <Empty center middle>
@@ -28,6 +29,10 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
         </EmptyBody>
         <SignUp appearance={{ options: { showOptionalFields: true } }}
           {...(following ? { signInUrl: "/sign-in?redirect_url=%2Ffollow", forceRedirectUrl: "/follow", signInForceRedirectUrl: "/follow" }
+            : preset ? {
+              signInUrl: `/sign-in?redirect_url=${encodeURIComponent(preset)}`,
+              forceRedirectUrl: preset, signInForceRedirectUrl: preset,
+            }
             : keeping ? { forceRedirectUrl: "/keep", signInForceRedirectUrl: "/keep" } : {})} />
         {!following && <EmptyFine>
           {FREE.planName} plan &middot;{" "}

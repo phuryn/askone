@@ -79,7 +79,7 @@ export async function askParticipantQuestion(
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "ask", 12);
   if (limited) return { ok: false, reason: "rate_limited", ...limited };
 
-  // The ask and its automatic upvote land in one transaction. Replays use the
+  // The ask and any automatic upvote land in one transaction. Replays use the
   // existing SQL receipt and the same moderation claim as the first attempt.
   const { data, error } = await db().rpc("ask_question", {
     p_room_id: resolved.room.id,

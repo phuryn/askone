@@ -20,8 +20,9 @@ import { WorkspaceOrganizationSwitcher } from "./WorkspaceOrganizationSwitcher";
 
 /** All rooms have the same route and sibling action region. The dashboard is
  * a scan of the workspace; the marquee and working console belong to the room. */
-export function HostRooms({ open, prepared, reopening = [], closed, closedCount, workspace, nextCursor, cursor, promotion, lastAnswersByEmail, startNew }: {
+export function HostRooms({ open, prepared, reopening = [], closed, closedCount, workspace, nextCursor, cursor, promotion, lastAnswersByEmail, startNew, leanCoffee }: {
   startNew?: boolean;
+  leanCoffee?: boolean;
   lastAnswersByEmail?: boolean;
   open: Room[]; prepared: Room[]; reopening?: Room[]; closed: Room[]; closedCount: number;
   nextCursor: string | null; cursor: string | null; workspace: WorkspaceView;
@@ -38,7 +39,7 @@ export function HostRooms({ open, prepared, reopening = [], closed, closedCount,
     <Page><OpeningFeedback organization={workspace.organization}>
       {promotion}
       <NewRoom canManage={canManage} organization={workspace.organization} limit={workspace.activeRoomLimit}
-        startNew={startNew} lastAnswersByEmail={lastAnswersByEmail}
+        startNew={startNew} leanCoffee={leanCoffee} lastAnswersByEmail={lastAnswersByEmail}
         preparedDisabled={prepared.length >= MAX_PREPARED_ROOMS}
         actions={canManage ? <Btn variant="ghost" tap href="/rooms/branding">Branding</Btn> : undefined}
         fallback={<PageHead title="Rooms">

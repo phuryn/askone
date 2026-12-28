@@ -4,12 +4,14 @@ import { useActionState, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Plus } from "lucide-react";
 import { openRoom, type OpenRoomState } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
-import { Btn, Choice, ChoiceMore, Choices, Cluster, Field, FieldDateTime, FieldGroup, FieldLine, Icon, Label, Overlay, PageHead, PanelTitle, type OverlayHandle } from "@/components/kit";
+import { Btn, Choice, ChoiceMore, Choices, Cluster, Field, FieldDateTime, FieldGroup, FieldLine, Icon, Label, Overlay, PageHead, PanelNote, PanelTitle, type OverlayHandle } from "@/components/kit";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { MAX_PREPARED_ROOMS, MAX_ROOM_NAME } from "@/lib/limits";
 import { FREE } from "@/lib/plan";
 import { ORGANIZATION_FIELD } from "@/lib/organization-binding";
 import { roomRequestKey } from "@/lib/room-request";
+import { LEAN_COFFEE } from "@/lib/room-discussion";
+import { DiscussionField } from "./RoomDiscussion";
 import { roomName, roomSchedule } from "@/lib/validation";
 import type { ModerationMode } from "@/lib/rooms";
 import { ROOM_LABELS } from "@/lib/room-copy";
@@ -20,7 +22,7 @@ import { AnswersByEmailCheck } from "./AnswerEmailControls";
 /** The same attempt keeps its request id after an uncertain response. Changing
  * any field (including intent or organization) starts a fresh attempt; SQL owns
  * both quotas. */
-type OpenRoomFormProps = { organization: string; preparedDisabled?: boolean; limit?: number; lastAnswersByEmail?: boolean };
+type OpenRoomFormProps = { leanCoffee?: boolean; organization: string; preparedDisabled?: boolean; limit?: number; lastAnswersByEmail?: boolean };
 
 /** Keeps the form bound to the organization its draft and request id belong to
  *  across refreshes — whether the dialog is open or closed — so an A→B→A switch
@@ -55,7 +57,7 @@ export function nextNewRoomBinding(
  * clean; an already-open dialog stays mounted until closed even if `canManage`
  * flips behind it; while a create is in flight nothing but the form's own
  * outcome closes it. */
-export function NewRoom({ actions, fallback, canManage = true, organization, preparedDisabled, limit, lastAnswersByEmail, startNew }: OpenRoomFormProps & {
+export function NewRoom({ actions, fallback, canManage = true, organization, preparedDisabled, limit, lastAnswersByEmail, startNew, leanCoffee }: OpenRoomFormProps & {
   startNew?: boolean;
   actions?: ReactNode;
   fallback?: ReactNode;
@@ -63,7 +65,7 @@ export function NewRoom({ actions, fallback, canManage = true, organization, pre
 }) {
   const [shown, setShown] = useState(canManage && !!startNew);
   const [pending, setPending] = useState(false);
-  const incoming: OpenRoomFormProps = { organization, preparedDisabled, limit, lastAnswersByEmail };
+  const incoming: OpenRoomFormProps = { leanCoffee, organization, preparedDisabled, limit, lastAnswersByEmail };
   const mountForm = canManage || shown;
   const [bound, setBound] = useState<OpenRoomFormProps | null>(() => mountForm ? incoming : null);
   const next = mountForm ? nextNewRoomBinding(bound, incoming, false) : null;
@@ -97,7 +99,7 @@ export function enterSubmits(wanted: "open" | "prepare", defaultIntent: "open" |
   return !(wanted === "prepare" && defaultIntent === "open");
 }
 
-export function OpenRoomForm({ organization, preparedDisabled = false, limit = FREE.activeRoomLimit, lastAnswersByEmail, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
+export function OpenRoomForm({ leanCoffee, organization, preparedDisabled = false, limit = FREE.activeRoomLimit, lastAnswersByEmail, onClose, onCreated, onPendingChange }: OpenRoomFormProps & {
   onClose?: () => void;
   /** Runs after the server confirmed the room; the dialog closes on it. */
   onCreated?: () => void;
@@ -114,6 +116,8 @@ export function OpenRoomForm({ organization, preparedDisabled = false, limit = F
   // wants neither protection nor work has to say so deliberately.
   const [moderation, setModeration] = useState<ModerationMode>("ai");
   const [emailDraft, setEmailDraft] = useState<boolean>();
+  const [voteLimit, setVoteLimit] = useState(leanCoffee ? String(LEAN_COFFEE.votes) : "");
+  const [questionMinutes, setQuestionMinutes] = useState(leanCoffee ? String(LEAN_COFFEE.minutes) : "");
   const [startsAt, setStartsAt] = useState("");
   const reasonId = useId();
   // Only the prepared-room cap disables a button. A host who frees an active
@@ -144,6 +148,7 @@ export function OpenRoomForm({ organization, preparedDisabled = false, limit = F
       }
       const key = roomRequestKey(mode === "prepare" ? "prepare" : "open", {
         answersByEmail,
+        voteLimit, questionMinutes,
         organization: boundOrganization,
         name: String(form.get("name") ?? ""),
         moderation: String(form.get("moderation")) as ModerationMode,
@@ -159,6 +164,8 @@ export function OpenRoomForm({ organization, preparedDisabled = false, limit = F
         setStartsAt("");
         setModeration("ai");
         setEmailDraft(undefined);
+        setVoteLimit("");
+        setQuestionMinutes("");
         created.current = true;
       }
       return result;
@@ -200,6 +207,8 @@ export function OpenRoomForm({ organization, preparedDisabled = false, limit = F
         <input type="hidden" name="startsTz" value="" />
         <input type="hidden" name="moderated-present" value="1" />
         <input type="hidden" name="moderation" value={moderation} />
+        {leanCoffee && voteLimit === String(LEAN_COFFEE.votes) && questionMinutes === String(LEAN_COFFEE.minutes) &&
+          <PanelNote>Set up for Lean Coffee: {voteLimit} votes each, {questionMinutes} minutes a topic.</PanelNote>}
         <FieldGroup label="Name">
           <FieldLine name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_ROOM_NAME}
             placeholder="Name this room" aria-label="Room name" disabled={pending} data-overlay-autofocus="" />
@@ -229,6 +238,8 @@ export function OpenRoomForm({ organization, preparedDisabled = false, limit = F
         </div>
         {lastAnswersByEmail !== undefined && <AnswersByEmailCheck
           checked={emailDraft ?? lastAnswersByEmail} disabled={pending} onChange={setEmailDraft} />}
+        <DiscussionField setting="vote_limit" value={voteLimit} disabled={pending} onChange={setVoteLimit} />
+        <DiscussionField setting="question_minutes" value={questionMinutes} disabled={pending} onChange={setQuestionMinutes} />
       </>}
       send={<Cluster>
         {/* Native Enter submission follows the first button, so its order and

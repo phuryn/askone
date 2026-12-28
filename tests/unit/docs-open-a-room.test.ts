@@ -42,6 +42,8 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Name", OPEN_ROOM_FORM],
   ["Starts (optional)", OPEN_ROOM_FORM],
   ["Moderation", OPEN_ROOM_FORM],
+  ["Votes per person", source("src/lib/room-discussion.ts")],
+  ["Time for each question", source("src/lib/room-discussion.ts")],
   ["Open now", OPEN_ROOM_FORM],
   ["Save as upcoming", OPEN_ROOM_FORM],
   ["Room settings", source("src/lib/room-copy.ts")],

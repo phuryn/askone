@@ -312,7 +312,7 @@ export default function ZoomDocsPage() {
         <ZoomRetention />
         <p>
           For organization rooms, including rooms you kept from Zoom, closing stops people joining,
-          asking and voting; it deletes nothing at that moment, and the room can be reopened. What
+          asking and voting. Questions keep their votes and answers, and you can reopen the room. What
           our <Link href="/privacy">Privacy Policy</Link> promises for the rest:
         </p>
         <OrganizationRetention />

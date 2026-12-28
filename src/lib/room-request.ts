@@ -38,13 +38,14 @@ export type RoomIntent = "open" | "prepare";
 
 export function roomRequestKey(
   intent: RoomIntent,
-  fields: { organization?: string; name: string; moderation?: "none" | "manual" | "ai"; moderated?: boolean; answersByEmail?: boolean; startsAt: string; startsTz: string },
+  fields: { organization?: string; name: string; moderation?: "none" | "manual" | "ai"; moderated?: boolean; answersByEmail?: boolean;
+    voteLimit?: string; questionMinutes?: string; startsAt: string; startsTz: string },
 ): string {
   const organization = fields.organization ?? "";
   const name = fields.name.trim() || DEFAULT_ROOM_NAME;
   const moderation = fields.moderation ?? (fields.moderated === false ? "none" : "manual");
   // No offer leaves the workspace preference alone. Explicit off changes it.
-  const key = [intent, organization, name, moderation, fields.answersByEmail];
+  const key = [intent, organization, name, moderation, fields.answersByEmail, fields.voteLimit ?? "", fields.questionMinutes ?? ""];
   if (intent === "prepare") key.push(fields.startsAt, fields.startsTz);
   return JSON.stringify(key);
 }

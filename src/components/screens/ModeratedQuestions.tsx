@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUp, Check, Hourglass, MessageSquarePlus, MessageSquareText, Pin, ShieldCheck, Trash, Undo2, UserX, X } from "lucide-react";
+import { type ConsoleTimer, type TimerCommand } from "@/lib/question-timer";
+import { TimerDecision, TimerMarker, TimerStart, TimerStarts, TimerTools, useTimerSeconds } from "./QuestionTimer";
 import { QUESTION_CONTROLS } from "@/lib/question-controls";
 import {
   Btn,
@@ -28,6 +30,7 @@ import {
 } from "@/components/kit";
 import {
   markAnswered, markUnanswered, setPinned,
+  changeQuestionTimer,
   banParticipant,
   deleteAiRejectedQuestions,
   deleteQuestion,
@@ -74,6 +77,7 @@ export function ModeratedQuestions({
   roomRejectedCount = aiRejectedCount,
   snapshot = null,
   upNextId = null,
+  timing,
   canModerate,
   canBan,
   closed = false,
@@ -91,6 +95,7 @@ export function ModeratedQuestions({
   roomRejectedCount?: number;
   snapshot?: string | null;
   upNextId?: string | null;
+  timing?: ConsoleTimer & { minutes: number; sessionId: string; organization: string };
   canModerate: boolean;
   canBan: boolean;
   closed?: boolean;
@@ -127,6 +132,10 @@ export function ModeratedQuestions({
   const queuedUndo = useRef(new Set<string>());
   const audience = view === "audience";
   const answeredView = view === "answered";
+  const timer = timing?.timer;
+  const expired = useTimerSeconds(timer, "expiry") === 0;
+  const canTime = canModerate && !closed && !audience && !answeredView && timing;
+  const canStart = canTime && !timer;
   const latest = new Map([...optimistic, ...aiRejectedQuestions].map(q => [q.id, q]));
   const reconciled = new Map(latest);
   for (const [id, decision] of Object.entries(decisions)) {
@@ -143,13 +152,15 @@ export function ModeratedQuestions({
   // moderator's pointer (`src/lib/question-arrivals.ts`). HostRoom keys this
   // component by view, sort and page, so each of those starts with all known.
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set(questions.map(q => q.id)));
-  const { shown, held } = splitArrivals(visible, known, hold !== null);
+  // Now can enter from a different page. Show it as soon as the hold lifts.
+  const knownWithNow = timer && !hold ? new Set(known).add(timer.questionId) : known;
+  const { shown, held } = splitArrivals(visible, knownWithNow, hold !== null);
   const showEmail = answersByEmail && canModerate && !audience;
   // Only current page data can assert a follow. A cached receipt or a held
   // row that has dropped off this page must never bring the mark back.
   const marked = new Set(showEmail ? questions.filter(q => q.emailWaiting).map(q => q.id) : []);
   const waitingIds = new Set(shown.filter(q => marked.has(q.id) && !q.answer?.trim()).map(q => q.id));
-  const order = queueOrder(rankQuestions(shown, sort, !audience && !answeredView), waitingIds, closed, hold);
+  const order = queueOrder(rankQuestions(shown, sort, !audience && !answeredView, timer?.questionId), waitingIds, closed, hold);
   const mainRows = order.main;
   const divider = closed && showEmail ? order.waiting.size : 0;
   // The note sits above the held rows, so it holds with them; dropping it
@@ -263,7 +274,23 @@ export function ModeratedQuestions({
     };
   }
 
-  function decide(event: MouseEvent, question: Question, decision: ConsoleDecision) {
+  function runTimer(questionId: string, command: TimerCommand) {
+    if (!canTime) throw new Error("Missing timer controls");
+    const { organization, sessionId } = canTime;
+    return changeQuestionTimer(code, { organization, sessionId, questionId, command });
+  }
+
+  function changeTime(id: string, command: TimerCommand) {
+    if (pending) return;
+    holdOrder();
+    startMoving(async () => {
+      const result = await attempt(() => runTimer(id, command));
+      setError("error" in result ? result.error : null);
+      if ("error" in result) router.refresh();
+    });
+  }
+
+  function decide(event: MouseEvent, question: Question, decision: ConsoleDecision | "answer") {
     const { id } = question;
     const last = lastClick.current;
     if (writing.current.has(id) || event.detail > 1 || (event.detail > 0 && last && last.id !== id && last.scroll === window.scrollY
@@ -274,7 +301,13 @@ export function ModeratedQuestions({
     const row: RowDecision = { before: question, decision, phase: "writing" };
     setDecisions(current => ({ ...current, [id]: row }));
     if (decision === "recover") setKnown(current => new Set(current).add(id));
-    void attempt(() => moderateConsoleQuestion(code, id, decision)).then(result => {
+    void attempt(async () => {
+      if (decision !== "answer") return moderateConsoleQuestion(code, id, decision);
+      if (!timer) return { error: "The timer changed." };
+      const result = await runTimer(id, { action: expired ? "moveOn" : "markAnswered", roundId: timer.roundId });
+      if ("error" in result || "receipt" in result) return result;
+      return { error: "Couldn’t confirm the answer." };
+    }).then(result => {
       writing.current.delete(id);
       const requestedUndo = queuedUndo.current.delete(id);
       const until = Date.now() + PRESENTER_UNDO_MS;
@@ -318,7 +351,8 @@ export function ModeratedQuestions({
     const undoing = row.phase === "undoing";
     const done = row.phase === "committed";
     return <>
-      <span role="status">{undoing ? "Undoing…" : row.phase === "undone" ? "Undone" : row.decision === "reject" ? "Rejected" : "Approved"}</span>
+      <span role="status">{undoing ? "Undoing…" : row.phase === "undone" ? "Undone" : row.decision === "reject" ? "Rejected"
+        : row.decision === "answer" ? "Marked answered" : "Approved"}</span>
       {((done && !expired) || row.phase === "writing") &&
         <MonoAction type="button" btn onClick={event => { if (event.detail <= 1) undo(row); }}><Icon glyph={Undo2} size={12} /> Undo</MonoAction>}
     </>;
@@ -379,8 +413,8 @@ export function ModeratedQuestions({
     });
   }
 
-  /* One overflow for the row's uncommon decisions. Send back comes first on an
-     approved question; the confirm-first ban keeps its independent permission
+  /* One overflow for the row's uncommon decisions. Start options precede
+     Send back. The confirm-first ban keeps its independent permission
      and remains available on the AI-rejected recovery rows. */
   const questionMenu = (q: Question) => {
     const canDelete = canModerate && !audience;
@@ -389,6 +423,11 @@ export function ModeratedQuestions({
     if (!canDelete && !canBanParticipant) return undefined;
     return <More disabled={pending}>
       {({ close, confirm }) => <>
+        {canStart && canSendBack && <TimerStarts minutes={timing.minutes} next={q.id === timing.nextQuestionId}
+          disabled={pending} onStart={minutes => {
+            close();
+            changeTime(q.id, { action: "start", minutes });
+          }} />}
         {canSendBack && <MonoAction type="button" btn disabled={pending} onClick={() => {
           close();
           move(q.id, "pending", () => unapproveQuestion(code, q.id));
@@ -477,7 +516,9 @@ export function ModeratedQuestions({
         const currentStatus = current?.status ?? lookedUp?.status ?? (observed ? "deleted" : "checking");
         const departed = currentStatus === "hidden" || currentStatus === "deleted";
         const ranked = currentStatus === "approved" && takesRank(q.status);
-        const pinLabel = ranked ? questionPinLabel(q, upNextId, !closed) : null;
+        const timed = ranked && timer?.questionId === q.id;
+        const deciding = timed && expired;
+        const pinLabel = ranked && !timed ? questionPinLabel(q, upNextId, !closed) : null;
         const emailWaiting = available && waitingIds.has(q.id);
         const comment = q.answer?.trim() ? q.answer : null;
         const commentFirst = showEmail && order.waiting.has(q.id);
@@ -502,12 +543,18 @@ export function ModeratedQuestions({
               : waiting ? <Icon glyph={Hourglass} size={13} /> : answered ? <Icon glyph={Check} size={13} />
               : ranked ? pad(rank) : null}
             text={q.text}
-            pinMeta={ranked && !emailWaiting}
+            pinMeta={ranked && !emailWaiting && !timed}
             answer={(comment || editing) ? <QuestionAnswer code={code} questionId={q.id} body={comment}
               answered={answered} editing={editing} currentStatus={currentStatus}
               startedAnswered={editingComment?.startedAnswered} onClose={() => closeComment(q.id)} /> : undefined}
             meta={
               <>
+                {timed && <TimerMarker timer={timer}>
+                  {deciding && canTime && available && !editing && !receipt && timing.startedMinutes &&
+                    <TimerDecision timer={timer} minutes={timing.startedMinutes} disabled={pending}
+                      onKeep={() => changeTime(q.id, { action: "keepGoing", roundId: timer.roundId })}
+                      onMove={event => decide(event, q, "answer")} />}
+                </TimerMarker>}
                 {pinLabel && (
                   <Chip>
                     <Icon glyph={Pin} size={10} /> {pinLabel}
@@ -517,8 +564,8 @@ export function ModeratedQuestions({
                 {waiting && available && <WaitingForYou at={q.createdAt} />}
                 {emailWaiting && <EmailWaitingMark />}
                 {departed && !editing && !receipt && <Chip>{currentStatus === "deleted" ? "Deleted" : "Hidden"}</Chip>}
-                {q.byName && <By>{q.byName}</By>}
-                {!answered && !(waiting && available) && <QuestionAge at={q.createdAt} />}
+                {!deciding && q.byName && <By>{q.byName}</By>}
+                {!deciding && !answered && !(waiting && available) && <QuestionAge at={q.createdAt} />}
               </>
             }
             actions={
@@ -546,6 +593,11 @@ export function ModeratedQuestions({
                       </MonoAction>
                     </>
                   ) : <>
+                    {canStart && ranked && q.id === timing.nextQuestionId && <TimerStart minutes={timing.minutes} disabled={pending}
+                      onClick={() => changeTime(q.id, { action: "start", minutes: timing.minutes })} />}
+                    {timed && !expired && canTime && <TimerTools disabled={pending}
+                      onAdd={() => changeTime(q.id, { action: "addMinute", roundId: timer.roundId })}
+                      onStop={() => changeTime(q.id, { action: "stop", roundId: timer.roundId })} />}
                     {!commentFirst && pin}
                     <MonoAction ref={node => {
                       if (node) commentTriggers.current.set(q.id, node);
@@ -556,10 +608,10 @@ export function ModeratedQuestions({
                     }}>
                       <Icon glyph={comment ? MessageSquareText : MessageSquarePlus} size={12} /> {comment ? "Edit comment" : QUESTION_CONTROLS.comment}
                     </MonoAction>
-                    <MonoAction btn disabled={pending} onClick={() => move(q.id, answered ? "approved" : "answered",
+                    {!deciding && <MonoAction btn disabled={pending} onClick={event => timed ? decide(event, q, "answer") : move(q.id, answered ? "approved" : "answered",
                       () => answered ? markUnanswered(code, q.id) : markAnswered(code, q.id))}>
                       <Icon glyph={answered ? Undo2 : Check} size={12} /> {answered ? QUESTION_CONTROLS.markUnanswered : QUESTION_CONTROLS.markAnswered}
-                    </MonoAction>
+                    </MonoAction>}
                     {commentFirst && pin}
                   </>)}
                 </>

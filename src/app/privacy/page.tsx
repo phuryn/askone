@@ -99,6 +99,11 @@ export default function PrivacyPage() {
             you what you submitted.
           </li>
           <li>
+            <strong>Your keep going or move on choice</strong>, if the host times a topic. We hold it
+            against the same hash only until the host decides: it is deleted when the host moves on,
+            gives more time or stops the timer, and when the room closes.
+          </li>
+          <li>
             <strong>When you first joined a room and when you were last seen in it</strong>, which
             is how the host&rsquo;s screen shows how many people are in the room now.
           </li>

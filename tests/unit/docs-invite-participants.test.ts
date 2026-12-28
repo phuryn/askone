@@ -39,6 +39,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Copy the public wall link", source("src/components/screens/PresenterScreen.tsx")],
   ["Ask", ROOM_PAGE],
   ["Waiting for the host", ROOM_PAGE],
+  ["Live", ROOM_PAGE],
   ["Top", ROOM_PAGE],
   ["Recent", ROOM_PAGE],
   ["Answered", ROOM_PAGE],

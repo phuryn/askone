@@ -10,6 +10,9 @@ import { notFound, redirect } from "next/navigation";
 import { NotAllowed, requireWorkspaceAccess } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { demoRoomCode, roomBrandingStamp } from "@/lib/demo-config";
+import { discussionValue, type DiscussionSetting } from "@/lib/room-discussion";
+import { moderationReceipt, timerCommand, undoModeration, writeTimer } from "@/lib/timer-writes";
+import type { TimerCommand } from "@/lib/question-timer";
 import { env } from "@/lib/env";
 import { MAX_PREPARED_ROOMS } from "@/lib/limits";
 import { assertSameOrigin } from "@/lib/request";
@@ -206,10 +209,15 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
   const choice = form.get("answersByEmail");
   const offered = choice !== null && env().ANSWER_FOLLOWS === "on";
   if (offered && choice !== "on" && choice !== "off") return { error: "Choose whether to offer answers by email." };
+  const voteLimit = discussionValue("vote_limit", form.get("vote_limit") ?? "");
+  const minutes = discussionValue("question_minutes", form.get("question_minutes") ?? "");
+  if (voteLimit === undefined || minutes === undefined) return { error: "Check votes per person and time for each question." };
+  const discussion = { p_vote_limit: voteLimit ?? undefined, p_question_minutes: minutes ?? undefined };
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = newRoomCode();
     if (code === demoRoomCode()) continue;
     const common = {
+      ...discussion,
       ...(offered && { p_answers_by_email: choice === "on" }),
       p_workspace_id: current.workspace.id,
       p_code: code,
@@ -225,6 +233,7 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
       p_open_limit: current.entitlements.activeRoomLimit,
     };
     const result = release ? await db().rpc("open_using_reservation", {
+      ...discussion,
       ...release, ...opening, p_workspace_id: common.p_workspace_id, p_name: name, p_code: code,
       p_branding: common.p_branding, p_moderation: moderation.data, p_request_id: requestId.data,
       p_ai_allowance: common.p_ai_allowance, p_answers_by_email: common.p_answers_by_email,
@@ -306,9 +315,7 @@ export async function updateRoomName(code: string, name: string): Promise<Action
   return { ok: true };
 }
 
-export async function saveNextSession(
-  code: string, request: { organization: string; schedule: NextSessionInput | null; expected: SessionSchedule },
-): Promise<ActionResult & { stale?: boolean; activeRooms?: ActiveRoom[] }> {
+async function boundRoomSettingsAccess(code: string, request: unknown, permission: "room:manage" | "question:moderate" = "room:manage") {
   await assertSameOrigin();
   const current = await currentWorkspace();
   if (!current) notFound();
@@ -324,14 +331,63 @@ export async function saveNextSession(
   const demo = demoRoomCode();
   if (!resolved || resolved.workspace.kind !== "organization" || resolved.room.code === demo) notFound();
   try {
-    requireWorkspaceAccess(resolved.workspace, current.caller, "room:manage");
+    requireWorkspaceAccess(resolved.workspace, current.caller, permission);
   } catch (error) {
     if (error instanceof NotAllowed) notFound();
     throw error;
   }
 
-  const limited = await rateLimit(resolved.workspace.id, current.caller.userId, "room", 30);
+  const limited = permission === "question:moderate"
+    ? await rateLimit(resolved.workspace.id, current.caller.userId, "moderate", 120)
+    : await rateLimit(resolved.workspace.id, current.caller.userId, "room", 30);
   if (limited) return limited;
+  return { resolved, current, demo };
+}
+
+export async function changeQuestionTimer(code: string, request: {
+  organization: string; questionId: string; sessionId: string; command: TimerCommand;
+}): Promise<{ ok: true } | { receipt: ModerationReceipt } | { error: string; retryAfter?: number }> {
+  const access = await boundRoomSettingsAccess(code, request, "question:moderate");
+  if (access.error !== undefined) return access;
+  const { resolved } = access;
+  const command = timerCommand.parse(request.command);
+  const { data, error } = await writeTimer(resolved, { ...request, command });
+  if (error?.code === "PT404") notFound();
+  if (error?.code === "PT409" || error?.code === "PT400") return { error: "The timer changed. Check the current question and try again." };
+  if (error) throw error;
+  revalidatePath(`/rooms/${resolved.room.code}`);
+  if (command.action === "moveOn" || command.action === "markAnswered") {
+    return { receipt: moderationReceipt.parse(data) };
+  }
+  return { ok: true } as const;
+}
+
+export async function updateRoomDiscussionSetting(code: string, request: {
+  organization: string; setting: DiscussionSetting; value: string;
+}): Promise<ActionResult> {
+  const access = await boundRoomSettingsAccess(code, request);
+  if (access.error !== undefined) return access;
+  const { resolved, demo } = access;
+  const { setting } = request;
+  if (setting !== "vote_limit" && setting !== "question_minutes") return { error: "Choose a room setting." };
+  const value = discussionValue(setting, request.value);
+  if (value === undefined) return { error: "Choose a value from the list." };
+  const { error } = await db().rpc("set_room_discussion_setting", {
+    p_workspace_id: resolved.workspace.id, p_room_id: resolved.room.id, p_demo_code: demo,
+    p_setting: setting, p_value: value,
+  });
+  if (error?.code === "PT404") notFound();
+  if (error) throw error;
+  revalidateRoom(resolved.room.code);
+  return { ok: true };
+}
+
+export async function saveNextSession(
+  code: string, request: { organization: string; schedule: NextSessionInput | null; expected: SessionSchedule },
+): Promise<ActionResult & { stale?: boolean; activeRooms?: ActiveRoom[] }> {
+  const access = await boundRoomSettingsAccess(code, request);
+  if (access.error !== undefined) return access;
+  const { resolved, current, demo } = access;
   const input = nextSessionInput.nullable().safeParse(request?.schedule);
   if (!input.success) return { error: "Enter a valid next session date and schedule." };
   const draft = input.data;
@@ -739,17 +795,14 @@ export async function moderateConsoleQuestion(code: string, questionId: string, 
   if (!data) return { error: QUESTION_MOVED_ON };
   // The console's existing poll reconciles this receipt. Revalidating here
   // would also rerender the whole console after every click in Next's queue.
-  return { receipt: z.object({ token: uuid, transaction: z.string().regex(/^\d+$/) }).parse(data) };
+  return { receipt: moderationReceipt.parse(data) };
 }
 
 export async function undoConsoleModeration(code: string, questionId: string, token: string):
   Promise<{ transaction: string } | { error: string; retryAfter?: number }> {
   const { resolved, limited } = await consoleModerationAccess(code);
   if (limited) return limited;
-  const { data, error } = await db().rpc("undo_console_question", {
-    p_room_id: resolved.room.id, p_workspace_id: resolved.workspace.id, p_question_id: uuid.parse(questionId),
-    p_token: uuid.parse(token),
-  });
+  const { data, error } = await undoModeration(resolved, questionId, token);
   if (error?.code === "PT404") notFound();
   if (error) throw error;
   return data ? { transaction: data } : { error: QUESTION_MOVED_ON };
@@ -1052,7 +1105,7 @@ export async function askQuestion(code: string, text: string, requestId: string,
   return { ok: true, pending: result.status === "waiting" };
 }
 
-export async function setVote(code: string, questionId: string, voted: boolean, offer?: unknown): Promise<ActionResult> {
+async function voteAccess(code: string, offer: unknown) {
   await assertSameOrigin();
 
   const resolved = await resolveRoom(roomCode.parse(code));
@@ -1063,6 +1116,27 @@ export async function setVote(code: string, questionId: string, voted: boolean, 
   if ("error" in visitor) return visitor;
   const limited = await rateLimit(resolved.workspace.id, visitor.tokenHash, "vote", 120);
   if (limited) return limited;
+  return { resolved, visitor };
+}
+
+export async function setTimerVote(code: string, questionId: string, roundId: string, keepGoing: boolean, offer?: unknown): Promise<ActionResult> {
+  const access = await voteAccess(code, offer);
+  if ("error" in access) return access;
+  const { resolved, visitor } = access;
+  const { error } = await db().rpc("set_question_timer_vote", {
+    p_room_id: resolved.room.id, p_participant_id: visitor.id, p_question_id: uuid.parse(questionId),
+    p_round_id: uuid.parse(roundId), p_keep_going: z.boolean().parse(keepGoing),
+  });
+  if (error?.message.includes("participant_banned")) return { error: bannedRefusal(error.message) };
+  if (error?.code === "PT409" || error?.code === "P0002") return { error: "Voting isn’t open for this question." };
+  if (error) throw error;
+  return { ok: true };
+}
+
+export async function setVote(code: string, questionId: string, voted: boolean, offer?: unknown): Promise<ActionResult> {
+  const access = await voteAccess(code, offer);
+  if ("error" in access) return access;
+  const { resolved, visitor } = access;
 
   const { data, error } = await db().rpc("set_vote", {
     p_voted: z.boolean().parse(voted),
@@ -1076,6 +1150,7 @@ export async function setVote(code: string, questionId: string, voted: boolean, 
     // not there.
     if (error.message.includes("participant_banned")) return { error: bannedRefusal(error.message) };
     if (error.message.includes("room_not_open")) return { error: CLOSED };
+    if (error.message === "vote_limit_reached") return { error: "You’ve reached the vote limit. Tap a question you voted for to take that vote back." };
     if (error.message.includes("question_not_in_room")) return { error: "That question is no longer accepting votes." };
     throw error;
   }

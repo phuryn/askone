@@ -36,7 +36,7 @@ const rooms = (count: number) => `${count} active ${count === 1 ? "room" : "room
  *  moderation sentences from the module the New room form renders. */
 export default function OpenARoomPage() {
   return (
-    <DocsGuide entry={GUIDE} updated="26 December 2026" details={{
+    <DocsGuide entry={GUIDE} updated="28 December 2026" details={{
       facts: {
         who: "Organization administrator",
         plan: `${FREE.planName} or ${PREMIUM.planName}`,
@@ -61,9 +61,9 @@ export default function OpenARoomPage() {
               account, or <strong>Sign in</strong> if you have one.
             </li>
             <li>
-              The first time you sign in, AskOne asks you to create an organization, or to choose one you
-              have been invited to. Your rooms, your plan and your team belong to the organization; if
-              you run sessions alone, you are its only member.
+              When you sign up, AskOne creates an organization for you automatically. If you sign up
+              through an invitation, you join the organization that invited you. Your rooms, plan
+              and team belong to your organization.
             </li>
             <li>
               You land on <strong>Rooms</strong>, which lists the organization&rsquo;s rooms under{" "}
@@ -92,6 +92,15 @@ export default function OpenARoomPage() {
               <strong>AI moderation</strong> is selected for you; the three choices are below.
             </li>
             <li>
+              Set <strong>Votes per person</strong> to No limit or choose 1 to 5 open questions per person.
+              Lowering the limit later keeps votes already given.
+            </li>
+            <li>
+              Leave <strong>Time for each question</strong> off or choose 3, 5, 8 or 10 minutes.
+              You start each timer yourself. For <Link href="/lean-coffee">Lean Coffee</Link>, start
+              with 3 votes and 5 minutes. Both settings are on every plan.
+            </li>
+            <li>
               Choose <strong>Open now</strong> to take questions straight away, or{" "}
               <strong>Save as upcoming</strong> to prepare the room for later. Entering a start time
               makes Save as upcoming the default button and sets the room to open by itself.
@@ -108,8 +117,8 @@ export default function OpenARoomPage() {
             The room then appears on <strong>Rooms</strong>, under <strong>Live</strong>, or under{" "}
             <strong>Upcoming</strong> if you saved it for later. Select it to open its console: the join
             code and link, the questions, the surveys, and <strong>Room settings</strong> (on a phone,
-            select <strong>Settings</strong> first), where an administrator can change the name, the
-            moderation and the room&rsquo;s description at any time. The description is for the people
+            select <strong>Settings</strong> first), where an administrator can change the name, moderation,
+            vote limit, timer and description at any time. The description is for the people
             who run the room; the audience does not see it. Use <strong>Next session</strong> in an upcoming,
             live or closed room to set its date and repeat, then copy the invite or add it to a calendar.
           </p>

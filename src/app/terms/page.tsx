@@ -199,7 +199,7 @@ export default function TermsPage() {
 
         <h2>7. Keeping your data</h2>
         <p>
-          Closing an organization room stops participation; it deletes nothing at that moment. What
+          Closing an organization room stops participation; it deletes no questions, upvotes or answers at that moment. What
           happens afterwards, and to rooms started without an account, is below; the detail is in the{" "}
           <Link href="/privacy">Privacy Policy</Link>.
         </p>

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { MessageSquareText, Pin } from "lucide-react";
 import { Icon } from "./Icon";
+import { Chip } from "./primitives";
 
 /** The rank keeps its gutter and the count keeps its column, so a question
  *  that overtakes another visibly moves. The member wall reserves room below
@@ -81,6 +82,9 @@ export function ProjectorQuestion({
   by,
   age,
   pinLabel,
+  timer,
+  start,
+  running,
   votes,
   answer,
   answered,
@@ -94,6 +98,9 @@ export function ProjectorQuestion({
   by?: ReactNode;
   age?: ReactNode;
   pinLabel?: string | null;
+  timer?: ReactNode;
+  start?: ReactNode;
+  running?: boolean;
   votes: number;
   answer?: string | null;
   answered: boolean;
@@ -103,13 +110,13 @@ export function ProjectorQuestion({
   const count = <span className="projector__votes">{votes}</span>;
   return (
     <article data-wall-question={id} style={minHeight === undefined ? undefined : { minHeight }}
-      className={answered ? "projector__q projector__q--answered" : "projector__q"}>
+      className={answered ? "projector__q projector__q--answered" : running ? "projector__q projector__q--timer" : "projector__q"}>
       <span className="projector__rank">{answered && <span className="visually-hidden">Answered</span>}{rank}</span>
       <p className="projector__text">
         <span>{text}</span>
-        {(by || age || pinLabel) && <span className="projector__by">
-          {pinLabel && <ProjectorPinLabel>{pinLabel}</ProjectorPinLabel>}
-          {pinLabel && (by || age) && <span aria-hidden="true">·</span>}
+        {(by || age || pinLabel || timer || start) && <span className={timer || pinLabel || start ? "projector__by projector__by--tagged" : "projector__by"}>
+          {timer ?? (pinLabel && <Chip wall><Icon glyph={Pin} size={20} />{pinLabel}</Chip>)}
+          {start}
           {by && <span className="projector__by-name">{by}</span>}
           {by && age && <span aria-hidden="true">·</span>}
           {age}
@@ -122,10 +129,6 @@ export function ProjectorQuestion({
       </div>}
     </article>
   );
-}
-
-function ProjectorPinLabel({ children }: { children: ReactNode }) {
-  return <span className="projector__flag"><Icon glyph={Pin} size={16} />{children}</span>;
 }
 
 export function ProjectorQuestionSpace({ minHeight }: { minHeight?: number }) {

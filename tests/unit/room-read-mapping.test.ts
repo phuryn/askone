@@ -35,6 +35,7 @@ type TestRoomRow = Tables<"rooms">;
 function roomRow(overrides: Partial<TestRoomRow> = {}): TestRoomRow {
   return {
     id: "room-a", code: "ABC123", name: "Workshop", description: "HOST-NOTE-CANARY",
+    vote_limit: null, question_minutes: null,
     duplicated_from: null, branding_enabled: false, answers_by_email: false, status: "open", participant_cap: 100,
     moderation: "manual", ai_question_allowance: null, ai_review_batch: null, ai_review_until: null, api_creation_payload: null, moderated: true,
     opened_at: "2026-09-16T13:28:30Z", closed_at: null, purge_after: null,
@@ -546,13 +547,31 @@ describe("public snapshot mapping", () => {
     expect(screen).toMatch(/if \(open && !banned && !hasVisitorCookie && navigator\.cookieEnabled\) void prepare\(\);/);
   });
 
+  it("keeps the session and starting length on the presenter side of the wall", async () => {
+    const room = roomRow({ question_minutes: 5 });
+    const source = snapshot(room);
+    const timer = { questionId: "question-a", roundId: "round", state: "running", endsAt: 1000 };
+    mocks.rpc.mockResolvedValue({ data: { ...source, banned: false, timer, readAt: 500, sessionId: "current",
+      questions: [{ ...source.questions[0], status: "approved" }] }, error: null });
+    const publicWall = await projectorView(room.code);
+    expect(publicWall?.timer).toEqual({ ...timer, readAt: 500 });
+    expect(publicWall).not.toHaveProperty("timing");
+    expect(publicWall).not.toHaveProperty("sessionId");
+    const round = readQuery({ started_minutes: 8 });
+    mocks.from.mockReturnValueOnce(round);
+    const presenter = await presenterSnapshot({ room, workspace: { ...workspace, kind: "organization" } });
+    expect(round.eq.mock.calls).toEqual([["room_id", room.id], ["round_id", timer.roundId]]);
+    expect(presenter?.timing).toEqual({ organization: workspace.clerk_org_id, sessionId: "current",
+      startedMinutes: 8, minutes: 5, nextQuestionId: null });
+  });
+
   it("redacts private replies even on presenter rows held outside the wall prefix", async () => {
     const source = snapshot(roomRow());
     mocks.rpc.mockResolvedValue({ data: { ...source, banned: false, sessionId: "current", questions: [] }, error: null });
     const held = readQuery([{ ...source.questions[0], status: "approved", unpublished_email_reply: true, answer_body: "Private" }]);
     held.in.mockReturnThis();
     mocks.from.mockReturnValueOnce(held);
-    const wall = await presenterSnapshot("ABC123", "room-a", ["question-a"]);
+    const wall = await presenterSnapshot({ room: roomRow(), workspace: { ...workspace, kind: "organization" } }, ["question-a"]);
     expect(held.select).toHaveBeenCalledWith(expect.stringContaining("unpublished_email_reply"));
     expect(wall?.heldQuestions).toMatchObject([{ id: "question-a", answer: null }]);
   });

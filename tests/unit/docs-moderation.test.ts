@@ -41,6 +41,9 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Save and mark answered", QUESTION_ANSWER],
   ["Remove comment", QUESTION_ANSWER],
   ["Open projector", source("src/components/screens/room-actions.ts")],
+  ["Off", source("src/lib/room-discussion.ts")],
+  ...["Start", "+1 min", "Stop", "Keep going", "Move on"].map(label =>
+    [label, source("src/components/screens/QuestionTimer.tsx")] as const),
   ["Undo", source("src/components/screens/PresenterScreen.tsx")],
   ["Rejected by AI", MODERATED_QUESTIONS],
   ["Ban participant", MODERATED_QUESTIONS],

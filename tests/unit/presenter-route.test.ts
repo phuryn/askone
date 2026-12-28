@@ -23,10 +23,11 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: mock.rpc, from: () => ({ select: 
 import PresentPage from "@/app/rooms/[code]/present/page";
 import { GET, POST } from "@/app/rooms/[code]/present/state/route";
 
-const room = { id: "room-a", code: "ASK123" };
+const room = { id: "room-a", code: "ASK123", current_session_id: crypto.randomUUID() };
 const workspace = { id: "workspace-a", kind: "organization", clerk_org_id: "org-a" };
 const moderator = { userId: "user-a", orgId: "org-a", orgRole: "org:moderator" };
 const questionId = "00000000-0000-4000-8000-000000000001";
+const target = { organization: workspace.clerk_org_id, sessionId: room.current_session_id, questionId };
 const args = { p_room_id: room.id, p_question_id: questionId };
 const view = { room, questions: [], surveys: [] };
 const ctx = { params: Promise.resolve({ code: "ask123" }) };
@@ -61,6 +62,8 @@ describe("presenter wall authorization at each entry point", () => {
     mock.headers.mockResolvedValue(new Headers({ "sec-fetch-site": "same-origin", host: "askone.test", cookie }));
     await expect(PresentPage(ctx)).rejects.toThrow("not found");
     for (const response of [await get(cookie), await post({ action: "markAnswered", questionId }, cookie),
+      await post({ ...target, command: { action: "start", minutes: 5 } }, cookie),
+      await post({ ...target, token: crypto.randomUUID() }, cookie),
       await post({ action: "pin", questionId }, cookie), await post({ action: "unpin", questionId }, cookie)]) {
       expect(response.status).toBe(404);
       expect(response.headers.has("location")).toBe(false);
@@ -117,6 +120,34 @@ describe("presenter wall mutations", () => {
     expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("change_presenter_status", { ...args, p_from: [from], p_to: to });
   });
 
+  it("binds timer writes to the rendered organization, session and round", async () => {
+    const command = { action: "start", minutes: 5 };
+    expect((await post({ ...target, command, organization: "org-b" })).status).toBe(409);
+    expect((await post({ ...target, command, sessionId: crypto.randomUUID() })).status).toBe(409);
+    expect((await post({ ...target, command: { action: "stop" } })).status).toBe(400);
+    expect(mock.rpc).not.toHaveBeenCalled();
+    expect((await post({ ...target, command })).status).toBe(200);
+    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("change_question_timer", {
+      ...args, p_workspace_id: workspace.id, p_session_id: target.sessionId, p_action: "start", p_minutes: 5,
+    });
+    mock.rpc.mockResolvedValueOnce({ error: { code: "PT409" } });
+    expect((await post({ ...target, command: { action: "stop", roundId: crypto.randomUUID() } })).status).toBe(409);
+  });
+
+  it.each(["moveOn", "markAnswered"])("undoes %s with its console receipt", async action => {
+    const roundId = crypto.randomUUID(), token = crypto.randomUUID();
+    mock.rpc.mockResolvedValueOnce({ data: { token, transaction: "90" } });
+    const response = await post({ ...target, command: { action, roundId } });
+    expect(await response.json()).toEqual({ view, undo: { ...target, token } });
+    expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("change_question_timer", {
+      ...args, p_workspace_id: workspace.id, p_session_id: target.sessionId, p_action: action, p_round_id: roundId,
+    });
+    expect((await post({ ...target, token })).status).toBe(200);
+    expect(mock.rpc).toHaveBeenLastCalledWith("undo_console_question", { ...args, p_workspace_id: workspace.id, p_token: token });
+    mock.rpc.mockResolvedValueOnce({ data: null });
+    expect((await post({ ...target, token })).status).toBe(409);
+  });
+
   it("sends undo to the scoped SQL and treats a stale row as a conflict", async () => {
     const input = { action: "sendBack", questionId, wasPinned: true };
     expect((await post(input)).status).toBe(200);
@@ -136,7 +167,7 @@ describe("presenter wall mutations", () => {
       const response = await post({ action, questionId, held: [questionId] });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ view, undo: { action, questionId, wasPinned } });
-      expect(mock.snapshot).toHaveBeenLastCalledWith(room.code, room.id, [questionId]);
+      expect(mock.snapshot).toHaveBeenLastCalledWith({ room, workspace, caller: moderator }, [questionId]);
       expect(mock.eq.mock.calls).toEqual([["room_id", room.id], ["id", questionId], ["status", "approved"]]);
       expect(mock.rpc).toHaveBeenLastCalledWith("set_question_pinned", { ...args, p_pinned: !wasPinned });
       expect((await post({ action, questionId, wasPinned })).status).toBe(409);

@@ -14,6 +14,7 @@ export const status = { label: "Status", href: STATUS_PAGE_URL };
 
 const productLinks: MenuDestination[] = [
   { label: "Live Q&A", href: "/live-qa", description: "Collect questions and let the audience vote." },
+  { label: "Lean Coffee", href: "/lean-coffee", description: "Vote on topics and time each discussion." },
   { label: "Polls, quizzes and word clouds", href: "/polls", description: "Put a question to everyone in the room." },
   { label: "AI moderation", href: "/ai-moderation", description: "Screen incoming questions for abuse and spam." },
   { label: "Custom branding", href: "/custom-branding", description: "Make the room look like yours with Premium." },

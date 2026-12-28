@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { leanCoffeeReturn } from "@/lib/embed-policy";
 import { hasSignupSource, readLandingSource, readSignupSource, signupHref, signupSourceQuery, withoutSignupSource } from "@/lib/signup-source";
 
 const landing = (search = "", referrer = "", path = "/pricing") =>
@@ -108,7 +109,39 @@ describe("first sign-up source", () => {
     }
   });
 
-  it("rewrites only a bare sign-up link with a source and round-trips the return address", () => {
+  it("keeps the Lean Coffee preset and carries the same source as Start free", () => {
+    const preset = "/rooms?new=1&preset=lean-coffee";
+    const source = landing("?utm_source=news", "https://ref.example/", "/lean-coffee");
+    const href = signupHref(preset, source);
+    expect(href).toBe(preset + "&signup_utm_source=news&signup_referrer_domain=ref.example&signup_landing_path=%2Flean-coffee");
+    const query = new URL(href, "https://askone.org").searchParams;
+    expect(readSignupSource(query)).toEqual(source);
+    expect(withoutSignupSource(Object.fromEntries(query))).toBe(preset);
+    expect(signupHref(preset, landing("", "", "/lean-coffee"))).toBe(preset);
+    expect(signupHref(preset + "&extra=1", source)).toBe(preset + "&extra=1");
+  });
+
+  it("accepts only the exact preset return with optional canonical source fields on our origin", () => {
+    vi.stubEnv("APP_URL", "https://app.example.test");
+    vi.stubEnv("DEPLOY_PRIME_URL", "");
+    try {
+      const preset = "/rooms?new=1&preset=lean-coffee";
+      const tagged = preset + "&signup_utm_source=news&signup_landing_path=%2Flean-coffee";
+      for (const path of [preset, tagged]) {
+        expect(leanCoffeeReturn(path)).toBe(path);
+        expect(leanCoffeeReturn("https://app.example.test" + path)).toBe(path);
+      }
+      for (const path of ["https://elsewhere.test" + tagged, "//elsewhere.test" + tagged,
+        tagged + "#extra", tagged + "&new=1", tagged + "&signup_unknown=x", tagged + "&redirect_url=/",
+        tagged.replace("news", "u123456"), tagged.replace("lean-coffee", "other"), "/rooms?new=1"]) {
+        expect(leanCoffeeReturn(path), path).toBeNull();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("round-trips the return address for a bare sign-up link and leaves other auth flows alone", () => {
     const source = landing("?utm_source=news", "https://ref.example/", "/");
     const rewritten = new URL(signupHref("/sign-up", source), "https://askone.org");
     expect(rewritten.pathname).toBe("/sign-up");

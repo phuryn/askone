@@ -41,7 +41,7 @@ const unusedList = `${UNUSED.slice(0, -1).join(", ")} or ${UNUSED.at(-1)}`;
 export default function InviteParticipantsPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="27 December 2026"
+      entry={GUIDE} updated="28 December 2026"
       details={{
         facts: {
           who: "Room host or moderator",
@@ -101,7 +101,8 @@ export default function InviteParticipantsPage() {
           </p>
           <p>
             Moderators and admins open the presenter&rsquo;s wall, where they can handle questions as
-            they talk. Use <strong>Copy the public wall link</strong> to send the same view to a venue
+            they talk and start a timer on a question. Both walls show the countdown, the tally
+            when time runs out and the vote limit if you set one. Use <strong>Copy the public wall link</strong> to send the same view to a venue
             computer. The public wall needs no sign-in, has no controls and updates by itself. Neither
             wall shows questions waiting for review.
           </p>
@@ -117,9 +118,23 @@ export default function InviteParticipantsPage() {
             </li>
             <li>
               They upvote the questions they want answered, and can take a vote back. <strong>Top</strong>{" "}
-              ranks the questions by votes and <strong>Recent</strong> by time; <strong>Answered</strong>{" "}
+              shows the topic marked Now first, then their own questions waiting for review,
+              then pins, then the rest by votes.{" "}
+              <strong>Recent</strong> lists them by time. <strong>Answered</strong>{" "}
               collects the ones you have marked answered this session. <strong>Earlier</strong>{" "}
               shows approved and answered questions from previous sessions. It&rsquo;s there to read.
+            </li>
+            <li>
+              If you set a vote limit, people see how many votes they have left. Asking costs no vote.
+              They can vote for their own question or tap a vote again to take it back. Answering or
+              hiding a question returns its votes. Carried questions keep their votes in the next session.
+              With no limit, the asker automatically votes for their question.
+            </li>
+            <li>
+              On their phones, people see the minutes left beside the topic marked Now in <strong>Live</strong>.
+              When time runs out, they vote there to keep going or move on. They see the tally
+              after voting and can change their vote until you decide.
+              This vote is separate from their votes on topics.
             </li>
             <li>
               They answer any live survey shown above the questions. A word-cloud answer is screened

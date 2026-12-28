@@ -18,7 +18,11 @@ export async function fetchRoomFeed(code: string, signal: AbortSignal, surface: 
   const readAt = Number(stamp);
   if (!stamp || !Number.isFinite(readAt)) return null;
   const feed: SharedRoomFeed = await response.json();
-  return feed.room.code === code ? { readAt, feed } : null;
+  // Age advances the countdown for a shared CDN hit. Keep the original
+  // database stamp for ordering snapshots against private action receipts.
+  const age = Number(response.headers.get("age"));
+  const ageMs = Number.isFinite(age) && age > 0 ? age * 1000 : 0;
+  return feed.room.code === code ? { readAt, feed, ...(ageMs && feed.timer ? { ageMs } : {}) } : null;
 }
 
 /** Confirm a feed 404 through the page loader once per missing-room episode. */

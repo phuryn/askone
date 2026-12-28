@@ -23,7 +23,7 @@ import { dayLabel, elapsedLabel, purgeLabel } from "./format";
 import { MAX_PREPARED_ROOMS } from "./limits";
 import { listSurveys } from "./member-surveys";
 import { roomReportForRoom } from "./member-room-report";
-import { topPinId } from "./question-order";
+import { publicTimer, type ConsoleTimer, type QuestionTimer, type TimedQuestion, type TimerVote } from "./question-timer";
 import type { RoomReport } from "./room-report";
 import { toPublicSurvey, toSharedSurvey, type PublicSurvey, type Survey } from "./surveys";
 import { ROOM_PAGE_SIZE, type AudienceRoomView, type FeedKey, type FeedRead, type ParticipantWaitingState, type SharedFeedRow } from "./room-feed";
@@ -61,7 +61,7 @@ export type Question = {
   text: string;
   /** The host's optional plain-text answer, visible wherever this question is. */
   answer: string | null;
-  /** When the current written answer was saved; null again after it is cleared. */
+  /** When marked answered, if known. Open questions have no answer age. */
   answeredAt: string | null;
   votes: number;
   status: QuestionStatus;
@@ -133,10 +133,12 @@ export type PublicRoom = Pick<Room, "code" | "name" | "status" | "here" | "cap" 
   brand: BrandScale | null;
   logoKey?: string | null;
   sessionStartedAt?: string | null;
+  voteLimit?: number | null;
   nextAutoOpenAt?: string | null;
 };
 
 export type ProjectorView = {
+  timer?: TimedQuestion;
   room: PublicRoom;
   questions: Question[];
   upNextId: string | null;
@@ -147,7 +149,18 @@ export type ProjectorView = {
   surveys: PublicSurvey[];
 };
 
+export type PresenterView = ProjectorView & {
+  timing?: {
+    organization: string;
+    sessionId: string;
+    minutes: number;
+    startedMinutes: number | null;
+    nextQuestionId: string | null;
+  };
+};
+
 export type RoomView = {
+  timer?: TimedQuestion;
   room: PublicRoom;
   /** Compatibility projection of the legacy singular snapshot key. */
   survey: PublicSurvey | null;
@@ -175,9 +188,11 @@ export type RoomView = {
 /** The member's own view of one room — no visitor, no votes of their own, and
  *  it works whether the room is open or closed. */
 export type HostRoomView = {
+  timing?: ConsoleTimer;
   readyAnswers?: AnswerCounts;
   /** Omitted entirely when unavailable. Never part of a phone or wall DTO. */
   answersByEmail?: boolean;
+  discussion?: import("./room-discussion").DiscussionSettings;
   nextSession?: SessionSchedule;
   emailQueueEnabled: boolean;
   brand: BrandScale | null;
@@ -244,7 +259,7 @@ type RoomRow = Pick<Tables<"rooms">,
   "opened_at" | "closed_at" | "purge_after" | "workspace_id" |
   "created_at" | "starts_at" | "starts_tz" | "current_session_id" | "schedule_auto_open" |
   "session_time_zone" | "prepare_creation_start"
->;
+> & { question_minutes?: number | null };
 
 type Stats = {
   here_now: number | null;
@@ -260,6 +275,10 @@ const ROOM_COLUMNS =
 const WORKSPACE_COLUMNS = "id, kind, clerk_org_id";
 
 /* ── workspaces ─────────────────────────────────────────────────────────── */
+
+export async function requestSignupSource() {
+  return readSignupSource(new URLSearchParams((await headers()).get(SIGNUP_SOURCE_HEADER) ?? ""));
+}
 
 /** The workspace the caller is acting in: their active organization's, created
  *  on first sight. This is the only place in the app that writes a Clerk id
@@ -290,9 +309,7 @@ export async function callerWorkspace(caller: Caller, origin: "web" | "mcp_oauth
 
   // The proxy derives these labels from the /rooms URL before any render
   // begins. Whichever render first creates the workspace sees that input.
-  const source = origin === "web"
-    ? readSignupSource(new URLSearchParams((await headers()).get(SIGNUP_SOURCE_HEADER) ?? ""))
-    : null;
+  const source = origin === "web" ? await requestSignupSource() : null;
   const labels = source ?? UNKNOWN_SIGNUP_SOURCE;
   const created = await db().rpc("create_organization_workspace", {
     p_org_id: orgId, p_origin: origin,
@@ -474,7 +491,7 @@ export async function resolveRoomById(
    one was a full database round trip on the critical path of each of them —
    measured at 0.2–0.4s a call from production's functions (`2026-09-25`).
    The embed names its foreign key: PostgREST will not guess (`AGENTS.md § 1.4`). */
-const ROOM_WITH_WORKSPACE = `${ROOM_COLUMNS}, workspace:workspaces!rooms_workspace_id_fkey(${WORKSPACE_COLUMNS})`;
+const ROOM_WITH_WORKSPACE = `${ROOM_COLUMNS}, question_minutes, workspace:workspaces!rooms_workspace_id_fkey(${WORKSPACE_COLUMNS})`;
 type RoomWithWorkspace = RoomRow & { workspace: WorkspaceRef | null };
 
 function withWorkspace({ workspace, ...room }: RoomWithWorkspace) {
@@ -533,10 +550,29 @@ export async function projectorView(code: string): Promise<ProjectorView | null>
 
 /** The presenter authorizes the room before calling this. The same wall feed
  * and slot budget apply, but its poll never runs the demo's lazy reset. */
-export async function presenterSnapshot(code: string, roomId: string, held: string[] = []): Promise<ProjectorView | null> {
+export async function presenterSnapshot(
+  { room, workspace }: { room: Pick<RoomRow, "id" | "code" | "question_minutes">; workspace: WorkspaceRef },
+  held: string[] = [],
+): Promise<PresenterView | null> {
+  const { code, id: roomId, question_minutes: minutes } = room;
   const snapshot = await wallSnapshot(code, false);
   if (!snapshot) return null;
-  const { view, sessionId } = snapshot;
+  const { sessionId } = snapshot;
+  const view: PresenterView = snapshot.view;
+  if (minutes && sessionId && view.room.status === "open" && code !== demoRoomCode()
+    && workspace.kind === "organization" && workspace.clerk_org_id) {
+    // The wall already has the Top prefix, before any presenter hold.
+    const next = view.questions.find(q => q.status === "approved" && q.id !== view.timer?.questionId);
+    let startedMinutes = null;
+    if (view.timer) {
+      const { data, error } = await db().from("question_timers").select("started_minutes")
+        .eq("room_id", roomId).eq("round_id", view.timer.roundId).maybeSingle();
+      if (error) throw error;
+      // A replacement round raced this snapshot. Never offer its duration on the old one.
+      if (data) startedMinutes = data.started_minutes;
+    }
+    view.timing = { organization: workspace.clerk_org_id, sessionId, minutes, startedMinutes, nextQuestionId: next?.id ?? null };
+  }
   const missing = held.filter(id => !view.questions.some(q => q.id === id));
   if (missing.length === 0 || !sessionId || view.room.status === "prepared") return view;
   // A row can fall off the prefix after a vote or a new pin. Read only the
@@ -558,7 +594,8 @@ async function wallSnapshot(code: string, resetDemo: boolean): Promise<{ view: P
   if (!snapshot) return null;
   const { room, questions, survey, surveys } = snapshot.view;
   return { sessionId: snapshot.sessionId, view: {
-    room, upNextId: topPinId(questions[0]), questions: surveys.length > 0 ? questions.slice(0, 5) : questions, survey, surveys,
+    room, timer: snapshot.view.timer, upNextId: snapshot.upNextId,
+    questions: surveys.length > 0 ? questions.slice(0, 5) : questions, survey, surveys,
   } };
 }
 
@@ -591,6 +628,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   // participant IDs used by independently authorized participant:ban controls.
   // Only the explicit audience view narrows that data before pagination.
   const moderate = view !== "audience";
+  const timed = !closed && !prepared && room.question_minutes != null && (view === "moderate" || view === "audience");
   const canModerate = hasPermission(resolved.workspace, caller, "question:moderate");
   // Batch independent reads. Only the optional follow lookup needs both the
   // selected page and the room setting before it can run.
@@ -600,7 +638,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     // Audience mode is still a member read, with public visibility applied in
     // SQL before pagination. No visitor identity or participant cookie is read.
     prepared || view === "earlier" ? Promise.resolve({ questions: [], nextCursor: null, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })
-      : canModerate && moderate ? consoleQuestionPage(room.id, options, view)
+      : (canModerate && moderate) || timed ? consoleQuestionPage(room.id, options, view)
       : questionsIn(room.id, null, moderate, options, 50, view)
         .then(page => ({ ...page, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })),
     prepared ? Promise.resolve(new Map<string, Stats>()) : statsFor([room.id]),
@@ -629,7 +667,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     canModerate && room.moderation === "ai" && room.ai_review_batch
       ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
       : Promise.resolve(null),
-    prepared || closed || view === "answered" || view === "earlier" ? null : roomTopPin(room),
+    prepared || closed || timed || view === "answered" || view === "earlier" ? null : roomTopPin(room),
     memberRoomSettings(resolved, caller),
     prepared ? emptyEarlierPage : readEarlier(room.code, view === "earlier", options.cursor, { workspaceId: workspace.id, canModerate }),
   ]);
@@ -654,7 +692,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       reminder: reminder.data.result === "accepted" ? "sent" as const : "unsent" as const,
     }),
     ...(env().ANSWER_FOLLOWS === "on" && answersByEmail !== undefined && { answersByEmail }),
-    ...(settings && { nextSession: settings.schedule }),
+    ...(settings && { nextSession: settings.schedule, discussion: settings.discussion }),
     emailQueueEnabled: !!showWaiting,
     ...(readyAnswers && { readyAnswers }),
     room: toRoom(room, stats.get(room.id), new Date()),
@@ -666,7 +704,8 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     aiRejectedCount: feed.rejectedCount,
     roomRejectedCount: feed.roomRejectedCount,
     questionSnapshot: feed.snapshot,
-    upNextId,
+    upNextId: timed && "upNextId" in feed ? feed.upNextId : upNextId,
+    ...(timed && settings?.discussion.question_minutes && "timing" in feed ? { timing: feed.timing } : {}),
     aiReviewProgress: (aiReview?.data ?? null) as HostRoomView["aiReviewProgress"],
     aiModerationPaused: room.moderation === "ai" && room.ai_question_allowance !== null
       && (usage?.data?.count ?? 0) >= room.ai_question_allowance,
@@ -680,7 +719,7 @@ export async function memberRoomSettings(
   if (workspace.kind !== "organization" || room.code === demoRoomCode()
     || !hasPermission(workspace, caller, "room:read")) return null;
   const { data, error } = await db().from("rooms")
-    .select("answers_by_email,starts_at,starts_tz,schedule_repeat,schedule_auto_open,schedule_carry_over,demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id)")
+    .select("answers_by_email,vote_limit,question_minutes,starts_at,starts_tz,schedule_repeat,schedule_auto_open,schedule_carry_over,demo:demo_room_resets!demo_room_resets_room_id_fkey(room_id)")
     .eq("workspace_id", workspace.id).eq("id", room.id).maybeSingle();
   if (error) throw error;
   if (!data || data.demo) return null;
@@ -691,7 +730,8 @@ export async function memberRoomSettings(
     autoOpen: data.schedule_auto_open,
     carryOver: data.schedule_carry_over,
   };
-  return { schedule, answersByEmail: data.answers_by_email };
+  return { schedule, answersByEmail: data.answers_by_email,
+    discussion: { vote_limit: data.vote_limit, question_minutes: data.question_minutes } };
 }
 
 function workspaceView(
@@ -826,13 +866,17 @@ async function markEmailWaiting(roomId: string, page: Question[]): Promise<Conso
 async function consoleQuestionPage(roomId: string, options: FeedOptions, view: MemberFeedView) {
   const limit = 50;
   const { data, error } = await db().rpc("console_question_page", {
-    p_room_id: roomId, p_sort: options.sort, p_view: view === "answered" ? "answered" : "queue",
+    p_room_id: roomId, p_sort: options.sort, p_view: view === "answered" ? "answered" : view === "audience" ? "active" : "queue",
     p_after: parseCursor(options.cursor) ?? undefined,
   });
   if (error) throw error;
-  const page = data as unknown as { snapshot: string; questions: FeedRow[]; rejected: FeedRow[]; rejectedCount: number; roomRejectedCount?: number };
+  const page = data as unknown as { snapshot: string; questions: FeedRow[]; rejected: FeedRow[]; rejectedCount: number; roomRejectedCount?: number;
+    timer: QuestionTimer | null; readAt: number; startedMinutes: number | null; upNextId: string | null; nextQuestionId: string | null };
+  const timer = publicTimer(page.timer);
   return {
-    ...pageFrom(page.questions, limit, true, view, rankBefore(options.cursor)),
+    ...pageFrom(page.questions, limit, view !== "audience", view, rankBefore(options.cursor)),
+    upNextId: page.upNextId,
+    timing: { timer: timer && { ...timer, readAt: page.readAt }, startedMinutes: page.startedMinutes, nextQuestionId: page.nextQuestionId },
     snapshot: page.snapshot,
     rejected: pageFrom(page.rejected, limit, true).questions,
     rejectedCount: page.rejectedCount,
@@ -852,6 +896,9 @@ type SnapshotRoom =
     next_auto_open_at?: string | null;
   };
 type PublicSnapshot = {
+  timer?: QuestionTimer | null;
+  readAt: number;
+  timerVote?: TimerVote | null;
   room: SnapshotRoom;
   questions: FeedRow[]; visitorName: string | null; banned: boolean; bannedUntil: string | null; nameBlockedUntil: string | null;
   waitingOnModeration: number;
@@ -881,7 +928,8 @@ async function publicSnapshot(code: string, hash: string | null, options: FeedOp
   if (error) throw error;
   if (!data) return null;
   const snapshot = data as unknown as PublicSnapshot;
-  return { view: mapVisitorSnapshot(snapshot, hash, options, limit, view), sessionId: snapshot.sessionId ?? null };
+  return { view: mapVisitorSnapshot(snapshot, hash, options, limit, view), sessionId: snapshot.sessionId ?? null,
+    upNextId: snapshot.upNextId ?? null };
 }
 
 function resetDemoForPage(code: string) {
@@ -897,6 +945,7 @@ function mapSnapshotRoom(r: SnapshotRoom, now: Date): PublicRoom {
   const prepared = status === "prepared";
   return { code: r.code, name: r.name, status, here: prepared ? 0 : r.here, cap: prepared ? null : r.cap,
     questionCount: prepared ? 0 : r.questionCount, moderated: r.moderated,
+    ...(r.voteLimit != null && r.code !== demoRoomCode() && { voteLimit: r.voteLimit }),
     openFor: prepared ? null : status === "closed" ? "-" : r.opened_at === null ? null : elapsedLabel(r.opened_at, now),
     closedOn: !prepared && r.closed_at ? dayLabel(r.closed_at) : null,
     branded, brand: branded ? storedBrandScale(r.brand?.scheme, r.brand?.color) : null,
@@ -908,6 +957,7 @@ function mapVisitorSnapshot(value: PublicSnapshot, hash: string | null, options:
   const room = mapSnapshotRoom(value.room, now);
   const prepared = room.status === "prepared";
   const blocked = prepared || value.banned;
+  const timer = !blocked && room.status === "open" && publicTimer(value.timer);
   const survey = blocked ? null : toPublicSurvey(value.survey);
   const surveys = blocked || !Array.isArray(value.surveys)
     ? []
@@ -916,6 +966,7 @@ function mapVisitorSnapshot(value: PublicSnapshot, hash: string | null, options:
     room,
     // Prepared rooms have never admitted anyone. Keep that public contract here
     // as well as in SQL; opened rooms intentionally retain their visitor state.
+    ...(timer ? { timer: { ...timer, readAt: value.readAt } } : {}),
     ...pageFrom(prepared ? [] : value.questions, limit, false, view ?? "audience", rankBefore(options.cursor)),
     answeredCount: prepared ? 0 : value.answeredCount ?? 0,
     visitorName: prepared ? null : value.visitorName,
@@ -1013,13 +1064,16 @@ async function audienceSnapshot(code: string, options: FeedOptions, view: Public
   if (reset?.error) throw reset.error;
   if (error) throw error;
   if (!data) return null;
-  const value = data as unknown as PublicSnapshot & Pick<AudienceRoomView, "readAt" | "mine" | "voted" | "choices" | "clouds">;
-  const { readAt, mine, voted, choices, clouds } = value;
+  const value = data as unknown as PublicSnapshot & Pick<AudienceRoomView, "readAt" | "mine" | "voted" | "openVoteCount" | "choices" | "clouds">;
+  const { readAt, mine, voted, openVoteCount, choices, clouds } = value;
   const snapshot = mapVisitorSnapshot(value, hash, options, ROOM_PAGE_SIZE, view, new Date(readAt));
   const ownWaiting = snapshot.banned || snapshot.room.status === "prepared" ? [] : value.questions
     .filter(row => row.mine && (row.status === "pending" || (row.status === "hidden" && row.moderation_source === "ai")))
     .map(row => ({ question: pageFrom([row], 1, false).questions[0], cursor: row.cursor }));
-  return { ...snapshot, readAt, mine, voted, choices, clouds, ownWaiting,
+  return { ...snapshot, readAt, mine, voted, openVoteCount, choices, clouds, ownWaiting,
+    ...(value.timerVote && snapshot.timer?.roundId === value.timerVote.roundId && {
+      timerVote: { roundId: value.timerVote.roundId, keepGoing: value.timerVote.keepGoing },
+    }),
     upNextId: view === "answered" || snapshot.banned || snapshot.room.status !== "open" ? null : value.upNextId ?? null };
 }
 
@@ -1045,7 +1099,7 @@ export async function participantWaitingState(code: string): Promise<Participant
 
 const sharedKeys = ["active:top", "active:recent", "answered:top", "answered:recent"] as const;
 export function mapSharedRoomFeed(value: unknown): FeedRead {
-  const source = value as { readAt: number; room: SnapshotRoom; answeredCount: number; feeds: Partial<Record<FeedKey, FeedRow[]>>; surveys: unknown[] };
+  const source = value as { readAt: number; timer?: QuestionTimer; room: SnapshotRoom; answeredCount: number; feeds: Partial<Record<FeedKey, FeedRow[]>>; surveys: unknown[] };
   const room = mapSnapshotRoom(source.room, new Date(source.readAt));
   const feeds: FeedRead["feed"]["feeds"] = {};
   if (room.status !== "prepared") for (const key of sharedKeys) {
@@ -1060,7 +1114,9 @@ export function mapSharedRoomFeed(value: unknown): FeedRead {
     });
   }
   const surveys = room.status === "prepared" ? [] : source.surveys.map(toSharedSurvey).filter(survey => survey !== null);
-  return { readAt: source.readAt, feed: { room, feeds, surveys, answeredCount: room.status === "prepared" ? 0 : source.answeredCount } };
+  const timer = room.status === "open" && publicTimer(source.timer);
+  return { readAt: source.readAt, feed: { room, feeds, surveys, ...(timer ? { timer } : {}),
+    answeredCount: room.status === "prepared" ? 0 : source.answeredCount } };
 }
 
 export async function sharedRoomFeed(code: string, resetDemo = false): Promise<FeedRead | null> {

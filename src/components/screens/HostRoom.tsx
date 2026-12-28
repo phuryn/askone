@@ -48,6 +48,7 @@ import { RoomNameEditor } from "./RoomNameEditor";
 import { RoomModeration } from "./RoomModeration";
 import { CLOSING_REMINDER, MODERATOR_EMAIL, ROOM_LABELS } from "@/lib/room-copy";
 import { RoomAnswersByEmail } from "./RoomAnswersByEmail";
+import { RoomDiscussion } from "./RoomDiscussion";
 import { SendAnswers } from "./SendAnswers";
 import type { AnswerCounts } from "@/lib/answer-mail/send";
 import { RoomAiReview } from "./RoomAiReview";
@@ -106,6 +107,8 @@ export function HostRoom({
   room,
   nextSession,
   answersByEmail,
+  discussion,
+  timing,
   emailQueueEnabled,
   readyAnswers,
   reminder,
@@ -126,6 +129,8 @@ export function HostRoom({
   room: Room;
   nextSession?: HostRoomView["nextSession"];
   answersByEmail?: boolean;
+  discussion?: HostRoomView["discussion"];
+  timing?: HostRoomView["timing"];
   emailQueueEnabled?: boolean;
   readyAnswers?: AnswerCounts;
   reminder?: keyof typeof CLOSING_REMINDER;
@@ -305,6 +310,9 @@ export function HostRoom({
                 currentSessionId: open ? room.currentSessionId ?? null : null } : undefined} />
               : <ModeratedQuestions key={`${room.currentSessionId ?? ""}:${view}:${options.sort}:${options.cursor ?? ""}`}
               code={room.code} questions={questions} aiRejectedQuestions={aiRejectedQuestions}
+              timing={open && timing && room.currentSessionId && discussion?.question_minutes ? {
+                ...timing, minutes: discussion.question_minutes, sessionId: room.currentSessionId, organization: workspace.organization,
+              } : undefined}
               emailConfigured={emailConfigured}
               {...(showEmailQueue && { answersByEmail: true })}
               aiRejectedCount={aiRejectedCount} roomRejectedCount={roomRejectedCount} snapshot={questionSnapshot} upNextId={upNextId} canModerate={canModerate} canBan={canBan} closed={closed}
@@ -320,7 +328,8 @@ export function HostRoom({
             : <SurveysPanel code={room.code} roomStatus={room.status} sessionId={room.currentSessionId} surveys={surveys} />}</div>}
 
           <div data-section="settings"><PanelDisclosure title={ROOM_LABELS.settings} hint={!canManage ? "Moderation and room details"
-            : answersByEmail === undefined ? "Name, moderation, description" : "Name, moderation, answers by email, description"}>
+            : ["Name", "moderation", answersByEmail !== undefined && "answers by email", "description",
+              discussion && "votes and time"].filter(Boolean).join(", ")}>
             {canManage && <PanelPane divided>{prepared
               ? <PreparedRoomEditor code={room.code} name={room.name} />
               : <RoomNameEditor code={room.code} name={room.name} />}</PanelPane>}
@@ -328,6 +337,8 @@ export function HostRoom({
               canManage={canManage} />
             {answersByEmail !== undefined && <RoomAnswersByEmail code={room.code} enabled={answersByEmail} canManage={canManage} />}
             <RoomDescription code={room.code} description={room.description} canManage={canManage} />
+            {discussion && <RoomDiscussion settings={discussion} code={room.code}
+              organization={workspace.organization} canManage={canManage} />}
           </PanelDisclosure></div>
         </ConsoleSections>
 

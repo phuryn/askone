@@ -16,7 +16,7 @@ export function LiveProjector({ initial, readAt, code, compact, nonce }: {
   const roomCode = initial.room.code;
   const refreshMissingRoom = useRefreshMissingRoom(roomCode);
   const newer = polled?.feed.room.code === roomCode && polled.readAt > readAt ? polled : null;
-  const view = newer ? wallFromFeed(newer.feed) : initial;
+  const view = newer ? wallFromFeed(newer.feed, newer.readAt) : initial;
   useWallSessionRefresh(view.room.nextAutoOpenAt, newer?.readAt ?? readAt);
   useRoomPoll(roomCode, true, false, async signal => {
     const next = await fetchRoomFeed(roomCode, signal, "wall");
