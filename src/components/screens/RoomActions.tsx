@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useRef, useState, useTransition } from "react";
-import { ChevronDown, Download } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { closeRoom, deletePreparedRoom, duplicateRoom, openPreparedRoom, reopenRoom, type ActionResult } from "@/app/actions";
 import { attempt } from "@/lib/action-call";
@@ -10,7 +9,7 @@ import type { ActiveRoom } from "@/lib/room-limit";
 import { Btn, Cluster, FieldError, Icon, MonoAction, More, Overlay, type MoreActions } from "@/components/kit";
 import { CloseRoomButton } from "./CloseRoomButton";
 import { ActiveRoomNotice, useOpeningNotice } from "./ActiveRoomNotice";
-import { projectorHref, roomActionsFor, roomClosePrompt, type RoomActionEntry } from "./room-actions";
+import { inConsoleMenu, projectorHref, roomActionsFor, roomClosePrompt, type RoomActionEntry } from "./room-actions";
 
 export function RoomActions({ room, canManage, presentation, deleteOnly = false, revealing, repeating, canModerate }: {
   room: Pick<Room, "id" | "code" | "status">;
@@ -21,6 +20,7 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
   | { presentation: "popover"; revealing?: never; canModerate?: never })) {
   const announce = useOpeningNotice();
   const [pending, start] = useTransition();
+  const [requested, setRequested] = useState<RoomActionEntry["id"]>();
   const [error, setError] = useState<string | null>(null);
   const [holders, setHolders] = useState<ActiveRoom[]>();
   const router = useRouter();
@@ -29,6 +29,7 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
   const entries = roomActionsFor(room.status, { canManage }).filter(action => !deleteOnly || action.id === "delete");
 
   function run(action: "open" | "close" | "reopen" | "delete" | "duplicate", reservation?: string) {
+    if (presentation === "console") setRequested(action);
     setError(null);
     setHolders(undefined);
     start(async () => {
@@ -71,7 +72,9 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
       const href = action.id === "projector" ? projectorHref(room.code, canModerate === true)
         : `/rooms/${room.code}/export${action.id === "export-surveys" ? "/surveys" : ""}`;
       return <Btn key={action.id} variant={action.id === "projector" && presentation === "console" && room.status === "open" ? "primary" : "ghost"} size="sm" tap href={href} data-room-action={action.id}
-        target={action.id === "projector" ? "_blank" : undefined} fullLoad={action.id === "projector"}
+        // A CSV through the client router stays in its state and takes the next server action
+        // (round 85 #1); a plain anchor also stops opening the menu from prefetching both exports.
+        target={action.id === "projector" ? "_blank" : undefined} fullLoad
         rel={action.id === "projector" ? "noreferrer" : undefined} onClick={() => more?.close()}>{content}</Btn>;
     }
     if (action.id === "delete") {
@@ -92,10 +95,11 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
         onClick={() => more?.confirm({ ...prompt, action: "Close room", danger: true, onConfirm: () => run("close") })}>{content}</Btn>;
     }
     const id = action.id;
+    const showProgress = pending && (presentation === "popover" || requested === id);
     return <Btn key={id} variant={id === "duplicate" ? "ghost" : "primary"} size="sm" tap
       data-room-action={id} disabled={pending} onClick={() => {
         more?.close(); run(id);
-      }}>{pending ? id === "open" ? "Opening…" : id === "duplicate" ? "Duplicating…" : "Reopening…" : content}</Btn>;
+      }}>{showProgress ? id === "open" ? "Opening…" : id === "duplicate" ? "Duplicating…" : "Reopening…" : content}</Btn>;
   }
 
   if (!entries.length) return null;
@@ -111,22 +115,19 @@ export function RoomActions({ room, canManage, presentation, deleteOnly = false,
     </Overlay> : <FieldError>{error}</FieldError>)}
   </>;
 
+  const menu = entries.filter(inConsoleMenu);
   return <><Cluster label="Room actions" className="room-actions">
-    {entries.filter(action => action.id !== "delete" && action.id !== "close" && !action.id.startsWith("export-")).map(action => renderAction(action))}
-    {entries.some(action => action.id.startsWith("export-")) && <More label="Export"
-      trigger={<><Icon glyph={Download} size={15} /> Export <Icon glyph={ChevronDown} size={13} /></>}>
-      {more => entries.filter(action => action.id.startsWith("export-")).map(action => renderAction(action, more))}
+    {entries.filter(action => !inConsoleMenu(action)).map(action => action.id === "close"
+      ? <Cluster key={action.id} push className="room-actions__close">{renderAction(action)}</Cluster>
+      : renderAction(action))}
+    {menu.length > 0 && <More disabled={pending}>
+      {more => menu.map(action => <Fragment key={action.id}>
+        {action.id === "delete" && <hr className="overlay__rule" />}{renderAction(action, more)}
+      </Fragment>)}
     </More>}
-    {/* Close room stands apart: pushed to the end of the row, behind the
-        panel's hairline (owner, `2026-10-06`: "add separator before Close
-        room"), as the meeting host panel sets it off. */}
-    {entries.some(action => action.id === "close") && <Cluster push className="room-actions__close">{entries.filter(action => action.id === "close").map(action => renderAction(action))}</Cluster>}
-    {/* Delete retains its existing More → decision → confirmation distance. */}
-    {entries.some(action => action.id === "delete") && <More disabled={pending}>
-      {more => entries.filter(action => action.id === "delete").map(action => renderAction(action, more))}
-    </More>}
-    {copied && <span role="status">Answers link copied.</span>}
   </Cluster>
+    {pending && requested === "duplicate" && <span role="status">Duplicating…</span>}
+    {copied && <span role="status">Answers link copied.</span>}
     {refusal}
   </>;
 }

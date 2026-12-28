@@ -71,7 +71,7 @@ describe("closed console Report composition", () => {
     expect(markup).toContain("Read the Q&amp;A");
     expect(markup).toContain("The Q&amp;A stays readable after the room closes.");
     expect(markup).not.toContain("Join code");
-    expect(markup).not.toContain("Show QR");
+    expect(markup).not.toContain("Download QR");
     expect(markup).not.toContain("QR beside it");
     expect(markup).toContain("No questions to show.");
     expect(markup).toContain("New questions, votes and survey answers are off.");

@@ -62,7 +62,7 @@ export default function InviteParticipantsPage() {
         <GuideStep {...sections.share} shot={<GuideShot scene="join" />}>
           <p>
             Every room&rsquo;s link is <strong>{HOST}/r/</strong> followed by its join code. Both are
-            at the top of the room&rsquo;s console, under <strong>Join code</strong>.
+            at the top of an upcoming or live room&rsquo;s console, under <strong>Join code for participants</strong>.
           </p>
           <ul>
             <li>
@@ -70,8 +70,7 @@ export default function InviteParticipantsPage() {
               email or a calendar invitation.
             </li>
             <li>
-              <strong>Show QR</strong> shows a QR code for the link, and <strong>Download PNG</strong>{" "}
-              saves it for a slide.
+              <strong>Download QR</strong> saves the room&rsquo;s QR code as a PNG for a slide.
             </li>
             <li>
               <strong>Open as a participant</strong> opens the room in a new tab exactly as your audience

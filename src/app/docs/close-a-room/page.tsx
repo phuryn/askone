@@ -106,7 +106,8 @@ export default function CloseARoomPage() {
 
         <GuideStep {...sections.duplicate} shot={<GuideShot scene="duplicate" />}>
           <p>
-            <strong>Duplicate</strong> creates an upcoming room with a new code. Its first session
+            Choose <strong>Duplicate</strong> from the … menu on the console or the Rooms page
+            to create an upcoming room with a new code. Its first session
             starts when you open it. It keeps the name, description, moderation setting, vote limit,
             time per question and a draft of every survey, ready to launch again, but none of the start time, questions, votes,
             participants or answers. You can duplicate a room in any state, and the copy counts toward

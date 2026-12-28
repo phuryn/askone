@@ -32,7 +32,7 @@ const QUOTED: ReadonlyArray<readonly [string, string]> = [
   ["Questions", ROOM_REPORT],
   ["Participation", ROOM_REPORT],
   ["Survey results", ROOM_REPORT],
-  ["Export", source("src/components/screens/RoomActions.tsx")],
+  ["More actions", source("src/components/kit/More.tsx")],
   ["Export Q&A", ROOM_ACTIONS_SOURCE],
   ["Export surveys", ROOM_ACTIONS_SOURCE],
   ["Copy answers link", ROOM_ACTIONS_SOURCE],

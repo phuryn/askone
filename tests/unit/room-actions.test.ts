@@ -97,6 +97,15 @@ function expectActions(markup: string, expected: ActionId[]) {
 }
 
 describe("one room action list in both presentations", () => {
+  it("uses the supplied PNG directly in the console, with no QR to reveal", () => {
+    const png = "data:image/png;base64,c2xpZGU=";
+    const html = renderToStaticMarkup(createElement(HostRoom, { ...props, code: { ...props.code, png } }));
+    const download = html.match(/<a\b[^>]*>Download QR<\/a>/)?.[0];
+    expect(download).toContain(`href="${png}"`);
+    expect(download).toContain('download="askone-ABC123.png"');
+    expect(html).not.toMatch(/Show QR|Hide QR|Download PNG|class="qr__code"/);
+  });
+
   it("declares the same deliberate label and glyph for each action", () => {
     expect(ROOM_ACTIONS.map(entry => entry.id).sort()).toEqual(Object.keys(labels).sort());
     for (const entry of ROOM_ACTIONS) {

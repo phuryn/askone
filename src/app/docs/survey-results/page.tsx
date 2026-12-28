@@ -115,7 +115,7 @@ export default function SurveyResultsPage() {
 
         <GuideStep {...sections.exports} shot={<GuideShot scene="export" />}>
           <p>
-            Administrators can download a room&rsquo;s data as CSV from the <strong>Export</strong> menu
+            Administrators can download a room&rsquo;s data as CSV from the … (<strong>More actions</strong>) menu
             on its console. Both exports cover the whole room and have a <strong>Session</strong>{" "}
             column with the start time in the room&rsquo;s time zone. Unlaunched drafts have an empty session cell.
           </p>

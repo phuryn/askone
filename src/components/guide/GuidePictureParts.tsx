@@ -9,8 +9,8 @@ export function ShotPanel({ title, badge, children }: { title: string; badge?: s
   </Panel>;
 }
 
-export function GuideJoinCode({ children }: { children?: ReactNode }) {
-  return <Marquee code={room.code} label={<Label>Join code</Label>}>
+export function GuideJoinCode({ label = "Join code", children }: { label?: string; children?: ReactNode }) {
+  return <Marquee code={room.code} label={<Label>{label}</Label>}>
     <MarqueeFoot>{sampleJoinUrl(room.code).replace(/^https?:\/\//, "")}</MarqueeFoot>
     {children}
   </Marquee>;

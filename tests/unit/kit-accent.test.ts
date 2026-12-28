@@ -61,6 +61,7 @@ const allowed: Record<string, string> = {
   ".compare__col--after .compare__item .icon": "the front door's lit column",
   ".plan__item .icon": "a plan's list on the public pricing page",
   // Clerk's surfaces, through their appearance hooks.
+  '.clerk-plan :is(.cl-badge, .cl-pricingTableCardBadge)[data-color="secondary"]': "ink on Clerk's solid amber plan badges",
   ".cl-tagPillContainer.field__address": "Clerk's invite pill",
   ".cl-navbarButton.clerk-accent.cl-active": "Clerk's own navigation",
   '.cl-tabButton.clerk-accent[aria-selected="true"]': "Clerk's own tabs",

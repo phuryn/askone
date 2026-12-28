@@ -30,10 +30,9 @@ const PARTICIPANT_QUESTIONS = source("src/lib/participant-questions.ts");
 const EMBED_SESSION = source("src/components/screens/EmbedSession.tsx");
 
 const QUOTED: ReadonlyArray<readonly [string, string]> = [
-  ["Join code", HOST_ROOM],
+  ["Join code for participants", HOST_ROOM],
   ["Copy link", COPY_LINK],
-  ["Show QR", JOIN_QR],
-  ["Download PNG", JOIN_QR],
+  ["Download QR", JOIN_QR],
   ["Open as a participant", HOST_ROOM],
   ["Open projector", ROOM_ACTIONS_SOURCE],
   ["Copy the public wall link", source("src/components/screens/PresenterScreen.tsx")],
@@ -60,6 +59,13 @@ const MESSAGES: ReadonlyArray<readonly [string, string]> = [
 const EMPHASIS = ["askone.org/r/", "Free", "Premium", "Zoom", "Google Meet", "Google Slides", "ChatGPT"];
 
 describe("the Invite participants guide quotes what the product renders", () => {
+  it("pictures the console download without expanding a QR code", () => {
+    const join = html.match(/<figure\b[^>]*>[\s\S]*?<\/figure>/)?.[0];
+    expect(join).toContain("Join code for participants");
+    expect(join).toContain("Download QR");
+    expect(join).not.toMatch(/Show QR|Hide QR|Download PNG|qr__code/);
+  });
+
   it.each([...QUOTED, ...MESSAGES])("still renders %j", (quoted, file) => {
     expect(guide).toContain(quoted);
     expect(normalise(file).replace(/&apos;/g, "'")).toContain(quoted);

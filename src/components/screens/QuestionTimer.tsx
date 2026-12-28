@@ -44,7 +44,7 @@ export function useTimerSeconds(timer?: TimedQuestion, precision: "second" | "mi
 }
 
 export function PhoneTimer({ seconds }: { seconds: number }) {
-  return <><Chip tone="live"><Lamp state="live" />Now</Chip>
+  return <><Chip tone="live"><Lamp state="live" />{seconds > 0 ? "Now" : "Time's up"}</Chip>
     {seconds > 0 && <QuestionAgeText>{minuteHint(seconds)}</QuestionAgeText>}</>;
 }
 
@@ -53,7 +53,10 @@ export function TimerBallot({ timer, vote, busy, onVote }: {
 }) {
   const choice = vote?.roundId === timer.roundId ? vote.keepGoing : undefined;
   return <Stack gap="var(--s-3)">
-    <span role="status">{choice === undefined ? "Time's up. Keep going?" : choice ? "You said keep going." : "You said move on."}</span>
+    {/* The tag above already reads Time's up; the status keeps it for screen readers. */}
+    <span role="status">{choice === undefined
+      ? <><span className="visually-hidden">Time's up. </span>Keep going?</>
+      : choice ? "You said keep going." : "You said move on."}</span>
     <Cluster gap="var(--s-2)" label="Keep going or move on">
       {[true, false].map(keep => <Btn key={String(keep)} type="button" variant="ghost" size="sm" tap
         aria-pressed={choice === keep} aria-disabled={busy || undefined}

@@ -1,21 +1,20 @@
-import { ArrowUpRight, Check, Copy, Ellipsis, Hourglass, MessageSquarePlus, Monitor, Pin, ShieldCheck, Trash, UserX, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Ellipsis, Hourglass, MessageSquarePlus, Pin, ShieldCheck, Trash, UserX, X } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
   Btn, Chip, Choice, Choices, Cluster, Field, FieldInput, FieldLine, FieldSend, Icon,
-  Label, MonoAction, Panel, PanelHead, PanelNote, PanelPane, PanelTitle, Qr, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
+  Label, MonoAction, Panel, PanelHead, PanelNote, PanelPane, PanelTitle, QRow, QuestionAgeText, RoomHead, Stack, Vote, VoteCount,
 } from "@/components/kit";
 import { Shot } from "@/components/kit/Shot";
 import { AnswersByEmailCheck, EmailWaitingGroup, EmailWaitingMark, FollowOffer } from "@/components/screens/AnswerEmailControls";
 import { ProductShot } from "@/components/screens/ProductShot";
-import { ROOM_ACTIONS, roomClosePrompt } from "@/components/screens/room-actions";
+import { inConsoleMenu, ROOM_ACTIONS, roomActionsFor, roomClosePrompt } from "@/components/screens/room-actions";
 import { BRAND_PRESETS, brandScale } from "@/lib/brand-scale";
 import { BRAND_SCHEMES } from "@/lib/brand-scale";
 import { BRAND_OPTIONS } from "@/lib/branding";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
-import { joinCodePicture } from "@/lib/qr-picture";
 import { QUESTION_CONTROLS as question } from "@/lib/question-controls";
 import { ROOM_LABELS } from "@/lib/room-copy";
-import { SAMPLE_ROOM as room, sampleJoinUrl } from "@/lib/shot-samples";
+import { SAMPLE_ROOM as room } from "@/lib/shot-samples";
 import { GuideJoinCode, ShotPanel } from "./GuidePictureParts";
 import { SurveyGuideShot } from "./SurveyGuideShot";
 
@@ -23,15 +22,12 @@ const roomAction = Object.fromEntries(ROOM_ACTIONS.map(action => [action.id, act
 
 function Join() {
   return <Panel as="div"><PanelPane>
-    <GuideJoinCode>
-      <Stack gap="var(--s-3)">
-        <Cluster>
-          <MonoAction type="button" icon aria-label="Copy link"><Icon glyph={Copy} /></MonoAction>
-          <MonoAction type="button">Hide QR</MonoAction>
-          <Btn type="button" variant="ghost">Open as a participant <Icon glyph={ArrowUpRight} /></Btn>
-        </Cluster>
-        <Qr code={joinCodePicture(sampleJoinUrl(room.code))}><MonoAction type="button">Download PNG</MonoAction></Qr>
-      </Stack>
+    <GuideJoinCode label="Join code for participants">
+      <Cluster>
+        <MonoAction type="button" icon aria-label="Copy link"><Icon glyph={Copy} /></MonoAction>
+        <MonoAction type="button" btn>Download QR</MonoAction>
+        <Btn type="button" variant="ghost" tap>Open as a participant <Icon glyph={ArrowUpRight} /></Btn>
+      </Cluster>
     </GuideJoinCode>
   </PanelPane></Panel>;
 }
@@ -112,20 +108,23 @@ function Close() {
   </ShotPanel>;
 }
 
+const closedActions = roomActionsFor("closed", { canManage: true });
+
 function Reopen() {
   return <ShotPanel title={room.name} badge="Closed">
     <Cluster>
-      <Btn type="button" variant="ghost"><Icon glyph={Monitor} /> {roomAction.projector}</Btn>
-      <Btn type="button" variant="primary">{roomAction.reopen}</Btn>
+      {closedActions.filter(action => !inConsoleMenu(action)).map(({ id, glyph, label }) =>
+        <Btn key={id} type="button" size="sm" tap variant={id === "reopen" ? "primary" : "ghost"}><Icon glyph={glyph} size={15} /> {label}</Btn>)}
+      <MonoAction type="button" icon aria-label="More actions"><Icon glyph={Ellipsis} size={14} /></MonoAction>
     </Cluster>
   </ShotPanel>;
 }
 
 function Export() {
-  return <ShotPanel title="Export">
+  return <ShotPanel title="More actions">
     <Stack gap="var(--s-2)">
-      {ROOM_ACTIONS.filter(action => action.id.startsWith("export-")).map(({ id, label, glyph }) =>
-        <MonoAction type="button" btn key={id}><Icon glyph={glyph} /> {label}</MonoAction>)}
+      {closedActions.filter(inConsoleMenu).map(({ id, label, glyph }) =>
+        <Btn type="button" variant="ghost" size="sm" tap key={id}><Icon glyph={glyph} size={15} /> {label}</Btn>)}
     </Stack>
   </ShotPanel>;
 }
@@ -190,16 +189,16 @@ const scenes = {
     caption: "Your room stays open while you sign up or sign in.",
     content: <Panel as="div"><PanelPane><Stack gap="var(--s-3)"><FollowOffer /></Stack></PanelPane></Panel>,
   },
-  join: { label: "Console · join details", caption: "The join code and link with the QR code expanded for download.", content: <Join /> },
+  join: { label: "Console · join details", caption: "Copy the room link or download the QR code for a slide.", content: <Join /> },
   "display-name": { label: "Phone · audience", caption: "The audience’s question box switches to a display name field with a Save button.", content: <DisplayName /> },
   "moderation-settings": { label: "Room settings · administrator", caption: "The administrator’s room settings show AI moderation selected and the two other choices.", content: <ModerationSettings /> },
   "moderator-queue": { label: "Console · moderator", caption: "A moderator can approve or reject a waiting question, or pin or mark an approved question answered.", content: <ModeratorQueue /> },
   "moderator-rejected": { label: "Console · moderator", caption: "The expanded AI rejection list lets a moderator approve a question the AI got wrong, or delete what is left.", content: <Rejected /> },
   "moderator-ban": { label: "Console · moderator", caption: "The confirmation explains the 24-hour ban and what happens to existing questions and word cloud responses.", content: <Ban /> },
   close: { label: "Console · administrator", caption: "The close confirmation says what stops, what stays and that you can reopen the room.", content: <Close /> },
-  reopen: { label: "Closed room · administrator", caption: "Reopen for participants continues the same session and keeps its questions.", content: <Reopen /> },
+  reopen: { label: "Closed room · administrator", caption: "Reopen for participants starts a new session on the same code and link.", content: <Reopen /> },
   duplicate: { label: "Rooms · administrator", caption: "Duplicate is available in the room’s menu and creates an upcoming room with a new code.", content: <ShotPanel title={room.name} badge="Past"><Cluster><Icon glyph={Ellipsis} /><MonoAction type="button" btn><Icon glyph={Copy} /> {roomAction.duplicate}</MonoAction></Cluster></ShotPanel> },
-  export: { label: "Console · administrator", caption: "A closed room’s Export menu offers both CSV downloads and a link to the answered questions.", content: <Export /> },
+  export: { label: "Console · administrator", caption: "Open the … menu in a closed room to download either CSV, copy the answers link or duplicate the room.", content: <Export /> },
   "branding-entry": { label: "Rooms · administrator", caption: "The Branding shortcut on the Rooms page also opens your organization’s Branding settings.", content: <BrandingEntry /> },
   "branding-colours": { label: "Branding · administrator", caption: "Example scheme choices with Lake selected and the Premium Save button below.", content: <BrandingColours /> },
   "branding-logo": { label: "Branding · logo", caption: "The Logo panel after choosing a file, ready to upload.", content: <BrandingLogo /> },

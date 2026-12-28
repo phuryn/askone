@@ -35,6 +35,10 @@ export const ROOM_ACTIONS = [
 
 export type RoomActionEntry = typeof ROOM_ACTIONS[number];
 
+export function inConsoleMenu(action: RoomActionEntry) {
+  return action.id === "duplicate" || action.id === "delete" || action.id.startsWith("export-");
+}
+
 export function roomActionsFor(status: RoomStatus, capabilities: { canManage: boolean }): readonly RoomActionEntry[] {
   const granted: Record<NonNullable<RoomAction["permission"]>, boolean> = {
     "room:manage": capabilities.canManage,

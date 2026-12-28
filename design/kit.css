@@ -1320,6 +1320,9 @@
    the text colour, 2.0:1. The kit's quiet text is `--mute`. */
 .cl-badge.cl-badge,
 .cl-notificationBadge.cl-notificationBadge { color: var(--mute); }
+/* Clerk UI's secondary badge uses colorPrimary (amber) for Active, trials
+   and highlighted plans. Upcoming uses the neutral primary scheme. */
+.clerk-plan :is(.cl-badge, .cl-pricingTableCardBadge)[data-color="secondary"] { color: var(--amber-ink); }
 
 /* ── 14b. Check — a switch that belongs to the field above it ───────────── */
 /* One setting, stated as a sentence, sitting under the input it qualifies.
@@ -2556,6 +2559,11 @@ main.reading {
    `.overlay__rule` draw it), standing vertically in a row (owner, 2026-10-06:
    "add separator before Close room"). */
 .room-actions__close { padding-left: var(--s-5); border-left: 1px solid var(--line); }
+@media (max-width: 720px) {
+  /* Keep the full Reopen label and the tap targets at phone width. */
+  .room-actions:has(> [data-room-action="reopen"]) { gap: var(--s-2); }
+  .room-actions:has(> [data-room-action="reopen"]) > .btn { padding-inline: var(--s-2); }
+}
 .page__head:has(> .room-actions) { flex-wrap: wrap; }
 .page__head:has(> .room-actions) > .page__title { flex-basis: 100%; }
 .page__head:has(> .room-actions) > .panel { flex-basis: 100%; }

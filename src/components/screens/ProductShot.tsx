@@ -62,8 +62,8 @@ function TopicVote() {
   </div>;
 }
 
-function JoinCode({ code, framed }: { code: string; framed?: boolean }) {
-  return <Marquee code={code} label={!framed && <Label>Join code</Label>}>
+function JoinCode({ code, framed, label = "Join code" }: { code: string; framed?: boolean; label?: string }) {
+  return <Marquee code={code} label={!framed && <Label>{label}</Label>}>
     <MarqueeFoot><span>{address(code)}</span></MarqueeFoot>
   </Marquee>;
 }
@@ -189,7 +189,7 @@ function PreparedRoom() {
   const open = ROOM_ACTIONS.find(action => action.id === "open");
   return <Panel as="div">
     <PanelHead><PanelTitle as="p">{room.upcoming.name}</PanelTitle><Chip>Upcoming</Chip></PanelHead>
-    <PanelPane><Stack><JoinCode code={room.upcoming.code} /><Cluster><Btn type="button" variant="primary" size="sm">{open?.label}</Btn></Cluster></Stack></PanelPane>
+    <PanelPane><Stack><JoinCode code={room.upcoming.code} label="Join code for participants" /><Cluster><Btn type="button" variant="primary" size="sm">{open?.label}</Btn></Cluster></Stack></PanelPane>
   </Panel>;
 }
 

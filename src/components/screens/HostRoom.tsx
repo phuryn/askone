@@ -167,7 +167,7 @@ export function HostRoom({
   const showSendPanel = showEmailQueue && view === "moderate";
   const views: MemberFeedView[] = canModerate ? ["moderate", "audience", "answered"] : ["moderate"];
   if (earlier?.questionCount) views.push("earlier");
-  const joinDetails = <Marquee code={room.code} className="panel__pane" label={<Label>Join code</Label>}>
+  const joinDetails = <Marquee code={room.code} className="panel__pane" label={<Label>Join code for participants</Label>}>
     {/* Uniformity, not a repair — say so, or the next reader infers a bug here
         that never existed. This foot has one child and no sibling competing for
         width, so the landing's break cannot happen: measured 2026-09-20,
