@@ -13,6 +13,7 @@ import { writeJoinSlides } from "./google-slides-api";
 import { anonymousHostRoom, anonymousHostRooms, closeAnonymousRoom, issueHostHandoffFor, issueKeepTicketFor,
   startAnonymousRoom, ZoomResourceNotFound, type ZoomRoomSummary } from "./zoom-host";
 import { roomCode } from "./validation";
+import { anonymousHostLimit } from "./anonymous-host-limit";
 import { rateLimit } from "./rate-limit";
 
 // Strip every field we don't use, including profile, document title and form
@@ -65,13 +66,15 @@ export async function slidesPost(request: Request): Promise<Response> {
     const caller = await verifySlidesCaller(request.headers.get("authorization"), event.authorizationEventObject.userIdToken);
     if (!caller) return json({ error: "unauthorized" }, 401);
     const state = await anonymousHostRooms(caller.userHash);
+    const params = event.commonEventObject.parameters;
+    const action = params.action ?? "home";
     if (state.workspaceId) {
-      const limited = await rateLimit(state.workspaceId, `slides:${caller.userHash}`, "slides", 60);
+      const limited = ["start", "close", "keep", "admin"].includes(action)
+        ? await anonymousHostLimit(state.workspaceId, caller.userHash)
+        : await rateLimit(state.workspaceId, `slides:${caller.userHash}`, "slides", 60);
       if (limited) return json(renderSlidesCard(slidesHomeCard({ origin, room: state.rooms[0] ?? null, retainedCount: state.rooms.length,
         requestId: randomUUID(), localTime: localTime(event.commonEventObject.timeZone?.id), notice: limited.error }), initial), 429, limited.retryAfter);
     }
-    const params = event.commonEventObject.parameters;
-    const action = params.action ?? "home";
     home = (notice = initial && canWriteDeck(event) ? copy.fileReady : undefined, override) => json(renderSlidesCard(slidesHomeCard({ origin, room: override ?? state.rooms[0] ?? null,
       retainedCount: Math.max(state.rooms.length, override ? 1 : 0), requestId: randomUUID(), localTime: localTime(event.commonEventObject.timeZone?.id), notice }), initial));
     if (action === "home") return home();

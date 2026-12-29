@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ select: vi.fn(), db: vi.fn() }));
+const mock = vi.hoisted(() => ({ select: vi.fn(), limit: vi.fn(), db: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: mock.db }));
 import { GET } from "@/app/health/route";
 
@@ -11,19 +11,22 @@ import { GET } from "@/app/health/route";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mock.select.mockReturnValue({ limit: mock.limit });
   mock.db.mockReturnValue({ from: () => ({ select: mock.select }) });
 });
 
 describe("/health", () => {
-  it("answers 200 with both fields ok when the database answers", async () => {
-    mock.select.mockResolvedValue({ error: null, count: 3 });
+  it.each([[], [{ id: "private" }]].map(data => ({ data })))("answers 200 for a bounded read of $data", async ({ data }) => {
+    mock.limit.mockResolvedValue({ error: null, data });
     const response = await GET();
+    expect(mock.select).toHaveBeenCalledExactlyOnceWith("id");
+    expect(mock.limit).toHaveBeenCalledExactlyOnceWith(1);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "ok", database: "ok" });
   });
 
   it("answers 503 when the database returns an error or the client throws, and never a row", async () => {
-    mock.select.mockResolvedValue({ error: { message: "permission denied" }, count: null });
+    mock.limit.mockResolvedValue({ error: { message: "permission denied" }, data: null });
     let response = await GET();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "degraded", database: "unreachable" });

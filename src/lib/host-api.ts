@@ -9,8 +9,8 @@ import { db } from "./db";
 import { demoRoomCode, roomBrandingStamp } from "./demo-config";
 import { parseCursor } from "./feed";
 import { EARLIER_QUESTION } from "./presenter-controls";
-import { memberSurvey } from "./surveys";
-import { MAX_PREPARED_ROOMS, MAX_SURVEYS_PER_ROOM } from "./limits";
+import { readRoomSurveys } from "./room-surveys";
+import { MAX_PREPARED_ROOMS, MAX_SURVEYS_PER_SESSION } from "./limits";
 import { apiEntitlements } from "./api-entitlements";
 import { env } from "./env";
 import { newRoomCode } from "./room-code";
@@ -97,9 +97,7 @@ export type ApiQaPage = Awaited<ReturnType<typeof apiRoomQa>>;
 
 export async function apiSurveyResults(principal: ApiPrincipal, code: string) {
   const room = await resolveApiRoom(principal, code);
-  const { data, error } = await db().rpc("room_report", { p_room_id: room.id });
-  if (error) throw error;
-  const surveys = z.object({ surveys: z.array(memberSurvey).max(MAX_SURVEYS_PER_ROOM) }).parse(data).surveys;
+  const surveys = await readRoomSurveys(room.id);
   return { room: (await roomDtos([room]))[0], surveys: surveys.map(survey => ({
     id: survey.id, kind: survey.kind, question: survey.question, status: survey.status,
     position: survey.position, mode: survey.mode, results_public: survey.resultsPublic,
@@ -142,7 +140,7 @@ function writeError(error: { message: string; details?: string }, limit?: number
     "survey_not_live", "question_not_moderatable", "question_not_commentable"]) {
     if (error.message === code) throw new ApiError(409, code, {
       prepared_room_limit_reached: "The organization has reached its prepared-room limit.",
-      survey_limit_reached: "This room already has 50 surveys.",
+      survey_limit_reached: `This session already has ${MAX_SURVEYS_PER_SESSION} surveys, drafts included.`,
       request_conflict: "This request_id was already used for a different room creation.",
       room_not_open: "This room is not open.", survey_not_draft: "This survey is no longer a draft.",
       survey_not_live: "Only a live survey can be closed.",

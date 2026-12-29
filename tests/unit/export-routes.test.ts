@@ -16,7 +16,9 @@ const caller = { userId: "user-a", orgId: "org-a", orgRole: "org:admin" };
 const room = { id: "room-a", code: "ABC123", name: "Product office hours" };
 const surveyId = "00000000-0000-4000-8000-000000000001";
 function query(rows: unknown[]) {
-  return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: rows, error: null }) };
+  return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+    limit: vi.fn(async (n: number) => ({ data: rows.slice(0, n), error: null })),
+    range: vi.fn(async (start: number, end: number) => ({ data: rows.slice(start, end + 1), error: null })) };
 }
 function get(handler: typeof questions, code = "ABC123") { return handler(new Request(`https://askone.example/rooms/${code}/export`), { params: Promise.resolve({ code }) }); }
 beforeEach(() => { vi.clearAllMocks(); mocks.resolve.mockResolvedValue({ room, workspace }); mocks.caller.mockResolvedValue(caller); mocks.limit.mockResolvedValue(null); mocks.from.mockReturnValue(query([])); });
@@ -61,6 +63,43 @@ describe.each([["questions", questions], ["surveys", surveys]] as const)("%s CSV
     expect(response.headers.get("Content-Disposition")).toBe(`attachment; filename="${filename}"; filename*=UTF-8''${filename}`);
     expect(await response.text()).toBe(kind === "surveys" ? SURVEYS_CSV_HEADER : SESSION_CSV_HEADER);
   });
+});
+
+const pollResults = { data: { kind: "choice", respondents: 1, options: [
+  { id: "00000000-0000-4000-8000-000000000002", label: "Yes", position: 1, count: 1 },
+  { id: "00000000-0000-4000-8000-000000000003", label: "No", position: 2, count: 0 },
+] }, error: null };
+const emptyCloud = { data: { kind: "word_cloud", respondents: 0, words: [], options: [] }, error: null };
+const surveyRows = (length: number) => Array.from({ length }, (_, i) => ({
+  id: surveyId.slice(0, -4) + String(i + 1).padStart(4, "0"), position: i + 1, question: "Poll " + (i + 1),
+  mode: "single", status: "closed", results_public: false, kind: "choice", correct_option_id: null,
+}));
+
+it.each([2, 250])("streams past empty word clouds starting at position %i between polls", async position => {
+  // Two consecutive empty surveys exhaust any pull already requested while reading the previous poll.
+  const rows = surveyRows(position + 2).map(row => row.position === position || row.position === position + 1
+    ? { ...row, kind: "word_cloud", status: "draft", mode: null } : row);
+  mocks.from.mockReturnValueOnce(query(rows));
+  if (rows.length > 250) mocks.from.mockReturnValueOnce({ ...query(rows), or: () => query(rows.slice(250)) });
+  mocks.rpc.mockImplementation(async (_, args) =>
+    rows.find(row => row.id === args.p_survey_id)?.kind === "word_cloud" ? emptyCloud : pollResults);
+  const csv = await (await get(surveys)).text();
+  expect(mocks.rpc).toHaveBeenCalledTimes(rows.length);
+  expect(csv).toContain(`"Poll ${position - 1}"`);
+  expect(csv).not.toContain(`"Poll ${position}"`);
+  expect(csv).toContain(`"Poll ${position + 2}"`);
+}, 2000);
+
+it("exports every survey across sessions and metadata pages even after a previous row is deleted", async () => {
+  const rows = surveyRows(251);
+  const last = rows[249];
+  const next = { ...query(rows.slice(1)), or: vi.fn(() => query(rows.slice(250))) };
+  mocks.from.mockReturnValueOnce(query(rows)).mockReturnValueOnce(next);
+  mocks.rpc.mockResolvedValue(pollResults);
+  const csv = await (await get(surveys)).text();
+  expect(next.or).toHaveBeenCalledWith(`position.gt.${last.position},and(position.eq.${last.position},id.gt.${last.id})`);
+  expect(csv).toContain('"251","Poll 251"');
+  expect(mocks.rpc.mock.calls.map(([, args]) => args.p_survey_id)).toEqual(rows.map(row => row.id));
 });
 
 it("surveys CSV binds every aggregate to the resolved room and exports private results with escaping", async () => {

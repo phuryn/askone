@@ -21,7 +21,9 @@ export function handOffLinkCode(code: string | null, cookie: {
   // HTTP browser harness; deployed URLs require Secure.
   response.cookies.set(cookie.name, code ?? "", {
     httpOnly: true, sameSite: "lax", secure: destination.protocol === "https:", path: cookie.path,
-    maxAge: code ? cookie.maxAge : 0,
+    // Next can drop Max-Age=0 when merging the host cookie into this redirect.
+    // An explicit expiry survives that merge.
+    ...(code ? { maxAge: cookie.maxAge } : { maxAge: 0, expires: new Date(0) }),
   });
   return response;
 }

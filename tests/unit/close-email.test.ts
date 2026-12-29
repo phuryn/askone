@@ -18,6 +18,12 @@ describe("email failures never invalidate a committed close", () => {
     expect(mocks.email).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();
   });
+  it("does not claim a CSV for a Clerk test mailbox", async () => {
+    mocks.email.mockResolvedValue("host+CLERK_TEST123@example.com");
+    await deliverCloseEmail(receipt(),"host","ws","ABC123");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
   it("catches Clerk lookup failure", async () => { mocks.email.mockRejectedValue(new Error("Clerk offline")); await expect(deliverCloseEmail(receipt(),"host","ws","ABC123")).resolves.toContain("room is closed"); });
   it("catches lease claim failure", async () => { mocks.rpc.mockResolvedValue({ error: new Error("Database offline") }); await expect(deliverCloseEmail(receipt(),"host","ws","ABC123")).resolves.toContain("room is closed"); });
   it("shares throttling before provider preparation", async () => {

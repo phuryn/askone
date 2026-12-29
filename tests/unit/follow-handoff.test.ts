@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST as start } from "@/app/r/[code]/follow/route";
@@ -5,6 +6,7 @@ import { GET as state, POST as stop } from "@/app/r/[code]/following/route";
 import { confirmFollowing } from "@/app/follow/actions";
 import FollowPage from "@/app/follow/page";
 import { followReviewer } from "@/lib/follow";
+import { RoomFull } from "@/lib/visitor";
 import { isFollowReturn, privateFollowSurface } from "@/lib/embed-policy";
 
 const m = vi.hoisted(() => ({
@@ -21,7 +23,7 @@ vi.mock("@/lib/request", () => ({ assertSameOrigin: m.origin, requestOrigin: () 
 vi.mock("@/lib/rooms", () => ({ resolveRoom: m.room }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: m.limit }));
 vi.mock("@/lib/visitor", () => ({ visitorTokenHash: m.token, currentVisitor: m.current, requireVisitor: m.require,
-  CookiesRequired: class {}, ParticipantBanned: class {}, RoomNotOpen: class {} }));
+  CookiesRequired: class {}, ParticipantBanned: class {}, RoomNotOpen: class {}, RoomFull: class {} }));
 
 const room = { code: "ABC123", name: "All hands", branded: false };
 const target = { room: { ...room, id: "room", status: "open" }, workspace: { id: "org", kind: "organization" } };
@@ -55,6 +57,33 @@ beforeEach(() => {
   account("first");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it("spends nothing for a cookie that was never admitted", async () => {
+  m.rpc.mockResolvedValueOnce({ data: "hidden" });
+  expect((await start(post(), context)).status).toBe(404);
+  expect(m.limit).not.toHaveBeenCalled();
+  expect(m.require).not.toHaveBeenCalled();
+});
+
+it("shows the room's full message to a returning asker without issuing a follow ticket", async () => {
+  m.rpc.mockResolvedValueOnce({ data: "available" });
+  m.require.mockRejectedValueOnce(new RoomFull());
+  const result = await start(post(), context);
+  expect(result.status).toBe(400);
+  expect(await result.text()).toBe("This room is full — it has reached the number of people the plan allows.");
+  expect(result.headers.get("cache-control")).toBe("private, no-store");
+  expect(result.headers.has("set-cookie")).toBe(false);
+  expect(m.rpc).toHaveBeenCalledTimes(1);
+  expect(m.limit).not.toHaveBeenCalled();
+});
+
+it("limits the verified reviewer before looking up an email", async () => {
+  m.limit.mockResolvedValue({ retryAfter: 18, error: "Please wait 18 seconds before trying again." });
+  const result = await FollowPage();
+  expect(m.limit).toHaveBeenCalledWith("org", "first", "follow-review", 30);
+  expect(m.user).not.toHaveBeenCalled();
+  expect(renderToStaticMarkup(result)).toContain("18 seconds");
+});
 
 it("hands off only a digest to SQL and a short HTTPS path cookie to the browser", async () => {
   m.rpc.mockResolvedValueOnce({ data: "available" });

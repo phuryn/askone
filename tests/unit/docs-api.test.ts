@@ -46,7 +46,7 @@ import { newApiToken } from "@/lib/api-token-crypto";
 import { FREE_ROOM_SLOT } from "@/lib/room-schedule";
 import {
   MAX_PREPARED_ROOMS, MAX_QUESTION_ANSWER, MAX_ROOM_DESCRIPTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS,
-  MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_ROOM, MIN_SURVEY_OPTIONS,
+  MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_SESSION, MIN_SURVEY_OPTIONS,
 } from "@/lib/limits";
 import { headings, links, markup, normalise, source, text } from "./support/docs";
 
@@ -182,7 +182,7 @@ const stats = [{ room_id: room.id, question_count: 12, waiting_count: 2, answere
 const option = (label: string, position: number, count: number, extra: Record<string, unknown> = {}) =>
   ({ id: randomUUID(), label, position, count, ...extra });
 const quizOptions = [option("Mercury", 1, 9), option("Venus", 2, 3)];
-// memberSurvey's shape (`surveys.ts`): what `room_report` returns and apiSurveyResults parses.
+// memberSurvey's shape (`surveys.ts`): what `room_surveys` returns and apiSurveyResults parses.
 const surveys = {
   closedQuiz: { id: randomUUID(), kind: "choice", mode: "single", question: "Which planet is closest to the Sun?", status: "closed",
     resultsPublic: true, position: 1, respondents: 12, correctOptionId: quizOptions[0].id, options: quizOptions },
@@ -224,7 +224,7 @@ function query(table: string) {
 function rpc(name: string, args: Record<string, unknown>) {
   switch (name) {
     case "question_feed": return feed;
-    case "room_report": return { surveys: Object.values(surveys) };
+    case "room_surveys": return { surveys: Object.values(surveys) };
     case "api_create_room": return room;
     case "api_create_survey": return { id: surveys.livePoll.id };
     case "close_room": return null;
@@ -316,7 +316,7 @@ describe("the REST reference lists exactly the endpoints the tree serves", () =>
     // Both tool kinds and discovery spend the per-user admission bucket, keyed on the user alone
     // (a client_id is free to mint), so a second client adds no capacity (L18 review 2).
     const auth = source("src/lib/mcp-auth.ts");
-    expect(auth).toContain("adapters.admit(caller.identity.userId)");
+    expect(auth).toContain("adapters.admit(identity.userId)");
     expect(source("supabase/migrations/20261213230000_mcp_first_connection.sql")).toMatch(/v_window\.hits < 60/);
     expect(guide).toContain("a signed-in person gets the same 60 per minute across every client they connect.");
   });
@@ -521,11 +521,11 @@ describe("the documented limits and defaults are the ones the schemas enforce", 
     expect(guide).toContain("room_title is also accepted");
   });
 
-  it("surveys: the per-room cap is the SQL's", () => {
+  it("surveys: the per-session cap is the SQL's", () => {
     const latest = readdirSync("supabase/migrations").filter(file => readFileSync(join("supabase/migrations", file), "utf8")
       .includes("create or replace function public.create_survey(")).sort().at(-1)!;
-    expect(source(`supabase/migrations/${latest}`)).toContain(`if v_count >= ${MAX_SURVEYS_PER_ROOM} then raise exception 'survey_limit_reached'`);
-    expect(guide).toContain(`when the room already has ${MAX_SURVEYS_PER_ROOM} surveys, drafts included`);
+    expect(source(`supabase/migrations/${latest}`)).toContain(`if v_count >= ${MAX_SURVEYS_PER_SESSION} then raise exception 'survey_limit_reached'`);
+    expect(guide).toContain(`when the session already has ${MAX_SURVEYS_PER_SESSION} surveys, drafts included`);
   });
 
   it("close a survey, moderate and answer: their bodies", () => {
@@ -654,6 +654,6 @@ describe("the examples run against the documented endpoints", () => {
   it("reuses the token variable the page tells the reader to set", () => {
     expect(guide).toContain("export ASKONE_API_TOKEN");
     expect(links(html)).toContain("/docs/open-a-room");
-    expect(normalise(guide)).toContain("Last updated 26 December 2026");
+    expect(normalise(guide)).toContain("Last updated 29 December 2026");
   });
 });

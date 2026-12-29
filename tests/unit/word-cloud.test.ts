@@ -13,6 +13,14 @@ const cloud = { id: "00000000-0000-4000-8000-000000000001", kind: "word_cloud", 
   words: [{ word: "Clear", count: 2 }], respondents: 2, options: [], submissions: [{ text: "HIDDEN" }],
   participantId: "SECRET", correctOptionId: "SECRET", mine: ["SECRET"] };
 describe("word-cloud contracts", () => {
+  it("keeps the same words prop for the memoized cloud across edits to an unsent answer", () => {
+    const mapped = toPublicSurvey(cloud);
+    if (!mapped) throw new Error("Missing live cloud");
+    const words = publicSurveyDisplay(mapped).words;
+    expect(words).toEqual(cloud.words);
+    expect(publicSurveyDisplay(mapped).words).toBe(words);
+    expect(WordCloud).toMatchObject({ $$typeof: Symbol.for("react.memo"), compare: null });
+  });
   it("opens a complete editable optionless draft", () => {
     const input = surveyInput.parse(newSurveyInput("word_cloud"));
     expect(input.question).not.toBe("");

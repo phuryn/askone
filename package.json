@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/check-client-errors.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "brand": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/brand.mjs",
@@ -18,6 +19,7 @@
     "@fontsource/bricolage-grotesque": "5.2.10",
     "@fontsource/figtree": "5.2.10",
     "@googleworkspace/meet-addons": "1.1.0",
+    "@sentry/node": "11.29.0",
     "@supabase/supabase-js": "2.109.0",
     "@zoom/appssdk": "0.16.41",
     "lucide-react": "1.34.0",

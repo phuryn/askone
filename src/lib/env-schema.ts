@@ -26,6 +26,10 @@ export const serverEnvSchema = z.object({
    *  and `next.config.ts` sends noindex on every page. Production leaves it
    *  empty, so a production deploy carrying `mock` still refuses to boot. */
   APP_ENVIRONMENT: z.enum(["", "development"]).default(""),
+  // Optional error reporting. Never validated here, so no value of either
+  // can stop the site; `reportingDsn` and `faultTestEnabled` decide (round 92).
+  SENTRY_DSN: z.string().default(""),
+  SENTRY_TEST_ENABLED: z.string().default(""),
   /** Explicit off, a development mock, or an HTTPS service. */
   INVOICE_SERVICE_URL: z.union([z.literal("off"), z.literal("mock"), z.url().refine(url => {
     try {
@@ -149,6 +153,39 @@ export const serverEnvSchema = z.object({
 
 export function isNetlify(platform: Pick<ServerEnv, "NETLIFY">): boolean {
   return platform.NETLIFY === "true";
+}
+
+export function isFaultTestSite(config: Pick<ServerEnv, "NETLIFY" | "APP_URL" | "APP_ENVIRONMENT">): boolean {
+  return (!isNetlify(config) && isLoopbackUrl(config.APP_URL)) ||
+    (config.APP_ENVIRONMENT === "development" && new URL(config.APP_URL).origin === "https://preview.example.invalid");
+}
+
+const SENTRY_EU_DSN = /^https:\/\/[a-f0-9]{32}@o\d+\.ingest\.de\.sentry\.io\/[1-9]\d*$/;
+const SENTRY_LOOPBACK_DSN = /^http:\/\/[a-f0-9]{32}@127\.0\.0\.1:[1-9]\d{0,4}\/[1-9]\d*$/;
+let refusedDsnLogged = false;
+
+/** Where server errors are reported, or "" for off. On only for the EU
+ *  project's DSN (the privacy policy promises EU storage) or a loopback receiver
+ *  on an entirely local run, and never on a preview or branch deploy, which
+ *  shares its site's APP_URL. Any other DSN is off, with one warning naming the
+ *  variable and never its value. Delivery, the privacy page and the test page
+ *  all ask this one function. */
+export function reportingDsn(config: Pick<ServerEnv, "SENTRY_DSN" | "NETLIFY" | "APP_URL" | "DEPLOY_PRIME_URL">): string {
+  const dsn = config.SENTRY_DSN;
+  if (!dsn) return "";
+  const local = !isNetlify(config) && isLoopbackUrl(config.APP_URL);
+  if (!(SENTRY_EU_DSN.test(dsn) || (local && SENTRY_LOOPBACK_DSN.test(dsn))) || !URL.canParse(dsn)) {
+    if (!refusedDsnLogged) console.warn(JSON.stringify({ event: "env_setting_ignored", variable: "SENTRY_DSN" }));
+    refusedDsnLogged = true;
+    return "";
+  }
+  return config.DEPLOY_PRIME_URL ? "" : dsn;
+}
+
+/** The development fault page: reporting on, the switch exactly "1", a test site. */
+export function faultTestEnabled(config: Pick<ServerEnv, "SENTRY_DSN" | "SENTRY_TEST_ENABLED" | "NETLIFY" | "APP_URL" |
+  "APP_ENVIRONMENT" | "DEPLOY_PRIME_URL">): boolean {
+  return config.SENTRY_TEST_ENABLED === "1" && !!reportingDsn(config) && isFaultTestSite(config);
 }
 
 export function isLoopbackUrl(url: string): boolean {

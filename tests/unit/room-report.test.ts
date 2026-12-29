@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PERMISSIONS_BY_ROLE, type Caller } from "@/lib/authz";
 import type { resolveRoom } from "@/lib/rooms";
 import { engagementLabel, roomReport } from "@/lib/room-report";
-import { MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -81,9 +81,17 @@ describe("report DTO and display", () => {
     { questions: { approved: 1, answered: 2, waiting: 3 } },
     { surveys: [{ ...survey, respondents: "3" }] },
     { surveys: [{ ...survey, options: survey.options.map(option => ({ ...option, count: -1 })) }] },
-    { surveys: Array.from({ length: MAX_SURVEYS_PER_ROOM + 1 }, () => survey) },
   ])("rejects malformed report data %j", invalid => {
     expect(roomReport.safeParse({ ...report, ...invalid }).success).toBe(false);
+  });
+
+  it("keeps earlier sessions in room-wide survey reads beyond one session's allowance", async () => {
+    const surveys = Array.from({ length: MAX_SURVEYS_PER_SESSION + 1 }, (_, i) => ({ ...survey, position: i + 1 }));
+    mocks.rpc.mockResolvedValue({ data: { surveys }, error: null });
+    expect(roomReport.parse({ ...report, surveys }).surveys).toEqual(surveys);
+    expect(await listSurveys(resolved, member)).toEqual(surveys);
+    mocks.rpc.mockResolvedValue({ data: { ...report, surveys }, error: null });
+    await expect(roomReportForRoom(resolved, member)).rejects.toThrow();
   });
 
   it("renders an em dash for no denominator and preserves a real zero engagement percentage", () => {

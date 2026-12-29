@@ -6,7 +6,7 @@ import { db } from "./db";
 import { env } from "./env";
 
 /* The MCP and API usage log keeps one `mcp_calls` row per identified request
-   on `/api/mcp`, `/api/chatgpt/mcp` and `/api/v1/**`, including refusals.
+   on `/api/mcp`, `/api/chatgpt/mcp` and `/api/v1/**`, including admitted refusals except 429s.
    Requests without an established caller only update process-local counts.
    Every surface goes through
    `recordMcpCall`, so the three cannot drift in what they record.
@@ -34,6 +34,7 @@ export type SeenCaller = (who: CallerSeen) => void;
 
 /** Lifetime counters for this server instance; read by tests and logs. */
 export const mcpCallLogStats = {
+  rateLimited: { host_mcp: 0, chatgpt_mcp: 0, rest_api: 0 },
   scheduled: 0, unscheduled: 0, written: 0, failed: 0,
   unidentifiedByStatus: {
     host_mcp: new Map<number, number>(),
@@ -139,6 +140,13 @@ export class McpCall {
   /** Count or schedule the call and hand back the response untouched. */
   finish(response: Response, outcome?: string): Response {
     const status = response.status;
+    // Do this even if admission refused before the caller was reported.
+    // Only fixed values reach the log, never a request-controlled field.
+    if (status === 429) {
+      mcpCallLogStats.rateLimited[this.source]++;
+      console.warn(JSON.stringify({ event: "mcp_rate_limited", source: this.source, status }));
+      return response;
+    }
     if (this.auth === "none") {
       const counts = mcpCallLogStats.unidentifiedByStatus[this.source];
       counts.set(status, (counts.get(status) ?? 0) + 1);

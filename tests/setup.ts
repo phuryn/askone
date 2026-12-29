@@ -1,4 +1,9 @@
 import { WebSocket } from "ws";
+import { vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+process.env.SENTRY_DSN = "";
+process.env.SENTRY_TEST_ENABLED = "";
 
 // Override the environment before importing app code. Tests never inherit a sending server.
 process.env.ANSWER_POSTMARK_SERVER_TOKEN = "";

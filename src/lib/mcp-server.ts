@@ -3,7 +3,7 @@ import { hostTextError } from "./validation";
 import { z } from "zod";
 import { ApiError, apiCode, apiFailure, apiJson, apiPageInput, apiCreateRoomInput, apiCreateSurveyInput,
   apiCloseSurveyInput, apiModerateQuestionInput, apiAnswerQuestionInput, apiOpenRoomInput, withOutcome } from "./api-contract";
-import { authenticateMcpCaller, admitMcpCaller, requireMcpHostPrincipal, requireMcpParticipantIdentity } from "./mcp-auth";
+import { authenticateMcpCaller, requireMcpHostPrincipal, requireMcpParticipantIdentity } from "./mcp-auth";
 import type { ApiPrincipal } from "./api-tokens";
 import { MCP_PARTICIPANT_TOOLS } from "./mcp-participant-tools";
 import { recordMcpCall, type McpCall } from "./mcp-call-log";
@@ -108,7 +108,6 @@ async function handleMcpPost(request: Request, log: McpCall) {
     }
     const { id, method, params } = parsed.data;
     log.rpc(method);
-    if (method !== "tools/call" || id === undefined) await admitMcpCaller(caller);
     if (id === undefined) {
       if (!method.startsWith("notifications/")) return rpcError(null, -32600, "Invalid Request", 400);
       return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
@@ -130,10 +129,7 @@ async function handleMcpPost(request: Request, log: McpCall) {
     if (!call.success) return rpcError(id, -32602, "Invalid params");
     log.tool(call.data.name);
     const tool = MCP_TOOL_DEFINITIONS.find(tool => tool.name === call.data.name);
-    if (!tool) {
-      await admitMcpCaller(caller);
-      return rpcError(id, -32602, "Unknown tool");
-    }
+    if (!tool) return rpcError(id, -32602, "Unknown tool");
     // Host authorization must complete before calling any host handler. Only
     // registered tools with an explicit access requirement can reach dispatch.
     if (tool.access === "participant") {
@@ -237,8 +233,7 @@ function mcpFailure(request: Request, error: unknown) {
 export function mcpProbe(request: Request) {
   return recordMcpCall("host_mcp", request, async log => {
     try {
-      const caller = await authenticateMcpCaller(request, undefined, log.seen);
-      await admitMcpCaller(caller);
+      await authenticateMcpCaller(request, undefined, log.seen);
       return mcpMethodNotAllowed();
     } catch (error) { return mcpFailure(request, error); }
   });

@@ -32,9 +32,7 @@ import {
   RoomViews,
   Screen,
   Stack,
-  Tab,
   TabLink,
-  Tabs,
   TabsNavigation,
   Vote,
 } from "@/components/kit";
@@ -200,10 +198,10 @@ export function RoomPage(props: {
         if (!signal.aborted && !actionsInFlight()) applyReceipt(result);
         return;
       }
-      const next = await fetchRoomFeed(code, signal);
+      const next = await fetchRoomFeed(code, signal, "audience", current.readAt);
       if (!next || signal.aborted || actionsInFlight()) return;
       refreshMissingRoom(next);
-      if (next === "missing" || next.readAt <= current.readAt) return;
+      if (next === "missing") return;
       if ((!open && next.feed.room.status === "open") || (room.sessionStartedAt !== next.feed.room.sessionStartedAt)
         || (!embed && !demo && openingChanged(scheduledAt, next.feed.room.nextAutoOpenAt))
         || (banned && banExpiresAt && Date.parse(banExpiresAt) <= Date.now())) {
@@ -263,9 +261,6 @@ export function RoomPage(props: {
     return ready.current ??= (embed ? prepareEmbedParticipation() : prepareParticipation(code))
       .then(ok => { if (!ok) setCookiesOn(false); return ok; })
       .catch(() => { ready.current = null; setError("Could not connect. Reload to try again."); return false; });
-  }
-  function setTab(sort: "top" | "recent") {
-    router.replace(questionFeedHref(base, { sort, cursor: null }, view), { scroll: false });
   }
   const [naming, setNaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -602,14 +597,16 @@ export function RoomPage(props: {
       </RoomViews>
 
       {!earlierView && ranked.length > 0 && (
-        <Tabs>
-          <Tab selected={tab === "top"} onClick={() => setTab("top")}>
+        <nav className="tabs" aria-label="Question order">
+          <TabLink selected={tab === "top"} replace prefetch={false}
+            href={questionFeedHref(base, { sort: "top", cursor: null }, view)}>
             Top
-          </Tab>
-          <Tab selected={tab === "recent"} onClick={() => setTab("recent")}>
+          </TabLink>
+          <TabLink selected={tab === "recent"} replace prefetch={false}
+            href={questionFeedHref(base, { sort: "recent", cursor: null }, view)}>
             Recent
-          </Tab>
-        </Tabs>
+          </TabLink>
+        </nav>
       )}
 
       {earlierView ? <Feed><EarlierQuestions page={props.earlier} zone={deviceZone} /></Feed>

@@ -49,6 +49,7 @@ describe("admin answer delivery", () => {
       expect((await handler(request, context)).status).toBe(404);
     }
     expect(mocks.member).not.toHaveBeenCalled();
+    expect(mocks.limit).not.toHaveBeenCalled();
     mocks.caller.mockResolvedValue(admin);
     for (const data of [[], [{ ...member, role: "org:moderator" }], [{ ...member, publicUserData: { userId: "user_other" } }]]) {
       mocks.member.mockResolvedValue({ data });
@@ -57,6 +58,25 @@ describe("admin answer delivery", () => {
     mocks.member.mockRejectedValue(new Error());
     expect((await handler(request, context)).status).toBe(404);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([GET, POST])("limits before asking Clerk for live membership on %s", async handler => {
+    mocks.caller.mockResolvedValue(admin);
+    mocks.member.mockResolvedValue({ data: [member] });
+    mocks.limit.mockResolvedValue({ retryAfter: 6 });
+    expect((await handler(request, context)).status).toBe(429);
+    expect(mocks.member).not.toHaveBeenCalled();
+  });
+
+  it.each(["workspace", "global"])("returns a %s refusal without dispatch", async limit => {
+    mocks.caller.mockResolvedValue(admin);
+    mocks.member.mockResolvedValue({ data: [member] });
+    mocks.rpc.mockResolvedValue({ error: { code: "PT429", message: "answer_mail_" + limit + "_limit" } });
+    const response = await POST(request, context);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ limit });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 
   it("checks Origin and the room budget before reservation", async () => {

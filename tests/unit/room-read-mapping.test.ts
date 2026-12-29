@@ -206,17 +206,34 @@ describe("visit-triggered room opening", () => {
     expect(mocks.caller).not.toHaveBeenCalled();
   });
 
-  it("tries the due opening with Free allowances when Clerk fails", async () => {
+  it("keeps stored room caps when Clerk fails and logs only the room id", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     mocks.clerk.mockRejectedValueOnce(new Error("Clerk unavailable"));
     await openScheduledRoom({ room: roomRow({ schedule_auto_open: true, starts_at: now.toISOString() }), workspace: owner });
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("open_due_room", expect.objectContaining({
-      p_participant_cap: FREE.participantCap,
-      p_ai_allowance: FREE.aiQuestionLimit, p_branding: false,
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("open_due_room_with_saved_caps", expect.objectContaining({
+      p_free_participant_cap: FREE.participantCap, p_free_ai_allowance: FREE.aiQuestionLimit,
     }));
+    expect(warning).toHaveBeenCalledExactlyOnceWith("Scheduled opening could not read billing", roomRow().id);
+    warning.mockRestore();
   });
 });
 
 describe("member room mapping", () => {
+  it.each(["pinned", null])("uses the untimed console's own top pin (%s) with no extra read", async upNextId => {
+    mockHostRoom(roomRow({ current_session_id: "current" }));
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: name === "console_question_page" ? { ...consolePage(), upNextId } : { surveys: [] }, error: null,
+    }));
+    expect((await hostRoomView("ABC123"))?.upNextId).toBe(upNextId);
+    expect(mocks.from).not.toHaveBeenCalledWith("questions");
+  });
+
+  it("reads the pin separately when the feed has no pin field", async () => {
+    mockHostRoom(roomRow({ current_session_id: "current" }));
+    expect((await hostRoomView("ABC123", undefined, "audience"))?.upNextId).toBeNull();
+    expect(mocks.from).toHaveBeenCalledWith("questions");
+  });
+
   it("selects only waiting question IDs for this Moderate page, excluding lookahead", async () => {
     mocks.follows = "on";
     const follows = readQuery(Array.from({ length: 50 }, (_, i) => ({ question_id: "q" + i })).filter((_, i) => i !== 1 && i !== 2));

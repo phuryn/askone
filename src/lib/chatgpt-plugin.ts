@@ -7,7 +7,7 @@ import { isChatGptAddress } from "./chatgpt-ip";
 import { env } from "./env";
 import { boundedJson, MCP_VERSIONS, rpcError, rpcRequest } from "./mcp-server";
 import { recordMcpCall, type McpCall } from "./mcp-call-log";
-import { rateLimit } from "./rate-limit";
+import { anonymousHostLimit } from "./anonymous-host-limit";
 import { hashZoomStartActor, hashZoomUser } from "./zoom-host-crypto";
 import { issueHostHandoffFor, startAnonymousRoom } from "./zoom-host";
 import { zoomStartIp } from "./zoom-start-ip";
@@ -15,7 +15,7 @@ import { db } from "./db";
 import { MAX_QUESTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION } from "./limits";
 import { roomView } from "./rooms";
 import { surveyErrorMessage } from "./survey-errors";
-import { roomReport } from "./room-report";
+import { readRoomSurveys } from "./room-surveys";
 import type { Survey } from "./surveys";
 import { hostTextError, surveyWriteArgs, type SurveyInput } from "./validation";
 import { hostRoomName, hostSurveyInput } from "./host-text";
@@ -271,7 +271,8 @@ async function startsLeftToday(userHash: string): Promise<number> {
 }
 
 async function workspaceFor(userHash: string) {
-  const { data } = await db().from("workspaces").select("id").eq("kind", "zoom").eq("zoom_user_hash", userHash).maybeSingle();
+  const { data, error } = await db().from("workspaces").select("id").eq("kind", "zoom").eq("zoom_user_hash", userHash).maybeSingle();
+  if (error) throw error;
   return data;
 }
 
@@ -350,8 +351,6 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
        one's data, and OpenAI's plugin portal scans from outside the published
        connector ranges: refused, it asks for a sign-in the plugin does not have
        and cannot submit (owner, 2026-10-23). */
-    const fromChatGpt = env().CHATGPT_PLUGIN_ANY_CALLER === "1" || await isChatGptCaller(request);
-    if (fromChatGpt) log.anonymous();
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") throw new ApiError(415, "unsupported_media_type", "Use application/json.");
     let raw: unknown;
     try { raw = await boundedJson(request); }
@@ -379,10 +378,13 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
     if (method === "ping") return reply({});
     if (method === "tools/list") return reply({ tools: CHATGPT_TOOLS });
     if (method !== "tools/call") return rpcError(id, -32601, "Method not found");
-    if (!fromChatGpt) throw new ApiError(403, "forbidden", "Tools can be called from ChatGPT only.");
     const call = z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()).optional(),
       _meta: z.unknown().optional() }).passthrough().safeParse(params);
     if (!call.success) return rpcError(id, -32602, "Invalid params");
+    if (env().CHATGPT_PLUGIN_ANY_CALLER !== "1" && !await isChatGptCaller(request)) {
+      throw new ApiError(403, "forbidden", "Tools can be called from ChatGPT only.");
+    }
+    log.anonymous();
     log.tool(call.data.name);
     const metaParsed = meta.safeParse(call.data._meta ?? {});
     const metaValue = metaParsed.success ? metaParsed.data : {};
@@ -418,6 +420,11 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
     const userHash = hashZoomUser(uid, env().API_TOKEN_PEPPER);
     log.chatgptUser(uid, userHash);
     try {
+      const workspace = await workspaceFor(userHash);
+      if (workspace && ["create_qa_room", "create_survey", "close_qa_room", "get_host_link"].includes(call.data.name)) {
+        const limited = await anonymousHostLimit(workspace.id, userHash);
+        if (limited) return reply(text(limited.error, { status: "limited", retry_after: limited.retryAfter }, true));
+      }
       const location = metaValue["openai/userLocation"];
       const timezone = location?.timezone ?? location?.timeZone;
       /* ChatGPT sends only a country today (seen 2026-10-02), so the start
@@ -492,15 +499,12 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       }
       if (call.data.name === "get_results") {
         noArgs.parse(call.data.arguments ?? {});
-        const workspace = await workspaceFor(userHash);
         if (!workspace) return reply(text("You have no AskOne room yet. Use create_qa_room or create_survey to start one.", { status: "no_room" }, true));
         const { data: rooms } = await db().from("rooms").select("id,code,name,status").eq("workspace_id", workspace.id)
           .order("opened_at", { ascending: false }).limit(1);
         const latest = rooms?.[0];
         if (!latest) return reply(text("You have no AskOne room yet.", { status: "no_room" }, true));
-        const report = await db().rpc("room_report", { p_room_id: latest.id });
-        if (report.error) throw report.error;
-        const surveys = roomReport.parse(report.data).surveys;
+        const surveys = await readRoomSurveys(latest.id);
         // The public feeds, never the member queue: answered first, then the
         // approved open ones by votes. A ChatGPT request carries no visitor
         // cookie, so no waiting question of anyone's can appear here.
@@ -523,7 +527,6 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       }
       if (call.data.name === "close_qa_room") {
         noArgs.parse(call.data.arguments ?? {});
-        const workspace = await workspaceFor(userHash);
         const { data: open } = workspace
           ? await db().from("rooms").select("id,code,name").eq("workspace_id", workspace.id).eq("status", "open").maybeSingle()
           : { data: null };
@@ -535,10 +538,7 @@ async function handleChatgptMcpPost(request: Request, log: McpCall) {
       }
       if (call.data.name === "get_host_link") {
         noArgs.parse(call.data.arguments ?? {});
-        const workspace = await workspaceFor(userHash);
         if (!workspace) return reply(text("You have no AskOne room yet. Use create_qa_room to start one.", { status: "no_room" }, true));
-        const limited = await rateLimit(workspace.id, `chatgpt-host-link:${userHash}`, "chatgpt-host-link", 20);
-        if (limited) return reply(text(limited.error, { status: "limited", retry_after: limited.retryAfter }, true));
         const { ticket } = await issueHostHandoffFor(userHash);
         const host_url = new URL(`/h/${ticket}`, env().APP_URL).href;
         return reply(text(`Your private host controls link (works once, within 10 minutes): ${host_url}`, { status: "created", host_url }));

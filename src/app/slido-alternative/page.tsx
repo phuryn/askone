@@ -13,7 +13,7 @@ import { COMPETITOR_FACTS_CHECKED, OTHER_TOOLS_CHECKED, SLIDO_FACTS } from "@/li
 import { demoRoomCode } from "@/lib/demo-config";
 import { DEMO_FILM } from "@/lib/demo-film";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
-import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_QUESTION, MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { MODERATION_CHOICES } from "@/lib/moderation-copy";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
@@ -67,7 +67,7 @@ export default function SlidoAlternativePage() {
     },
     {
       feature: "Polls, quizzes and word clouds",
-      ours: `Up to ${MAX_SURVEYS_PER_ROOM} surveys per room on every plan: choice polls, ${shortScale}- or ${longScale}-point ratings, word clouds and quizzes in the same room`,
+      ours: `Up to ${MAX_SURVEYS_PER_SESSION} surveys per session on every plan: choice polls, ${shortScale}- or ${longScale}-point ratings, word clouds and quizzes in the same room`,
       theirs: SLIDO_FACTS.pollsAndQuizzes,
     },
     {
@@ -198,8 +198,8 @@ export default function SlidoAlternativePage() {
           event with a new join code.
         </p>
         <p>
-          AskOne keeps <Link href="/live-qa">live Q&amp;A</Link> and up to {MAX_SURVEYS_PER_ROOM}{" "}
-          <Link href="/polls">surveys</Link> per room on every plan inside the same room. You can
+          AskOne keeps <Link href="/live-qa">live Q&amp;A</Link> and up to {MAX_SURVEYS_PER_SESSION}{" "}
+          <Link href="/polls">surveys</Link> per session on every plan inside the same room. You can
           draft surveys before the session, run several surveys live alongside Q&amp;A, and decide
           whether results are shared. Shared totals of a live poll appear on the phones of people who
           have answered it; when no survey is live, the most recently closed set shows its shared results
@@ -358,8 +358,8 @@ export default function SlidoAlternativePage() {
         <p>
           AskOne works for webinars with no attendee account, app or download. Share the room link or
           QR code, or run AskOne inside Zoom or Google Meet. {FREE.planName} rooms support up to{" "}
-          {freeCap} participants per room with live Q&amp;A, up to {MAX_SURVEYS_PER_ROOM} surveys
-          per room and AI moderation included.
+          {freeCap} participants per room with live Q&amp;A, up to {MAX_SURVEYS_PER_SESSION} surveys
+          per session and AI moderation included.
         </p>
 
         <h3>Which Slido alternative lets a conference speaker run polls and Q&amp;A from the same link?</h3>

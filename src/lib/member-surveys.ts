@@ -2,9 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { requireWorkspaceAccess, type Caller } from "./authz";
 import { db } from "./db";
-import { MAX_SURVEYS_PER_ROOM } from "./limits";
+import { readRoomSurveys } from "./room-surveys";
 import type { resolveRoom } from "./rooms";
-import { memberSurvey, surveyResults, type Survey } from "./surveys";
+import { surveyResults, type Survey } from "./surveys";
 
 type ResolvedRoom = NonNullable<Awaited<ReturnType<typeof resolveRoom>>>;
 
@@ -12,9 +12,7 @@ type ResolvedRoom = NonNullable<Awaited<ReturnType<typeof resolveRoom>>>;
  * closed console gets the same survey shape from its single Report read. */
 export async function listSurveys(resolved: ResolvedRoom, caller: Caller): Promise<Survey[]> {
   requireWorkspaceAccess(resolved.workspace, caller, "survey:manage");
-  const { data, error } = await db().rpc("room_surveys", { p_room_id: resolved.room.id });
-  if (error) throw error;
-  return z.object({ surveys: z.array(memberSurvey).max(MAX_SURVEYS_PER_ROOM) }).parse(data).surveys;
+  return readRoomSurveys(resolved.room.id);
 }
 
 /** Export aggregate read: a forged survey ID is always bound to the authorized

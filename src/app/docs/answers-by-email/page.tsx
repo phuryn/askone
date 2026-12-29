@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 export default function AnswersByEmailPage() {
   return <DocsGuide
     entry={GUIDE}
-    updated="26 December 2026"
+    updated="29 December 2026"
     details={{
       facts: {
         who: "Room admins, moderators and askers",
@@ -82,6 +82,7 @@ export default function AnswersByEmailPage() {
         AskOne tries once to email a short reminder to the member who closes the room in the browser.
         Closing through the API, Claude or ChatGPT sends no reminder.
       </p>
+      <p>When your organization or AskOne reaches its daily email limit, reminders stop for the day and you can send your answers tomorrow.</p>
     </DocsSection>
     <GuideShot scene="email-waiting" />
 

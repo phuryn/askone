@@ -78,17 +78,18 @@ The host tools manage rooms, questions and surveys. Voting, answering polls and 
 
 **Find an earlier session** with `list_rooms` (for older rooms, call again with `cursor` set to the reply's `next_cursor`, until `next_cursor` is null), then read it by code.
 
-## Limits and errors (updated 2026-12-27)
+## Limits and errors (updated 2026-12-29)
 
 - **Plans:** Free allows 3 active rooms at a time (open, or set to open by itself) with up to 100 participants per room; Premium 10 active rooms with up to 1,000 each, and branding. AI moderation is free on every plan. Read [the pricing page](https://askone.org/pricing) before quoting a price or a limit.
-- **Per room:** 50 surveys, drafts included. One `get_room_qa` call covers up to 2,000 questions on the local package; the hosted server pages with `cursor`.
+- Each room allows **50 surveys per session**. Drafts and surveys launched in this session count together. Earlier launches stay in `get_survey_results` without using a place.
+- One `get_room_qa` call covers up to 2,000 questions on the local package. The hosted server pages with `cursor`.
 - **Rate:** 60 requests a minute per API token; signed in, 60 a minute per person across every connected client and organization. Attendees also share the phone's question limit. `rate_limited` says how many seconds to wait.
 
 | Error | Means | Do |
 |---|---|---|
 | `room_limit_reached` | all the plan's active rooms are in use; the error lists them | ask the host which open room to close, or to turn off a room's automatic opening in the console, or to upgrade |
 | `prepared_room_limit_reached` | all the plan's prepared rooms are in use; closing an active room doesn't free one | reuse a prepared room (`list_rooms` shows its status), or ask the host to open or remove one in the console |
-| `survey_limit_reached` | the room has 50 surveys | use a new room |
+| `survey_limit_reached` | this session has 50 surveys, drafts included | ask the host to delete an unused draft in the console or wait for the next session |
 | `room_not_open` | launching a poll in a prepared or closed room, or closing a prepared room | `open_room` first, with the host's go |
 | `survey_not_draft`, `survey_not_live` | the survey isn't in the state the call needs | read `get_survey_results` for its status |
 | `question_not_moderatable`, `question_not_commentable` | only waiting questions can be hidden; only approved or already-answered questions can be answered | for a waiting question, approve it first with the host's go, or leave it |

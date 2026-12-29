@@ -14,6 +14,21 @@ import { rpcError } from "@/lib/mcp-server";
 const request = (headers: Record<string, string> = {}) => new Request("https://askone.test/api/mcp", { method: "POST", headers });
 
 describe("the usage log never touches the reply", () => {
+  it.each(["host_mcp", "rest_api"] as const)("counts a %s 429 without queuing a row or reporting caller data", async source => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const before = mcpCallLogStats.scheduled + mcpCallLogStats.unscheduled;
+    try {
+      const count = mcpCallLogStats.rateLimited[source];
+      const req = request({ authorization: "Bearer private", "user-agent": "private", "x-forwarded-for": "192.0.2.1" });
+      await recordMcpCall(source, req, call => {
+        call.seen({ auth: "api_token", workspaceId: "private", tokenId: "private" });
+        return apiFailure(new ApiError(429, "rate_limited", "Too many", 9));
+      });
+      expect(mcpCallLogStats.rateLimited[source]).toBe(count + 1);
+      expect(mcpCallLogStats.scheduled + mcpCallLogStats.unscheduled).toBe(before);
+      expect(warn.mock.calls).toEqual([[JSON.stringify({ event: "mcp_rate_limited", source, status: 429 })]]);
+    } finally { warn.mockRestore(); }
+  });
   it("counts a credential-less refusal without scheduling a database write", async () => {
     const before = mcpCallLogStats.unscheduled + mcpCallLogStats.scheduled;
     const counts = mcpCallLogStats.unidentifiedByStatus.host_mcp;

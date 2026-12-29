@@ -29,6 +29,7 @@ export function SendAnswers({ code, name, counts }: { code: string; name: string
   const dialog = useRef<OverlayHandle>(null);
   const description = useId();
   const [preview, setPreview] = useState<AnswerPreview | null>(null);
+  const [refusal, setRefusal] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, startLoading] = useTransition();
   const [sending, startSending] = useTransition();
@@ -37,6 +38,7 @@ export function SendAnswers({ code, name, counts }: { code: string; name: string
   function review() {
     if (loading || sending) return;
     setNotice("");
+    setRefusal("");
     startLoading(async () => {
       try {
         const response = await fetch(url, { cache: "no-store" });
@@ -56,6 +58,14 @@ export function SendAnswers({ code, name, counts }: { code: string; name: string
     startSending(async () => {
       try {
         const response = await fetch(url, { method: "POST" });
+        if (response.status === 429) {
+          if (response.headers.has("Retry-After")) {
+            return setRefusal("Please wait a minute and try again.");
+          }
+          const { limit } = await response.json();
+          if (limit === "workspace") return setRefusal("AskOne's daily email limit is reached. Try again tomorrow.");
+          if (limit === "global") return setRefusal("AskOne has paused answer email for today.");
+        }
         if (!response.ok) throw new Error();
         setNotice(sendSummary(await response.json()));
       } catch {
@@ -97,10 +107,10 @@ export function SendAnswers({ code, name, counts }: { code: string; name: string
             </ul>
           </Stack>
         </div>
-        <PanelNote>You can’t recall a sent email. Editing an answer later won’t send it again.</PanelNote>
+        {refusal ? <p role="alert">{refusal}</p> : <PanelNote>You can’t recall a sent email. Editing an answer later won’t send it again.</PanelNote>}
         <Cluster>
-          <Btn type="button" variant="primary" tap disabled={sending} onClick={send}>{sending ? "Sending…" : "Send"}</Btn>
-          <Btn type="button" variant="ghost" tap disabled={sending} data-overlay-autofocus onClick={() => dialog.current?.close()}>Cancel</Btn>
+          {!refusal && <Btn type="button" variant="primary" tap disabled={sending} onClick={send}>{sending ? "Sending…" : "Send"}</Btn>}
+          <Btn type="button" variant="ghost" tap disabled={sending} data-overlay-autofocus onClick={() => dialog.current?.close()}>{refusal ? "Close" : "Cancel"}</Btn>
         </Cluster>
       </>}
     </Overlay>

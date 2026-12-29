@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { MAX_SURVEYS_PER_ROOM } from "./limits";
 import { memberSurvey } from "./surveys";
 
 const count = z.number().int().nonnegative();
@@ -14,7 +13,7 @@ export const roomReport = z.object({
   upvotes: count,
   askers: count,
   votingNow: count,
-  surveys: z.array(memberSurvey).max(MAX_SURVEYS_PER_ROOM),
+  surveys: z.array(memberSurvey),
 }).refine(value => value.engaged <= value.participants
   && (value.participants === 0 ? value.engagedPercent === null : value.engagedPercent !== null),
 { message: "Invalid engagement denominator" });

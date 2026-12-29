@@ -18,7 +18,7 @@ vi.mock("@/lib/zoom-keep", () => ({
   ZoomKeepUnavailable: class extends Error {}, ZoomKeepSignInRequired: class extends Error {}, ZoomKeepTargetChanged: class extends Error {},
 }));
 
-import { GET } from "@/app/keep/receive/route";
+import { GET } from "@/app/k/[code]/route";
 import { confirmZoomKeep } from "@/app/keep/actions";
 import { NotAllowed } from "@/lib/authz";
 import { CrossOrigin } from "@/lib/request";
@@ -40,10 +40,10 @@ beforeEach(() => {
 });
 
 describe("the keep ticket handoff", () => {
-  it.each(["https://askone.test", "http://localhost:3000"])("strips the bearer and sets an essential top-level cookie on %s", base => {
+  it.each(["https://askone.test", "http://localhost:3000"])("strips the bearer and sets an essential top-level cookie on %s", async base => {
     state.appUrl = base;
     const ticket = mintZoomKeepTicket();
-    const response = GET(new NextRequest(`${base}/keep/receive?t=${ticket}`));
+    const response = await GET(new NextRequest(`${base}/k/${ticket}`), { params: Promise.resolve({ code: ticket }) });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`${base}/keep`);
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
@@ -52,8 +52,8 @@ describe("the keep ticket handoff", () => {
       httpOnly: true, sameSite: "lax", secure: base.startsWith("https:"), path: "/keep", maxAge: 3600 });
     expect(state.keep).not.toHaveBeenCalled();
   });
-  it.each(["", "?t=", "?t=forged", "?t=one&t=two"])("clears an invalid or ambiguous handoff %s without exposing it", query => {
-    const response = GET(new NextRequest(`https://askone.test/keep/receive${query}`));
+  it.each(["bad", "forged", "x".repeat(44)])("clears an invalid handoff %s without exposing it", async code => {
+    const response = await GET(new NextRequest(`https://askone.test/k/${code}`), { params: Promise.resolve({ code }) });
     expect(response.headers.get("location")).toBe("https://askone.test/keep");
     expect(response.cookies.get(ZOOM_KEEP_COOKIE)).toMatchObject({ value: "", maxAge: 0 });
     expect(state.keep).not.toHaveBeenCalled();

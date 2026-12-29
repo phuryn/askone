@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Prose, ProseBox, ProseMeta } from "@/components/kit";
 import { CLARITY_PROJECT_ID } from "@/components/Clarity";
+import { env } from "@/lib/env";
+import { reportingDsn } from "@/lib/env-schema";
 import { ADDRESS_LINE, COMPANY, DPA, LEGAL_UPDATED } from "@/lib/legal";
 import { MCP_CALL_RETENTION_MONTHS } from "@/lib/mcp-call-policy";
 import { VISITOR_COOKIE, VISITOR_COOKIE_MAX_AGE } from "@/lib/visitor-token";
@@ -30,6 +32,9 @@ const COOKIE_DAYS = VISITOR_COOKIE_MAX_AGE / 86_400;
  *  described a product we had not built would be the most expensive kind of
  *  lie, so where something is not yet automatic it says so. */
 export default function PrivacyPage() {
+  // Match the hook's off path without introducing a configuration read on
+  // unconfigured sites. Only the validated server value enables disclosure.
+  const reporting = Boolean(process.env.SENTRY_DSN && reportingDsn(env()));
   return (
     <>
       <Prose>
@@ -564,7 +569,8 @@ export default function PrivacyPage() {
         <p data-usage-log="api-mcp">
           <strong>API and MCP usage log.</strong> When an AI assistant, a script or the AskOne
           plugin in ChatGPT calls our API or MCP server, we record one line per request whose caller
-          we can identify (a request with no credential is only counted, never recorded), so we can
+          we can identify (a request with no credential, or one refused before it reaches a tool for
+          arriving too fast, is only counted, never recorded), so we can
           see which tools are used and how often: the time, the endpoint and the method or tool
           called, whether it succeeded or why it was refused, how long it took, which software
           called (the client ID it signed in with, which is often a web address, or else the
@@ -609,6 +615,15 @@ export default function PrivacyPage() {
           <li>
             <strong>Our hosting provider</strong> — serves the application.
           </li>
+          {/* Error retention at ingestion, read 2026-12-29
+              https://docs.sentry.io/security-legal-pii/security/data-retention-periods/ */}
+          {reporting && <li>
+            <strong>Sentry</strong> helps us fix server faults. We send the type of error, where it
+            happened in the code, the page address with codes removed and the time. We never send
+            Sentry your cookies, IP address, account IDs or anything you type. Sentry stores these
+            reports in Frankfurt, Germany (EU), for 30 days on the free plan or 90 days for reports
+            received during the initial trial.
+          </li>}
           {CLARITY_PROJECT_ID && <li>
             <strong>Microsoft Clarity</strong> acts as a controller for the analytics
             described above, under <a href="https://privacy.microsoft.com/privacystatement">Microsoft&rsquo;s privacy statement</a>.
@@ -654,7 +669,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Request counters</strong>, which count recent requests per minute by a hash of
-            the participant, the signed-in account or the API token so that floods can be stopped,
+            the participant, the signed-in account, the API token or the anonymous meeting or ChatGPT
+            host so that floods can be stopped,
             are deleted once the minute they last counted is 24 hours old. <strong>Legal
             basis:</strong> legitimate interest (Art. 6(1)(f) GDPR) in keeping rooms and the API usable.
           </li>

@@ -14,42 +14,57 @@ import { z } from "zod";
 export const CHATGPT_RANGES_URL = "https://openai.com/chatgpt-connectors.json";
 const REFRESH_MS = 60 * 60 * 1000;
 
-const rangesSchema = z.object({
-  prefixes: z.array(z.object({ ipv4Prefix: z.string().optional(), ipv6Prefix: z.string().optional() })).min(1).max(10_000),
-});
-
+const RETRY_MS = 60_000;
+const rangesSchema = z.object({ prefixes: z.array(z.unknown()).min(1).max(10_000) });
+const entry = z.object({ ipv4Prefix: z.unknown().optional(), ipv6Prefix: z.unknown().optional() });
 let cached: { list: BlockList; at: number } | null = null;
+let retryAt = 0;
+let pending: Promise<void> | null = null;
 
-/** Builds a matcher from the published JSON. Exported for tests. */
+/** A single bad prefix must neither widen the list nor discard valid neighbors. */
 export function chatGptRanges(json: unknown): BlockList {
   const list = new BlockList();
   for (const prefix of rangesSchema.parse(json).prefixes) {
-    const value = prefix.ipv4Prefix ?? prefix.ipv6Prefix;
-    if (!value) continue;
-    const [address, bits] = value.split("/");
-    const family = isIP(address);
-    const length = Number(bits);
-    if (!family || !Number.isInteger(length)) continue;
-    list.addSubnet(address, length, family === 4 ? "ipv4" : "ipv6");
+    const row = entry.safeParse(prefix);
+    if (!row.success) continue;
+    for (const family of [4, 6] as const) {
+      const value = family === 4 ? row.data.ipv4Prefix : row.data.ipv6Prefix;
+      if (typeof value !== "string") continue;
+      const match = /^([^/\s%]+)\/(\d{1,3})$/.exec(value);
+      if (!match || isIP(match[1]) !== family) continue;
+      const length = Number(match[2]);
+      if (family === 4 ? length < 8 || length > 32 : length < 16 || length > 128) continue;
+      list.addSubnet(match[1], length, family === 4 ? "ipv4" : "ipv6");
+    }
   }
   return list;
+}
+
+async function refresh(now: number, fetcher: typeof fetch) {
+  try {
+    const response = await fetcher(CHATGPT_RANGES_URL, {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error("Address list unavailable");
+    const list = chatGptRanges(await response.json());
+    if (!list.rules.length) throw new Error("No usable prefixes");
+    cached = { list, at: now };
+    retryAt = 0;
+  } catch {
+    // Keep the last good list indefinitely. A cold instance refuses tools.
+    retryAt = now + RETRY_MS;
+  }
 }
 
 export async function isChatGptAddress(address: string, now = Date.now(), fetcher: typeof fetch = fetch): Promise<boolean> {
   const family = isIP(address);
   if (!family) return false;
-  if (!cached || now - cached.at > REFRESH_MS) {
-    try {
-      const response = await fetcher(CHATGPT_RANGES_URL, { cache: "no-store" });
-      if (!response.ok) throw new Error(`ranges ${response.status}`);
-      cached = { list: chatGptRanges(await response.json()), at: now };
-    } catch {
-      // Keep a previous list through a failed refresh; with none, refuse.
-      if (!cached) return false;
-    }
+  if ((!cached || now - cached.at > REFRESH_MS) && now >= retryAt) {
+    pending ??= refresh(now, fetcher).finally(() => { pending = null; });
+    await pending;
   }
-  return cached.list.check(address, family === 4 ? "ipv4" : "ipv6");
+  return cached?.list.check(address, family === 4 ? "ipv4" : "ipv6") ?? false;
 }
 
 /** Tests only. */
-export function resetChatGptRanges(): void { cached = null; }
+export function resetChatGptRanges(): void { cached = null; retryAt = 0; pending = null; }

@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -5,6 +6,21 @@ vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://custom.example:844
 import { hostQuestionAnswer, hostRoomName, hostSurveyInput, publicHostText } from "@/lib/host-text";
 
 describe("private AskOne links in public host text", () => {
+  it.each([...privateLinks, "/h/example", "https://x@askone.org/a/../%68/example",
+    "https://askone.org//k/example", "%2Fapi%2F%61nswer-stop%2Fprivate",
+    "bad% /api/./answer-stop/private", "Look: " + "%41".repeat(43),
+  ])("recognizes private text after path and token normalization in %j", text => {
+    expect(publicHostText.safeParse(text).success).toBe(false);
+    expect(hostRoomName.safeParse(text).success).toBe(false);
+    expect(hostQuestionAnswer.safeParse(text).success).toBe(false);
+    const rating = { kind: "rating", mode: "single", range: 5, resultsPublic: true,
+      question: "Rate", ratingMinLabel: "Low", ratingMaxLabel: "High" };
+    for (const field of ["question", "ratingMinLabel", "ratingMaxLabel"]) {
+      expect(hostSurveyInput.safeParse({ ...rating, [field]: text }).success).toBe(false);
+    }
+    expect(hostSurveyInput.safeParse({ kind: "choice", mode: "single", resultsPublic: true,
+      question: "Which?", options: ["Option", text], correctOption: null }).success).toBe(false);
+  });
   it.each([
     "https://askone.org/api/answer-stop/private",
     "/api/answer-stop/private",

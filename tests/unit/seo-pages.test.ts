@@ -24,7 +24,7 @@ import { PublicSignupButton } from "@/components/kit/PublicSignupButton";
 import { COMPETITOR_FACTS_CHECKED, MENTIMETER_FACTS, SLIDO_FACTS } from "@/lib/competitor-facts";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { COMPANY } from "@/lib/legal";
-import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_QUESTION, MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/moderation-ai";
 import { AI_MODERATION_CHECK, AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ORGANIZATION_CLOSED_RETENTION_DAYS } from "@/lib/organization-retention";
@@ -187,7 +187,7 @@ describe("SEO comparison and About pages", () => {
       expect(copy).toMatch(/no participant name, cookie or IP address/i);
       expect(copy).not.toMatch(/unlimited moderators|unlimited team members/i);
       expect(copy).toContain("administrator and moderator roles");
-      expect(copy).toContain(`${MAX_SURVEYS_PER_ROOM}`);
+      expect(copy).toContain(`${MAX_SURVEYS_PER_SESSION}`);
       expect(copy).toContain(`${ORGANIZATION_CLOSED_RETENTION_DAYS} days`);
     }
 
@@ -231,7 +231,7 @@ describe("SEO comparison and About pages", () => {
     vi.doMock("@/lib/limits", async importOriginal => ({
       ...await importOriginal<typeof import("@/lib/limits")>(),
       MAX_QUESTION: 412,
-      MAX_SURVEYS_PER_ROOM: 77,
+      MAX_SURVEYS_PER_SESSION: 77,
       MAX_MODERATION_CONTEXT: 345,
     }));
     vi.doMock("@/lib/organization-retention", () => ({ ORGANIZATION_CLOSED_RETENTION_DAYS: 45, ROOM_RETENTION: "A closed room is deleted automatically 45 days after it closes." }));

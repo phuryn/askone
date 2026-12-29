@@ -9,7 +9,7 @@ import { FREE_ROOM_SLOT } from "@/lib/room-schedule";
 import { GuideCodeBlock } from "@/components/guide/GuideCodeBlock";
 import {
   MAX_PREPARED_ROOMS, MAX_QUESTION_ANSWER, MAX_ROOM_DESCRIPTION, MAX_ROOM_NAME, MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS,
-  MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_ROOM, MIN_SURVEY_OPTIONS,
+  MAX_SURVEY_QUESTION, MAX_SURVEYS_PER_SESSION, MIN_SURVEY_OPTIONS,
 } from "@/lib/limits";
 import { MARKETPLACE_LISTINGS, MCP_DIRECTORY_LISTINGS } from "@/lib/marketplace";
 import { INTEGRATION_PAGES } from "@/lib/integration-pages";
@@ -135,7 +135,7 @@ const API_ERRORS = [
   [409, "room_limit_reached", `The organization has reached its active room limit. ${FREE_ROOM_SLOT}`],
   [409, "prepared_room_limit_reached", `The organization already has ${MAX_PREPARED_ROOMS} prepared rooms.`],
   [409, "request_conflict", "The request_id was already used to create a room with different fields."],
-  [409, "survey_limit_reached", `The room already has ${MAX_SURVEYS_PER_ROOM} surveys, drafts included.`],
+  [409, "survey_limit_reached", `This session already has ${MAX_SURVEYS_PER_SESSION} surveys, drafts included.`],
   [409, "room_not_open", "The room is not open: a survey cannot launch in it, or, for a prepared room, it cannot be closed."],
   [409, "survey_not_live", "The survey is a draft, and only a live or closed survey can be closed."],
   [409, "question_not_moderatable", "The question’s state does not allow the action, for example hiding an approved question or restoring one a person hid."],
@@ -207,7 +207,7 @@ const API_SURVEY_SAMPLE = `{
 export default function McpPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="26 December 2026"
+      entry={GUIDE} updated="29 December 2026"
       details={{
         facts: {
           who: "Anyone with an AskOne account can connect. Host tools require an organization administrator or API token.",
@@ -648,8 +648,8 @@ export default function McpPage() {
           Returns <code>{"{ room, survey, join_url, projector_url, host_url, request_id }"}</code>, with{" "}
           <code>survey</code> as in <code>{"GET /rooms/{code}/surveys"}</code>. Errors:{" "}
           <code>409 room_not_open</code> when launching in a room that is not open, in which case
-          nothing is saved; <code>409 survey_limit_reached</code> when the room already has{" "}
-          {MAX_SURVEYS_PER_ROOM} surveys, drafts included.
+          nothing is saved; <code>409 survey_limit_reached</code> when the session already has{" "}
+          {MAX_SURVEYS_PER_SESSION} surveys, drafts included.
         </p>
 
         <h3><Endpoint>{"POST /rooms/{code}/surveys/{survey_id}/close"}</Endpoint></h3>

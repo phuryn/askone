@@ -178,6 +178,8 @@ describe("one schedule: the purge rides askone-zoom-expiry through run_zoom_expi
     expect(expiry).toContain("delete from public.mcp_calls");
     expect(expiry).toContain("delete from public.ai_name_usage");
     expect(expiry).toContain("delete from public.ai_dispatch_usage");
+    expect(expiry).toContain("delete from public.answer_mail_usage");
+    expect(expiry).toContain("delete from public.answer_mail_global_usage");
   });
 
   it("revokes public execution on all four created or replaced functions", () => {

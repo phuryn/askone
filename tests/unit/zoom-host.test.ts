@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
@@ -5,8 +6,9 @@ const state = vi.hoisted(() => ({
   workspace: { id: "", hash: "" }, room: { id: "", code: "ABC234", name: "Q&A, 14:05", status: "open" },
   retained: [] as { id: string; status: string; opened_at: string | null; closed_at: string | null }[],
   cookieReads: [] as string[], cookieWrites: [] as { name: string; value: string; options: Record<string, unknown> }[], queries: [] as { table: string; filters: Record<string, unknown> }[],
-  rpc: vi.fn(),
+  rpc: vi.fn(), limit: vi.fn(),
 }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: state.limit }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-askone-zoom-host-surface": state.surface, host: "askone.test",
@@ -37,14 +39,15 @@ vi.mock("@/lib/db", () => ({ db: () => ({ rpc: state.rpc, from: (table: string) 
   }; return query;
 } }) }));
 import { hashZoomUser, readZoomHostCookie, signZoomHostCookie } from "@/lib/zoom-host-crypto";
-import { zoomCreateSurvey, zoomUpdateSurvey } from "@/app/embed/zoom/actions";
-import { closeZoomRoom, currentZoomHost, issueZoomKeepTicket, moderateZoomQuestion, requireZoomHost, startZoomRoom, zoomHostPanel, zoomRetainedRoomCount,
+import { startZoom, closeZoom, moderateZoom, issueZoomHostLink, issueZoomKeep, zoomCreateSurvey, zoomUpdateSurvey } from "@/app/embed/zoom/actions";
+import { closeZoomRoom, currentZoomHost, issueZoomKeepTicket, moderateZoomQuestion, requireZoomHost, startZoomRoom, zoomHostPanel, zoomHostSurveys, zoomRetainedRoomCount,
   ZoomHostRequired, ZoomResourceNotFound, ZoomStartIpUnavailable } from "@/lib/zoom-host";
 import { CrossOrigin } from "@/lib/request";
 import { ZOOM_TEST_HOST_UID } from "@/lib/zoom-policy";
 
 const key = "unit-cookie-key-".repeat(4), pepper = "unit-pepper-".repeat(4);
 beforeEach(() => {
+  state.limit.mockReset().mockResolvedValue(null);
   state.cookieWrites = [];
   vi.stubEnv("ZOOM_CLIENT_SECRET", "fixed-test-secret");
   vi.stubEnv("ZOOM_TEST_HOST_ENABLED", "0");
@@ -63,6 +66,34 @@ afterEach(() => vi.unstubAllEnvs());
 // Real request authorization, origin, validation, crypto and DTO code. Next
 // incoming values and the database are faked; SQL scope/races are integration.
 describe("Zoom host server boundary", () => {
+  it("requests only survey aggregates for the verified host's panel", async () => {
+    state.rpc.mockResolvedValue({ data: { surveys: [] }, error: null });
+    expect(await zoomHostSurveys("ABC234")).toEqual([]);
+    expect(state.rpc).toHaveBeenCalledExactlyOnceWith("room_surveys", { p_room_id: state.room.id });
+  });
+
+  it.each(privateLinks)("rejects private survey text in Zoom and Meet %s", async text => {
+    const draft = { kind: "word_cloud", mode: null, question: text, resultsPublic: true } as const;
+    expect(await zoomCreateSurvey("ABC234", draft, randomUUID())).toEqual({ error: expect.stringMatching(/Remove/) });
+    vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "meet-test-client");
+    state.surface = "meet";
+    state.meetCookie = signZoomHostCookie(state.workspace.hash, key, Date.now(), "meet");
+    expect(await zoomUpdateSurvey("ABC234", randomUUID(), draft)).toEqual({ error: expect.stringMatching(/Remove/) });
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+  it("limits each verified host action before the lifecycle write", async () => {
+    const error = "Please wait 17 seconds before trying again.";
+    state.limit.mockResolvedValue({ error, retryAfter: 17 });
+    const room = state.room;
+    for (const action of [
+      () => startZoom({ requestId: randomUUID(), localTime: "14:05", confirmRoomId: room.id }),
+      () => closeZoom(room.code), () => issueZoomKeep(room.code), () => issueZoomHostLink(),
+      () => moderateZoom(room.code, randomUUID(), true), () => moderateZoom(room.code, randomUUID(), false),
+    ]) expect(await action()).toEqual({ error });
+    expect(state.limit.mock.calls).toEqual([30, 30, 30, 30, 120, 120].map(limit =>
+      [state.workspace.id, "zoom:" + state.workspace.hash, limit === 30 ? "room" : "moderate", limit]));
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
   it("refuses a host link from Zoom's draft actions before writing", async () => {
     expect(await requireZoomHost("ABC234")).toMatchObject({ room: state.room });
     const draft = { kind: "word_cloud", mode: null, question: "See askone.org/h/example", resultsPublic: true } as const;

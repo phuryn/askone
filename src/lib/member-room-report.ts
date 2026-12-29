@@ -1,10 +1,12 @@
 import "server-only";
 import { requireWorkspaceAccess, type Caller } from "./authz";
 import { db } from "./db";
+import { MAX_SURVEYS_PER_SESSION } from "./limits";
 import { roomReport, type RoomReport } from "./room-report";
 import type { resolveRoom } from "./rooms";
 
-const sessionReport = roomReport.refine(report => report.surveys.every(survey => survey.status !== "draft"));
+const sessionReport = roomReport.refine(report => report.surveys.length <= MAX_SURVEYS_PER_SESSION
+  && report.surveys.every(survey => survey.status !== "draft"));
 
 /** A closed console reports on the session that just ended. */
 export async function roomReportForRoom(

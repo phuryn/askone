@@ -186,6 +186,18 @@ describe("survey rendering repairs", () => {
     expect(closed).toContain('aria-expanded="false"');
   });
 
+  it("counts drafts and this session's launches while retaining the earlier list", () => {
+    const render = (drafts: number) => renderToStaticMarkup(createElement(SurveysPanel, {
+      code: "ABC123", roomStatus: "open", sessionId: "current", surveys: [
+        { ...survey, id: "old", status: "closed", sessionId: "past", question: "Last week's question" },
+        { ...survey, id: "closed", status: "closed", sessionId: "current" },
+        ...Array.from({ length: drafts }, (_, i) => ({ ...survey, id: "draft-" + i })),
+      ],
+    }));
+    expect(render(48)).toMatch(/<button(?![^>]*disabled)[^>]*>New survey/);
+    expect(render(49)).toContain("This session already has 50 surveys");
+  });
+
   it("keeps Launch available on every draft while another survey is live", () => {
     const html = renderToStaticMarkup(createElement(SurveysPanel, { code: "ABC123", roomStatus: "open", surveys: [
       { ...survey, id: "survey-live", status: "live" },

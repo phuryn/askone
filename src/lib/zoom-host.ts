@@ -12,9 +12,19 @@ import { hostCookie, isRetainedZoomRoom, MEET_HOST_COOKIE, MEET_UID_PREFIX, ZOOM
 import { meetHostEnabled } from "./google-sign-in";
 import { googleSlidesEnabled } from "./google-slides-auth";
 import { zoomStartIp } from "./zoom-start-ip";
-import { MAX_DISPLAY_NAME, MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "./limits";
+import { MAX_DISPLAY_NAME, MAX_QUESTION } from "./limits";
+import { anonymousHostLimit } from "./anonymous-host-limit";
 import { rateLimit } from "./rate-limit";
-import { memberSurvey, type Survey } from "./surveys";
+import { readRoomSurveys } from "./room-surveys";
+import type { Survey } from "./surveys";
+
+export class ZoomHostLimited extends Error {}
+
+async function checkHostLimit(host: ZoomHost, surface: "room" | "moderate" = "room") {
+  if (!host.workspaceId) return; // A first Start still has SQL's daily budgets.
+  const limited = await anonymousHostLimit(host.workspaceId, host.userHash, surface);
+  if (limited) throw new ZoomHostLimited(limited.error);
+}
 
 export class ZoomHostRequired extends Error {}
 export class ZoomResourceNotFound extends Error {}
@@ -112,6 +122,7 @@ export async function startZoomRoom(input: ZoomStartInput): Promise<ZoomStartRes
   const address = zoomStartIp(await headers(), env());
   if (!address) throw new ZoomStartIpUnavailable("zoom_start_ip_unavailable");
   const vendor = (await hostSurface()) ?? "zoom";
+  await checkHostLimit(host);
   const result = await startAnonymousRoom(host.userHash, address, parsed, vendor === "meet" ? "google" : "zoom");
   // The cookie was signed when Zoom loaded the panel, possibly hours ago.
   // Re-sign it at Start so a room started late in a long meeting does not
@@ -237,6 +248,7 @@ export async function zoomHostPanel(code: string): Promise<ZoomHostPanel> {
 export async function closeZoomRoom(code: string): Promise<void> {
   await assertSameOrigin();
   const host = await requireZoomHost(code);
+  await checkHostLimit(host);
   const { error } = await db().rpc("close_zoom_room", { p_user_hash: host.userHash, p_room_id: host.room.id });
   if (error) throwZoomError(error);
 }
@@ -245,6 +257,7 @@ export async function moderateZoomQuestion(code: string, questionId: string, app
   await assertSameOrigin();
   z.uuid().parse(questionId); z.boolean().parse(approve);
   const host = await requireZoomHost(code);
+  await checkHostLimit(host, "moderate");
   const { error } = await db().rpc("moderate_zoom_question", {
     p_user_hash: host.userHash, p_room_id: host.room.id, p_question_id: questionId, p_approve: approve,
   });
@@ -269,6 +282,7 @@ export async function issueZoomKeepTicket(code?: string): Promise<{ ticket: stri
     roomId = host.workspaceId ? (await retainedZoomRooms(host.workspaceId))[0]?.id : undefined;
   }
   if (!roomId) throw new ZoomResourceNotFound("room_not_found");
+  await checkHostLimit(host);
   return issueKeepForRoom(host.userHash, roomId);
 }
 
@@ -280,6 +294,7 @@ export async function issueZoomHostHandoff(): Promise<{ ticket: string; expiresA
   await assertSameOrigin();
   const host = await requireZoomHost();
   if (!host.workspaceId) throw new ZoomResourceNotFound("room_not_found");
+  await checkHostLimit(host);
   return issueHostHandoffFor(host.userHash);
 }
 
@@ -322,9 +337,7 @@ function zoomHostEnabled(): boolean {
  * credential proves the room is theirs (L2). */
 export async function zoomHostSurveys(code: string): Promise<Survey[]> {
   const host = await requireZoomHost(code);
-  const { data, error } = await db().rpc("room_report", { p_room_id: host.room.id });
-  if (error) throw error;
-  return z.object({ surveys: z.array(memberSurvey).max(MAX_SURVEYS_PER_ROOM) }).parse(data).surveys;
+  return readRoomSurveys(host.room.id);
 }
 
 /** Authorizes a survey write on a host's own room. Origin first, then the

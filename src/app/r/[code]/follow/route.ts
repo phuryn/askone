@@ -1,6 +1,7 @@
 import { followHeaders, followOptions, followRoom, followWrite, issueFollow, slowDown, unavailable } from "@/lib/follow";
 import { rateLimit } from "@/lib/rate-limit";
-import { CookiesRequired, ParticipantBanned, requireVisitor, RoomNotOpen, visitorTokenHash } from "@/lib/visitor";
+import { CookiesRequired, ParticipantBanned, requireVisitor, RoomFull, RoomNotOpen, visitorTokenHash } from "@/lib/visitor";
+import { participantAdmissionRefusal } from "@/lib/participant-questions";
 import { db } from "@/lib/db";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
@@ -14,8 +15,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     status: 400, headers: followHeaders,
   });
   // An unrelated visitor's cookie must not claim a new seat through this form.
-  const limited = await rateLimit(target.workspace.id, token, "follow", 12);
-  if (limited) return slowDown(limited.retryAfter);
   const { data, error } = await db().rpc("my_follow_state", {
     p_room_id: target.room.id, p_token_hash: token, ...followOptions(),
   });
@@ -23,8 +22,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   if (data !== "available") return unavailable();
   try {
     const visitor = await requireVisitor(target.room.id);
+    const limited = await rateLimit(target.workspace.id, visitor.tokenHash, "follow", 12);
+    if (limited) return slowDown(limited.retryAfter);
     return issueFollow(target.room.id, visitor.tokenHash);
   } catch (error) {
+    if (error instanceof RoomFull) {
+      return new Response(participantAdmissionRefusal(error).error, { status: 400, headers: followHeaders });
+    }
     if (error instanceof CookiesRequired || error instanceof ParticipantBanned || error instanceof RoomNotOpen) return unavailable();
     throw error;
   }

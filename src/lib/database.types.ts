@@ -80,6 +80,26 @@ export type Database = {
           },
         ]
       }
+      answer_mail_global_usage: {
+        Row: { count: number; day: string }
+        Insert: { count: number; day: string }
+        Update: { count?: number; day?: string }
+        Relationships: []
+      }
+      answer_mail_usage: {
+        Row: { count: number; day: string; workspace_id: string }
+        Insert: { count: number; day: string; workspace_id: string }
+        Update: { count?: number; day?: string; workspace_id?: string }
+        Relationships: [
+          {
+            foreignKeyName: "answer_mail_usage_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       answer_sends: {
         Row: { id: string; room_id: string; kind: string; started_at: string; result: string; message_id: string | null }
         Insert: { id?: string; room_id: string; kind?: string; started_at?: string; result?: string; message_id?: string | null }
@@ -1133,6 +1153,12 @@ export type Database = {
         Returns: Database["public"]["Tables"]["rooms"]["Row"]
         SetofOptions: { from: "*"; to: "rooms"; isOneToOne: true; isSetofReturn: false }
       }
+      open_due_room_with_saved_caps: {
+        Args: { p_workspace_id: string; p_room_id: string; p_expected_start: string; p_demo_code: string;
+          p_free_participant_cap: number; p_free_ai_allowance: number }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+        SetofOptions: { from: "*"; to: "rooms"; isOneToOne: true; isSetofReturn: false }
+      }
       open_due_workspace_rooms: {
         Args: { p_workspace_id: string; p_demo_code: string; p_participant_cap: number;
           p_branding: boolean; p_ai_allowance: number }
@@ -1190,6 +1216,10 @@ export type Database = {
       preview_answer_send: {
         Args: { p_workspace_id: string; p_room_id: string; p_demo_code?: string }
         Returns: Json
+      }
+      reserve_answer_mail: {
+        Args: { p_workspace_id: string; p_day: string; p_count: number; p_workspace_limit?: number; p_global_limit?: number }
+        Returns: undefined
       }
       prepare_answer_send: {
         Args: { p_workspace_id: string; p_room_id: string; p_reserve: boolean; p_demo_code?: string }
@@ -1415,6 +1445,11 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: undefined
       }
+      duplicate_room_with_cap: {
+        Args: Database["public"]["Functions"]["duplicate_room"]["Args"] & { p_participant_cap: number }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+        SetofOptions: { from: "*"; to: "rooms"; isOneToOne: true; isSetofReturn: false }
+      }
       duplicate_room: {
         Args: {
           p_ai_allowance?: number
@@ -1545,6 +1580,11 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      prepare_room_with_cap: {
+        Args: Database["public"]["Functions"]["prepare_room"]["Args"] & { p_participant_cap: number }
+        Returns: Database["public"]["Tables"]["rooms"]["Row"]
+        SetofOptions: { from: "*"; to: "rooms"; isOneToOne: true; isSetofReturn: false }
       }
       prepare_room: {
         Args: {

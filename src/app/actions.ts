@@ -118,6 +118,7 @@ export type OpenRoomState = OpeningResult & { error?: string; retryAfter?: numbe
 type OpenPreparedResult = ActionResult & OpeningResult;
 
 const RESERVATION_CHANGED = "That room or its schedule changed. Press Open now again to see which rooms are active.";
+const SCHEDULE_TIME_PASSED = "That time has passed. Choose a later time, or use Open now.";
 
 function reservationArgs(form: FormData, organization: string) {
   const choice = readReservation(form);
@@ -149,7 +150,8 @@ export async function duplicateRoom(form: FormData): Promise<ActionResult & { co
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newRoomCode();
     if (code === demoRoomCode()) continue;
-    const { data, error } = await db().rpc("duplicate_room", {
+    const { data, error } = await db().rpc("duplicate_room_with_cap", {
+      p_participant_cap: current.entitlements.participantCap,
       p_workspace_id: resolved.workspace.id, p_source_room_id: resolved.room.id,
       p_code: code, p_request_id: request.data, p_prepared_limit: MAX_PREPARED_ROOMS,
       p_ai_allowance: current.entitlements.aiQuestionLimit,
@@ -237,8 +239,9 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
       ...release, ...opening, p_workspace_id: common.p_workspace_id, p_name: name, p_code: code,
       p_branding: common.p_branding, p_moderation: moderation.data, p_request_id: requestId.data,
       p_ai_allowance: common.p_ai_allowance, p_answers_by_email: common.p_answers_by_email,
-    }) : intent.data === "prepare" ? await db().rpc("prepare_room", {
+    }) : intent.data === "prepare" ? await db().rpc("prepare_room_with_cap", {
       ...common,
+      p_participant_cap: current.entitlements.participantCap,
       p_active_limit: current.entitlements.activeRoomLimit,
       p_prepared_limit: MAX_PREPARED_ROOMS,
       // These defaults mean no schedule; quota is always explicitly supplied.
@@ -253,6 +256,7 @@ export async function openRoom(_prev: OpenRoomState, form: FormData): Promise<Op
       return {};
     }
     if (error.message === "reservation_changed") return { error: RESERVATION_CHANGED };
+    if (error.message === "schedule_time_passed") return { error: SCHEDULE_TIME_PASSED };
     if (error.message.includes("prepared_room_limit_reached")) {
       return { error: `You already have ${MAX_PREPARED_ROOMS} upcoming rooms. Open or delete one first.` };
     }
@@ -417,6 +421,8 @@ export async function saveNextSession(
   }
   if (error?.message === "room_limit_reached") return roomLimitRefusal(current.entitlements.activeRoomLimit, error.details);
   if (error?.message === "invalid_room_schedule") return { error: "Enter a valid start date and time zone." };
+  if (error?.message === "schedule_time_passed") return { error: SCHEDULE_TIME_PASSED };
+  if (error?.message === "schedule_session_running") return { error: "This session is already running. Choose a time for the next one." };
   if (error) throw error;
   revalidateRoom(room.code);
   return { ok: true };

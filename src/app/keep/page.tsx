@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Keep your rooms", robots: { index: false, follow: false } };
 
 /** A member page. No Zoom/visitor credential or bearer ever enters its client
- * props. The cookie was set on /keep/receive before Clerk could redirect. */
+ * props. The cookie was set on /k/<code> before Clerk could redirect. */
 export default async function KeepPage() {
   if (!await currentCaller()) redirect("/sign-up?redirect_url=%2Fkeep");
   const member = await currentWorkspace();

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+const handoff = vi.hoisted(() => ({ headers: vi.fn(), cookies: vi.fn(), redeem: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: handoff.headers, cookies: handoff.cookies }));
+vi.mock("@/lib/zoom-host", () => ({ redeemZoomHostHandoff: handoff.redeem }));
 vi.mock("@/lib/env", () => ({ env: () => ({ APP_URL: "https://askone.test" }) }));
 import { NextRequest } from "next/server";
 import { GET as zoomInstall } from "@/app/embed/zoom/install/route";
 import { GET as keepLink } from "@/app/k/[code]/route";
 import { GET as hostLink } from "@/app/h/[code]/route";
-import { GET as legacyKeep } from "@/app/keep/receive/route";
+import { POST as openHost } from "@/app/h/open/route";
 import { hashZoomHandoffTicket, hashZoomKeepTicket, mintZoomKeepTicket } from "@/lib/zoom-host-crypto";
 
 /* Links that leave the Zoom panel carry their code in the path, move it into
@@ -14,12 +17,36 @@ const at = (path: string) => new NextRequest(`https://askone.test${path}`);
 const params = (code: string) => ({ params: Promise.resolve({ code }) });
 
 describe("links copied out of Zoom", () => {
+  it("checks the origin before touching a pending handoff even when the browser sends no cookie", async () => {
+    handoff.headers.mockResolvedValue(new Headers({ host: "askone.test", origin: "https://other.test" }));
+    handoff.cookies.mockResolvedValue({ get: () => undefined });
+    const response = await openHost(new Request("https://askone.test/h/open", { method: "POST" }));
+    expect(response.status).toBe(403);
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(handoff.cookies).not.toHaveBeenCalled();
+    expect(handoff.redeem).not.toHaveBeenCalled();
+  });
+
+  it("expires a submitted handoff with the original cookie attributes behind TLS termination", async () => {
+    handoff.headers.mockResolvedValue(new Headers({ host: "askone.test", origin: "https://askone.test" }));
+    handoff.cookies.mockResolvedValue({ get: () => ({ value: mintZoomKeepTicket() }) });
+    handoff.redeem.mockResolvedValue({ openRoomCode: "ABC234" });
+    const response = await openHost(new Request("http://backend.test/h/open", { method: "POST" }));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://askone.test/embed/zoom?code=ABC234");
+    const cookie = response.headers.get("set-cookie");
+    for (const flag of ["askone_zoom_handoff=", "Path=/h", "HttpOnly", "SameSite=lax", "Secure", "Max-Age=0",
+      "Expires=Thu, 01 Jan 1970 00:00:00 GMT"]) {
+      expect(cookie).toContain(flag);
+    }
+  });
+
   it("redirects a Zoom install to the configured origin through a rewritten host", () => {
     const response = zoomInstall(new NextRequest("http://backend.test/embed/zoom/install?code=example", {
       headers: { host: "backend.test", "x-forwarded-host": "forwarded.example.test" },
     }));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("https://askone.test/embed/zoom");
+    expect(response.headers.get("location")).toBe("https://askone.test/embed/zoom?installed=1");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.cookies.getAll()).toEqual([]);
@@ -60,13 +87,6 @@ describe("links copied out of Zoom", () => {
       expect((await keepLink(at(`/k/${encodeURIComponent(code)}`), params(code))).cookies.get("askone_zoom_keep")).toMatchObject({ value: "", maxAge: 0 });
       expect((await hostLink(at(`/h/${encodeURIComponent(code)}`), params(code))).cookies.get("askone_zoom_handoff")).toMatchObject({ value: "", maxAge: 0 });
     }
-  });
-
-  it("keeps the L1 query-string keep link working for links issued before L2", () => {
-    const code = mintZoomKeepTicket();
-    const response = legacyKeep(at(`/keep/receive?t=${code}`));
-    expect(response.headers.get("location")).toBe("https://askone.test/keep");
-    expect(response.cookies.get("askone_zoom_keep")?.value).toBe(code);
   });
 
   it("hashes a keep code and a host code differently, so neither can stand in for the other", () => {

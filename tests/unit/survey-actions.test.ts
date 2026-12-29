@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Real actions, permission map and schemas. Database/session/origin/visitor
@@ -73,6 +74,11 @@ beforeEach(() => {
 });
 
 describe("room-bound survey lifecycle actions", () => {
+  it.each(privateLinks)("rejects private member survey text %s", async text => {
+    expect(await createSurvey("ABC123", { ...input, question: text }, requestId))
+      .toEqual({ error: expect.stringMatching(/Remove/) });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("refuses private links in a new draft and an edited rating label", async () => {
     expect(await createSurvey("ABC123", { ...input, question: "See ASKONE.ORG/H/example" }, requestId))
       .toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });

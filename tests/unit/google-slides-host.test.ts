@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -153,6 +154,7 @@ describe("Slides hash-owned room helpers", () => {
 });
 
 describe("Slides-only host control handoff", () => {
+
   it("issues a hash-only link, redeems it and recognizes its cookie with Meet and Zoom disabled", async () => {
     state.rpc.mockResolvedValueOnce({ data: { expires_at: new Date(NOW + 600_000).toISOString() }, error: null });
     const issued = await issueHostHandoffFor(owner.zoom_user_hash);
@@ -165,9 +167,11 @@ describe("Slides-only host control handoff", () => {
       secure: true, partitioned: true, sameSite: "none" } });
     expect(readZoomHostCookie(state.cookie, cookieKey)?.userHash).toBe(owner.zoom_user_hash);
     expect(await currentZoomHost()).toEqual({ userHash: owner.zoom_user_hash, workspaceId: owner.id });
-    expect(await zoomCreateSurvey("ABC234", {
-      kind: "word_cloud", mode: null, question: "See askone.org/k/example", resultsPublic: true,
-    }, randomUUID())).toEqual({ error: expect.stringMatching(/Remove .*Keep link/i) });
+    for (const question of ["See askone.org/k/example", ...privateLinks]) {
+      expect(await zoomCreateSurvey("ABC234", {
+        kind: "word_cloud", mode: null, question, resultsPublic: true,
+      }, randomUUID())).toEqual({ error: expect.stringMatching(/Remove/) });
+    }
     vi.stubEnv("GOOGLE_SLIDES_OAUTH_CLIENT_ID", "");
     expect(await currentZoomHost()).toBeNull();
     expect(await redeemZoomHostHandoff(issued.ticket)).toBeNull();

@@ -80,10 +80,14 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
 export const config = {
   matcher: [
     "/embed/:path*",
+    "/sign-in/:path*",
+    "/sign-up/:path*",
+    "/r/:path*",
+    "/follow/:path*",
     // An invoice's id is opaque and may hold a dot and an extension, which the
     // static-file exclusion below would otherwise take out of Clerk.
     "/invoices/:path*",
-    "/((?!api(?:/|$)|go(?:/|$)|\\.well-known(?:/|$)|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|mp4|vtt)).*)",
+    "/((?!api(?:/|$)|logos(?:/|$)|go(?:/|$)|\\.well-known(?:/|$)|_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|mp4|vtt)).*)",
     "/trpc(.*)",
   ],
 };

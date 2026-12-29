@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import { Btn, Empty, EmptyBody, EmptyFine, EmptyTitle, Screen } from "@/components/kit";
 import { ZOOM_HANDOFF_COOKIE } from "@/lib/zoom-policy";
 import { zoomHandoffUsable } from "@/lib/zoom-host";
-import { openZoomHostControls } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Open your host controls", robots: { index: false, follow: false } };
@@ -18,7 +17,7 @@ export default async function HostHandoffPage() {
       {valid ? <>
         <EmptyTitle>Open your host controls here?</EmptyTitle>
         <EmptyBody>This opens the host controls for your AskOne room in this browser, so you can launch surveys and approve questions while the wall stays on screen.</EmptyBody>
-        <form action={openZoomHostControls}><Btn variant="primary" type="submit">Open host controls</Btn></form>
+        <form method="post" action="/h/open"><Btn variant="primary" type="submit">Open host controls</Btn></form>
         <EmptyFine>The link works once. Anyone you send it to could run your room, so open it only on your own devices.</EmptyFine>
       </> : <>
         <EmptyTitle>This link has expired or was already used.</EmptyTitle>

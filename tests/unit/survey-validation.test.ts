@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { surveyInput, surveyAnswer } from "@/lib/validation";
-import { MAX_SURVEY_QUESTION, MAX_SURVEY_OPTION, MIN_SURVEY_OPTIONS, MAX_SURVEY_OPTIONS, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_SURVEY_QUESTION, MAX_SURVEY_OPTION, MIN_SURVEY_OPTIONS, MAX_SURVEY_OPTIONS, MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 
 // Real shared client/server schemas; database constraints have separate live
 // coverage in integration/surveys*.test.ts.
@@ -10,7 +10,7 @@ const optionId = "00000000-0000-4000-8000-000000000002";
 
 describe("survey bounds and plain text", () => {
   it("pins the SQL bounds and accepts both endpoints", () => {
-    expect([MAX_SURVEY_QUESTION, MAX_SURVEY_OPTION, MIN_SURVEY_OPTIONS, MAX_SURVEY_OPTIONS, MAX_SURVEYS_PER_ROOM]).toEqual([200, 80, 2, 8, 50]);
+    expect([MAX_SURVEY_QUESTION, MAX_SURVEY_OPTION, MIN_SURVEY_OPTIONS, MAX_SURVEY_OPTIONS, MAX_SURVEYS_PER_SESSION]).toEqual([200, 80, 2, 8, 50]);
     expect(surveyInput.safeParse(input).success).toBe(true);
     expect(surveyInput.safeParse({ ...input, question: "x".repeat(200), mode: "multiple", options: Array.from({ length: 8 }, (_, i) => `${i}${"x".repeat(79)}`) }).success).toBe(true);
   });

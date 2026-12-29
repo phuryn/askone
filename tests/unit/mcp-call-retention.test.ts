@@ -47,6 +47,8 @@ describe("the MCP and API usage log's retention", () => {
     // The claims the log's design rests on, read from the published sentence.
     expect(paragraph).toContain("Clerk user and organization IDs");
     expect(paragraph).toMatch(/no tool arguments, room\s+content, questions, IP addresses or tokens/);
+    // mcp-call-log.test.ts holds the behaviour: a 429 is counted and never queues a row.
+    expect(paragraph.replace(/\s+/g, " ")).toContain("(a request with no credential, or one refused before it reaches a tool for arriving too fast, is only counted, never recorded)");
   });
 });
 

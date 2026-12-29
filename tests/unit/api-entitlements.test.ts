@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ subscription: vi.fn(), plans: vi.fn(), client: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@clerk/nextjs/server", () => ({ clerkClient: mock.client }));
-import { apiEntitlements, clearPlanListCache, organizationPlanFeatures, subscriptionEntitlements } from "@/lib/api-entitlements";
+import { scheduledEntitlements, apiEntitlements, clearPlanListCache, organizationPlanFeatures, subscriptionEntitlements } from "@/lib/api-entitlements";
 import { FREE, PREMIUM } from "@/lib/plan";
 // Recorded from Clerk's development instance on 2026-11-07 by scripts/record-clerk-billing-fixtures.mjs.
 // Re-record rather than edit: a fixture written in the code's expected shape passes the defect it
@@ -107,6 +107,35 @@ describe("Clerk organization billing for a caller with no session", () => {
   it("refuses a plan list that is not the paginated organization list", () => {
     expect(organizationPlanFeatures(recordedPlans.data)).toBeNull();
     expect(organizationPlanFeatures({ data: [{ id: "cplan_x" }] })).toBeNull();
+  });
+
+  it("shares only simultaneous scheduled reads and distinguishes an error from verified Free", async () => {
+    mock.subscription.mockRejectedValueOnce(new Error("unavailable"));
+    expect(await Promise.all([scheduledEntitlements("org"), scheduledEntitlements("org")])).toEqual([null, null]);
+    expect(mock.subscription).toHaveBeenCalledTimes(1);
+    mock.subscription.mockResolvedValueOnce({ bad: true });
+    expect(await scheduledEntitlements("org")).toBeNull();
+    mock.subscription.mockResolvedValueOnce(withItems({ ...paidItem, planId: "unknown" }));
+    expect(await scheduledEntitlements("org")).toBeNull();
+    mock.subscription.mockResolvedValueOnce({ ...recordedPaid, status: "ended" });
+    expect(await scheduledEntitlements("org")).toEqual(FREE);
+    expect(await scheduledEntitlements("org")).toEqual(PREMIUM);
+  });
+
+  it("releases all waiting phones after three seconds and lets the next scheduled visit retry", async () => {
+    vi.useFakeTimers();
+    mock.subscription.mockReturnValueOnce(new Promise(() => {}));
+    const settled = vi.fn();
+    const first = scheduledEntitlements("org_slow");
+    void first.then(settled);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(settled).not.toHaveBeenCalled();
+    expect(scheduledEntitlements("org_slow")).toBe(first);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledExactlyOnceWith(null);
+    expect(await scheduledEntitlements("org_slow")).toEqual(PREMIUM);
+    expect(mock.subscription).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("fails toward Free on SDK construction and either API error", async () => {

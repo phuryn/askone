@@ -46,7 +46,7 @@ describe("the iframe boundary", () => {
   it("drops installation query credentials without accepting them as identity or room state", () => {
     const response = installed(new NextRequest("https://askone.example/embed/zoom/install?code=oauth-secret&state=untrusted"));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("https://askone.example/embed/zoom");
+    expect(response.headers.get("location")).toBe("https://askone.example/embed/zoom?installed=1");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });

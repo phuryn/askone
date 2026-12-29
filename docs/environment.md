@@ -29,11 +29,14 @@ Generated from the runtime schema, environment examples, and reviewed descriptio
 | `OPENROUTER_API_KEY` | Required | Server credential for screening questions, display names and word-cloud answers. Deployed sites require a real key. |
 | `PARTICIPANT_COOKIE_SECRET` | Required | Generate an independent secret for participant and meeting-host cookies and email receipt hashing. |
 | `RESEND_API_KEY` | Optional pair with EMAIL_FROM | Resend server key for close-room email. |
+| `SENTRY_DSN` | Optional | Server errors only. Use a Sentry EU project DSN or leave empty. Check the processor, region and retention in your privacy policy before enabling. |
+| `SENTRY_TEST_ENABLED` | Optional | Set to 1 only for a local loopback check of /diagnostics/fault with reporting on. |
 | `SUPABASE_SECRET_KEY` | Required | Server-only Supabase secret key for the database project. |
 | `SUPABASE_URL` | Required | API URL of the Supabase project or branch you run. |
 | `TRUSTED_CLIENT_IP_HEADER` | Optional | Leave empty on Netlify. On other hosts, set cf-connecting-ip only when the origin is reachable solely through your authenticated Cloudflare edge. Without a trusted address, IP-dependent operations fail closed. |
 | `ZOOM_CLIENT_SECRET` | Optional | Zoom app secret for verifying Zoom meeting contexts. |
 | `ZOOM_TEST_HOST_ENABLED` | Optional | Enables a shared test host in the Zoom embed on local loopback or hosted development. Leave off in production. |
+| `COMMIT_REF` | Platform supplied | Netlify build revision for server error reports. |
 | `CONTEXT` | Platform supplied | Netlify build context. Identifies branch deploys and deploy previews. |
 | `DEPLOY_PRIME_URL` | Platform supplied | Netlify's primary HTTPS address for a branch deploy or deploy preview. |
 | `NETLIFY` | Platform supplied | Netlify build marker. Next.js carries it into the server bundle. Never set it on another host: it makes the app trust Netlify's client IP header. |

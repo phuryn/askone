@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { db } from "./db";
 import { env } from "./env";
+import { CLERK_TEST_ADDRESS } from "./mail-address";
 import { verifiedEmail } from "./organization-service";
 import { emailConfigured, sendMail, type Mail } from "./mail";
 import { rateLimit } from "./rate-limit";
@@ -27,7 +28,7 @@ export async function deliverCloseEmail(receipt: CloseReceipt, userId: string, w
       return CLOSE_COPY.expired;
     }
     const to = await verifiedEmail(userId);
-    if (!to) return CLOSE_COPY.verify;
+    if (!to || CLERK_TEST_ADDRESS.test(to)) return CLOSE_COPY.verify;
     const mail: Mail = {
       to, key: `close-room/${receipt.id}`, subject: `Q&A: ${receipt.room_name}`,
       text: `Your room is closed. The Q&A at close is attached as a CSV file.\n\nOpen your room: ${new URL(`/rooms/${code}`, env().APP_URL)}\n\nShare the current answered Q&A with anyone, no account needed: ${new URL(`/r/${code}?view=answered`, env().APP_URL)}`,

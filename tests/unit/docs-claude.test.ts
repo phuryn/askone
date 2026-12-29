@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import ClaudeDocsPage from "@/app/docs/claude/page";
 import McpDocsPage from "@/app/docs/mcp/page";
+import { MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { links, markup, source, text } from "./support/docs";
 
 const html = markup(ClaudeDocsPage);
@@ -40,6 +41,12 @@ describe("the Claude plugin guide", () => {
     expect(source("src/lib/mcp-server.ts")).toContain("A room is active when it is open or set to open by itself.");
     expect(skill).not.toMatch(/\bopen rooms? at a time\b|rooms open at a time/);
     expect(source(`${published}docs/self-hosting.md`)).toContain("three active rooms at a time");
+  });
+
+  it("counts drafts with current launches and keeps the same room for the next session", () => {
+    expect(skill).toContain(`${MAX_SURVEYS_PER_SESSION} surveys per session`);
+    expect(skill).toContain("Drafts and surveys launched in this session count together.");
+    expect(skill).toMatch(/survey_limit_reached.*next session/);
   });
 
   it("documents the hosted OAuth attendee tools in the plugin", () => {

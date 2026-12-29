@@ -12,7 +12,11 @@ const nextConfig: NextConfig = {
   logging: { incomingRequests: { ignore: [/^\/api\/answer-stop(?:\/|$)/i] } },
   // Netlify only guarantees these values at build time. They identify the
   // platform and its exact preview origin in our server bundle.
-  env: { NETLIFY: netlify ? "true" : "", DEPLOY_PRIME_URL: deployPrimeUrl ?? "" },
+  env: {
+    NETLIFY: netlify ? "true" : "", DEPLOY_PRIME_URL: deployPrimeUrl ?? "",
+    COMMIT_REF: process.env.COMMIT_REF ?? "",
+  },
+  serverExternalPackages: ["@sentry/node"],
   async headers() {
     // A hosted development deployment (`APP_ENVIRONMENT=development`, owner
     // `2026-12-04`) is a public copy of the product on development data, so no

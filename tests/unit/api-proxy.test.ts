@@ -5,10 +5,10 @@ vi.mock("@clerk/nextjs/server", () => ({ clerkMiddleware: vi.fn() }));
 import { config } from "@/proxy";
 
 describe("Clerk transport isolation", () => {
-  it.each(["/api/v1/rooms", "/api/v1/rooms/ABC123", "/api/v1/rooms/ABC123/surveys", "/api/mcp"])("excludes %s from Clerk without granting data access", url => {
+  it.each(["/logos/00000000-0000-4000-8000-000000000001", "/api/v1/rooms", "/api/v1/rooms/ABC123", "/api/v1/rooms/ABC123/surveys", "/api/mcp"])("excludes %s from Clerk without granting data access", url => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
   });
-  it.each(["/rooms", "/rooms/settings", "/rooms/ABC123", "/r/ABC123"])("keeps existing session/CSP middleware on %s", url => {
+  it.each(["/r/x.html", "/follow/x.png", "/logos-extra", "/sign-in/x.html", "/sign-up/x.png", "/rooms", "/rooms/settings", "/rooms/ABC123", "/r/ABC123"])("keeps existing session/CSP middleware on %s", url => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
   });
   // 2026-12-24: the demo film and its captions are public files, served from

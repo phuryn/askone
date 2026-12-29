@@ -52,25 +52,27 @@ export async function revokeApiToken(workspace: WorkspaceRef, caller: Caller, to
 }
 
 /** Bearer authorization never reads a session, cookie or caller-supplied workspace.
- *  `seen` hears the token once it has matched, so the usage log can name a
- *  caller refused afterwards for scope or rate. */
+ *  Report the caller after admission so even scope refusals spend the window. */
 export async function requireApiToken(request: Request, seen?: SeenCaller): Promise<ApiPrincipal> {
   const token = parseApiToken(request.headers.get("authorization"));
   const invalid = () => new ApiError(401, "invalid_token", "A valid API token is required.");
   if (!token) throw invalid();
-  const { data, error } = await db().from("api_tokens").select("id,workspace_id,hash,scopes,revoked_at")
+  const { data, error } = await db().from("api_tokens").select("id,workspace_id,hash,scopes,revoked_at,last_used_at")
     .eq("kid", token.kid).maybeSingle();
   if (error) throw error;
   // Compare even for missing/revoked kids; this is not a timing claim about SQL.
   const matches = matchesApiToken(data?.workspace_id ?? "", token.secret, data?.hash ?? "0".repeat(64), env().API_TOKEN_PEPPER);
   if (!data || !matches || data.revoked_at !== null) throw invalid();
-  seen?.({ auth: "api_token", workspaceId: data.workspace_id, tokenId: data.id });
-  if (!data.scopes.includes("rooms:read")) throw new ApiError(403, "insufficient_scope", "The rooms:read scope is required.");
   const limited = await rateLimit(data.workspace_id, data.id, "host-api", 60);
   if (limited) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", limited.retryAfter);
+  seen?.({ auth: "api_token", workspaceId: data.workspace_id, tokenId: data.id });
+  if (!data.scopes.includes("rooms:read")) throw new ApiError(403, "insufficient_scope", "The rooms:read scope is required.");
   const now = new Date();
-  const touched = await db().from("api_tokens").update({ last_used_at: now.toISOString() }).eq("id", data.id)
-    .is("revoked_at", null).or(`last_used_at.is.null,last_used_at.lt.${new Date(now.getTime() - 60_000).toISOString()}`);
-  if (touched.error) throw touched.error;
+  const cutoff = now.getTime() - 60_000;
+  if (!data.last_used_at || Date.parse(data.last_used_at) <= cutoff) {
+    const touched = await db().from("api_tokens").update({ last_used_at: now.toISOString() }).eq("id", data.id)
+      .is("revoked_at", null).or(`last_used_at.is.null,last_used_at.lt.${new Date(cutoff).toISOString()}`);
+    if (touched.error) throw touched.error;
+  }
   return { workspaceId: data.workspace_id, tokenId: data.id, scopes: data.scopes };
 }

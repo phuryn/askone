@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), limit: vi.fn() }));
@@ -122,6 +123,7 @@ describe("real bearer route boundary with database transport faked", () => {
   it("enforces scope before any data read", async () => {
     tokenRow.scopes = ["other:scope"];
     expect((await qa(request(), context())).status).toBe(403);
+    expect(mock.limit).toHaveBeenCalledExactlyOnceWith(workspace, tokenId, "host-api", 60);
     expect(mock.from.mock.calls.every(([table]) => table === "api_tokens")).toBe(true);
   });
   it("throttles by token with Retry-After and no Clerk or IP actor", async () => {
@@ -174,6 +176,17 @@ describe("real bearer route boundary with database transport faked", () => {
   });
 });
 describe("stateless Streamable HTTP", () => {
+  it.each(privateLinks)("refuses private content through REST and MCP %s", async text => {
+    tokenRow.scopes = ["rooms:read", "rooms:write"];
+    const rest = await answerQuestion(new Request("https://askone.example/api/v1/rooms/ABC123", {
+      method: "POST", headers: { Authorization: "Bearer " + token.plaintext, "Content-Type": "application/json" },
+      body: JSON.stringify({ answer: text }),
+    }), context());
+    expect((await rest.json()).error.message).toMatch(/Remove/);
+    const reply = await (await mcp(rpcRequest("tools/call", { name: "create_room", arguments: { name: text } }))).json();
+    expect(reply.result.content[0].text).toMatch(/Remove/);
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
   it("returns the audience-text refusal from the shared host writes", async () => {
     tokenRow.scopes = ["rooms:read", "rooms:write"];
     for (const [name, args] of [

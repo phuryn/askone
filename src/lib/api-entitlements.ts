@@ -42,11 +42,21 @@ export function organizationPlanFeatures(value: unknown): PlanFeatures | null {
 }
 
 export function subscriptionEntitlements(value: unknown, plans: PlanFeatures, now = Date.now()): Entitlements {
+  return readSubscription(value, plans, now, false) ?? { ...FREE };
+}
+
+function readSubscription(value: unknown, plans: PlanFeatures, now: number, scheduled: boolean) {
   const parsed = subscriptionShape.safeParse(value);
-  if (!parsed.success || parsed.data.status !== "active") return { ...FREE };
-  const features = new Set(parsed.data.subscriptionItems
-    .filter(item => item.status === "active" || (item.status === "canceled" && item.periodEnd != null && item.periodEnd > now))
-    .flatMap(item => (item.planId == null ? undefined : plans.get(item.planId)) ?? []));
+  if (!parsed.success) return null;
+  if (parsed.data.status !== "active") return { ...FREE };
+  const features = new Set<string>();
+  for (const item of parsed.data.subscriptionItems) {
+    if (item.status !== "active" && !(item.status === "canceled" && item.periodEnd != null && item.periodEnd > now)) continue;
+    const slugs = item.planId == null ? undefined : plans.get(item.planId);
+    // Missing current plan data cannot confirm a downgrade at a scheduled start.
+    if (!slugs && scheduled) return null;
+    for (const slug of slugs ?? []) features.add(slug);
+  }
   return entitlementsFrom(feature => features.has(feature));
 }
 
@@ -66,13 +76,34 @@ async function cachedOrganizationPlans(billing: { getPlanList(params: { payerTyp
   return plans;
 }
 
-export async function apiEntitlements(orgId: string): Promise<Entitlements> {
+async function lookupEntitlements(orgId: string, scheduled: boolean): Promise<Entitlements | null> {
   try {
     const { billing } = await clerkClient();
     const [subscription, plans] = await Promise.all([
       billing.getOrganizationBillingSubscription(orgId),
       cachedOrganizationPlans(billing),
     ]);
-    return subscriptionEntitlements(subscription, plans);
-  } catch { return { ...FREE }; }
+    return readSubscription(subscription, plans, Date.now(), scheduled);
+  } catch { return null; }
+}
+
+export async function apiEntitlements(orgId: string): Promise<Entitlements> {
+  return await lookupEntitlements(orgId, false) ?? { ...FREE };
+}
+
+// Phones arriving together on this instance share only the in-flight lookup.
+// Never reuse a previous result or cache a failed read.
+const opening = new Map<string, Promise<Entitlements | null>>();
+export function scheduledEntitlements(orgId: string) {
+  const pending = opening.get(orgId);
+  if (pending) return pending;
+  // A stalled lookup must release every waiting visitor to the saved-caps path.
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 3000); });
+  const read = Promise.race([lookupEntitlements(orgId, true), timeout]).finally(() => {
+    clearTimeout(timer);
+    opening.delete(orgId);
+  });
+  opening.set(orgId, read);
+  return read;
 }

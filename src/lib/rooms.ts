@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { demoRoomCode } from "./demo-config";
-import { apiEntitlements } from "./api-entitlements";
+import { scheduledEntitlements } from "./api-entitlements";
 import { isRepeatingSession, timeZoneForRoom, type SessionSchedule } from "./room-schedule";
 import { answerTransport } from "./answer-mail/transport";
 import { answerCounts, type AnswerCounts } from "./answer-mail/send";
@@ -27,7 +27,7 @@ import { publicTimer, type ConsoleTimer, type QuestionTimer, type TimedQuestion,
 import type { RoomReport } from "./room-report";
 import { toPublicSurvey, toSharedSurvey, type PublicSurvey, type Survey } from "./surveys";
 import { ROOM_PAGE_SIZE, type AudienceRoomView, type FeedKey, type FeedRead, type ParticipantWaitingState, type SharedFeedRow } from "./room-feed";
-import type { Entitlements } from "./plan";
+import { FREE, type Entitlements } from "./plan";
 import { currentCaller, currentEntitlements } from "./session";
 import { readSignupSource, SIGNUP_SOURCE_HEADER, UNKNOWN_SIGNUP_SOURCE } from "./signup-source";
 import { visitorTokenHash } from "./visitor";
@@ -511,12 +511,19 @@ export async function openScheduledRoom({ room, workspace }: { room: ScheduledRo
   if (!room.schedule_auto_open || !startsAt || Date.parse(startsAt) > now
     || (room.status === "closed" && room.purge_after && Date.parse(room.purge_after) <= now)
     || workspace.kind !== "organization" || !workspace.clerk_org_id || room.code === demoRoomCode()) return null;
-  const entitlements = await apiEntitlements(workspace.clerk_org_id);
-  const { data, error } = await db().rpc("open_due_room", {
+  const entitlements = await scheduledEntitlements(workspace.clerk_org_id);
+  const occurrence = {
     p_workspace_id: workspace.id, p_room_id: room.id, p_expected_start: startsAt, p_demo_code: demoRoomCode() ?? "",
-    p_participant_cap: entitlements.participantCap,
-    p_branding: entitlements.branding, p_ai_allowance: entitlements.aiQuestionLimit,
-  });
+  };
+  if (!entitlements) console.warn("Scheduled opening could not read billing", room.id);
+  const { data, error } = entitlements
+    ? await db().rpc("open_due_room", {
+      ...occurrence, p_participant_cap: entitlements.participantCap,
+      p_branding: entitlements.branding, p_ai_allowance: entitlements.aiQuestionLimit,
+    })
+    : await db().rpc("open_due_room_with_saved_caps", {
+      ...occurrence, p_free_participant_cap: FREE.participantCap, p_free_ai_allowance: FREE.aiQuestionLimit,
+    });
   if (error) throw error;
   return data?.id ? data : null;
 }
@@ -630,17 +637,20 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
   const moderate = view !== "audience";
   const timed = !closed && !prepared && room.question_minutes != null && (view === "moderate" || view === "audience");
   const canModerate = hasPermission(resolved.workspace, caller, "question:moderate");
+  const needsPin = !prepared && !closed && (view === "moderate" || view === "audience");
   // Batch independent reads. Only the optional follow lookup needs both the
   // selected page and the room setting before it can run.
-  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, upNextId, settings, earlier] = await Promise.all([
+  const [feed, stats, { entitlements, brand }, aggregates, usage, closeReceipt, aiReview, settings, earlier] = await Promise.all([
     // A prepared room has never admitted an audience; the member console needs
     // only its settings. Opened rooms still read their current feed and counts.
     // Audience mode is still a member read, with public visibility applied in
     // SQL before pagination. No visitor identity or participant cookie is read.
     prepared || view === "earlier" ? Promise.resolve({ questions: [], nextCursor: null, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })
       : (canModerate && moderate) || timed ? consoleQuestionPage(room.id, options, view)
-      : questionsIn(room.id, null, moderate, options, 50, view)
-        .then(page => ({ ...page, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })),
+      : Promise.all([
+        questionsIn(room.id, null, moderate, options, 50, view),
+        needsPin ? roomTopPin(room) : null,
+      ]).then(([page, upNextId]) => ({ ...page, upNextId, rejected: [], rejectedCount: 0, roomRejectedCount: 0, snapshot: null })),
     prepared ? Promise.resolve(new Map<string, Stats>()) : statsFor([room.id]),
     currentEntitlements().then(async entitlements => ({
       entitlements,
@@ -667,7 +677,6 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     canModerate && room.moderation === "ai" && room.ai_review_batch
       ? db().rpc("room_ai_review_progress", { p_room_id: room.id })
       : Promise.resolve(null),
-    prepared || closed || timed || view === "answered" || view === "earlier" ? null : roomTopPin(room),
     memberRoomSettings(resolved, caller),
     prepared ? emptyEarlierPage : readEarlier(room.code, view === "earlier", options.cursor, { workspaceId: workspace.id, canModerate }),
   ]);
@@ -676,7 +685,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
 
   const answersByEmail = settings?.answersByEmail;
   const showWaiting = canModerate && moderate && answersByEmail && resolved.workspace.kind === "organization";
-  const [questions, readyAnswers, reminder] = await Promise.all([
+  const [questions, readyAnswers, reminder, upNextId] = await Promise.all([
     showWaiting ? markEmailWaiting(room.id, view === "earlier" ? earlier.groups.flatMap(group => group.questions) : feed.questions) : feed.questions,
     showWaiting && view === "moderate" && hasPermission(resolved.workspace, caller, "room:manage") && answerTransport()
       ? answerCounts(resolved.workspace.id, room.id) : null,
@@ -684,6 +693,9 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
       ? db().from("answer_sends").select("result").eq("room_id", room.id)
         .eq("kind", "reminder").eq("started_at", room.closed_at).maybeSingle()
       : null,
+    // A null pin in the page is authoritative, even without a timer.
+    !needsPin ? null
+      : "upNextId" in feed && feed.upNextId !== undefined ? feed.upNextId : roomTopPin(room),
   ]);
   return {
     brand,
@@ -704,7 +716,7 @@ export async function hostRoomView(code: string, options: FeedOptions = { sort: 
     aiRejectedCount: feed.rejectedCount,
     roomRejectedCount: feed.roomRejectedCount,
     questionSnapshot: feed.snapshot,
-    upNextId: timed && "upNextId" in feed ? feed.upNextId : upNextId,
+    upNextId,
     ...(timed && settings?.discussion.question_minutes && "timing" in feed ? { timing: feed.timing } : {}),
     aiReviewProgress: (aiReview?.data ?? null) as HostRoomView["aiReviewProgress"],
     aiModerationPaused: room.moderation === "ai" && room.ai_question_allowance !== null
@@ -1177,8 +1189,7 @@ function toRoom(row: RoomRow, stats: Stats | undefined, now: Date): Room {
     description: row.description,
     status,
     here: stats?.here_now ?? 0,
-    // The schema retains a placeholder cap while prepared. Only opening stamps
-    // the actual allowance, so an unopened room must not advertise that number.
+    // The creation stamp is a fallback. Opening can still change this cap.
     cap: prepared ? null : row.participant_cap,
     questionCount: stats?.session_question_count ?? 0,
     waiting: stats?.session_waiting_count ?? 0,

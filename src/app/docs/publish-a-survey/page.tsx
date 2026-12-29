@@ -6,7 +6,7 @@ import { GuideShot } from "@/components/guide/GuideShot";
 import { docsEntry } from "@/lib/docs";
 import { FREE, PREMIUM } from "@/lib/plan";
 import {
-  MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION, MAX_SURVEY_TEXT, MAX_SURVEYS_PER_ROOM,
+  MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION, MAX_SURVEY_TEXT, MAX_SURVEYS_PER_SESSION,
   MIN_SURVEY_OPTIONS,
 } from "@/lib/limits";
 import { SURVEY_SCREENS } from "@/lib/surveys";
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
 export default function PublishASurveyPage() {
   return (
     <DocsGuide
-      entry={GUIDE} updated="26 December 2026"
+      entry={GUIDE} updated="29 December 2026"
       details={{
         facts: {
           who: "Organization administrator or moderator",
@@ -79,8 +79,8 @@ export default function PublishASurveyPage() {
           </li>
         </ul>
         <p>
-          A survey question can be up to {MAX_SURVEY_QUESTION} characters, and a room holds up to{" "}
-          {MAX_SURVEYS_PER_ROOM} surveys.
+          A survey question can be up to {MAX_SURVEY_QUESTION} characters, and each session can have up to{" "}
+          {MAX_SURVEYS_PER_SESSION} surveys. Drafts count toward the limit. Surveys launched in earlier sessions do not.
         </p>
       </DocsSection>
 

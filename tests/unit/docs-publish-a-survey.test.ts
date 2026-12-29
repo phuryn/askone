@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import PublishASurveyPage from "@/app/docs/publish-a-survey/page";
 import {
-  MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION, MAX_SURVEY_TEXT, MAX_SURVEYS_PER_ROOM, MIN_SURVEY_OPTIONS,
+  MAX_SURVEY_OPTION, MAX_SURVEY_OPTIONS, MAX_SURVEY_QUESTION, MAX_SURVEY_TEXT, MAX_SURVEYS_PER_SESSION, MIN_SURVEY_OPTIONS,
 } from "@/lib/limits";
 import { SURVEY_SCREENS } from "@/lib/surveys";
 import { newSurveyInput } from "@/lib/validation";
@@ -83,7 +83,7 @@ describe("the Publish a survey guide states the enforced facts", () => {
     expect(guide).toContain(`${MIN_SURVEY_OPTIONS} to ${MAX_SURVEY_OPTIONS} options of up to ${MAX_SURVEY_OPTION} characters each`);
     expect(guide).toContain(`one response of 1 to ${MAX_SURVEY_TEXT} characters`);
     expect(guide).toContain(`up to ${MAX_SURVEY_QUESTION} characters`);
-    expect(guide).toContain(`up to ${MAX_SURVEYS_PER_ROOM} surveys`);
+    expect(guide).toContain(`up to ${MAX_SURVEYS_PER_SESSION} surveys`);
   });
 
   it("keeps the quiz key's disclosure in the editor's own words", () => {

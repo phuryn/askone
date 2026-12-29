@@ -5,10 +5,7 @@ import { verifiedEmail } from "../organization-service";
 import { answerDigest } from "./digest";
 import type { AnswerMessage, AnswerTransport, Outcome } from "./transport";
 
-// Clerk's development test mode verifies any "+clerk_test" address with a fixed
-// code, so such an account proves no mailbox: anyone could follow as a stranger's
-// plus-address and have the hosted development site email them. Never send to one.
-const CLERK_TEST_ADDRESS = /\+clerk_test[^@]*@/i;
+import { CLERK_TEST_ADDRESS } from "../mail-address";
 
 export class PostmarkTransport implements AnswerTransport {
   constructor(private readonly token: string, private readonly from: string, private readonly request = fetch) {}

@@ -23,5 +23,5 @@ export const MAX_SURVEY_QUESTION = 200;
 export const MAX_SURVEY_OPTION = 80;
 export const MIN_SURVEY_OPTIONS = 2;
 export const MAX_SURVEY_OPTIONS = 8;
-export const MAX_SURVEYS_PER_ROOM = 50;
+export const MAX_SURVEYS_PER_SESSION = 50;
 export const MAX_SURVEY_TEXT = 40;

@@ -175,6 +175,7 @@ describe("Google Slides callback boundary", () => {
   it("refuses a rate-limited action with Retry-After while retaining the current room", async () => {
     mocks.rate.mockResolvedValue({ error: "Please wait before trying again.", retryAfter: 17 });
     const response = await post(startParams, true);
+    expect(mocks.rate).toHaveBeenCalledExactlyOnceWith("workspace-only", "zoom:" + caller.userHash, "room", 30);
     expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("17");
     const card = await responseCard(response);
     expect(JSON.stringify(card)).toContain(room.code); expect(JSON.stringify(card)).toContain("Please wait");
@@ -211,6 +212,7 @@ describe("Google Slides room actions and deck consent", () => {
   it("returns the current room and Retry-After for a transactional daily start limit", async () => {
     mocks.start.mockResolvedValue({ kind: "limited", limit: "user", retryAfter: 345 });
     const response = await post(startParams, true);
+    expect(mocks.rate).toHaveBeenCalledExactlyOnceWith("workspace-only", "zoom:" + caller.userHash, "room", 30);
     expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("345");
     expect(JSON.stringify(await responseCard(response))).toContain(room.code);
     expect(mocks.write).not.toHaveBeenCalled(); expect(mocks.close).not.toHaveBeenCalled();

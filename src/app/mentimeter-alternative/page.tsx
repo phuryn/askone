@@ -11,7 +11,7 @@ import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
 import { COMPETITOR_FACTS_CHECKED, MENTIMETER_FACTS } from "@/lib/competitor-facts";
 import { demoRoomCode } from "@/lib/demo-config";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
-import { MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ROOM_RETENTION } from "@/lib/organization-retention";
@@ -46,7 +46,7 @@ export default function MentimeterAlternativePage() {
   const rows: ComparisonRow[] = [
     {
       feature: "Core setup",
-      ours: `Live Q&A and up to ${MAX_SURVEYS_PER_ROOM} surveys per room alongside any deck or call`,
+      ours: `Live Q&A and up to ${MAX_SURVEYS_PER_SESSION} surveys per session alongside any deck or call`,
       theirs: MENTIMETER_FACTS.coreSetup,
     },
     {
@@ -206,7 +206,7 @@ export default function MentimeterAlternativePage() {
           <p>
             AskOne stays out of your deck. Keep your slides in whatever tool you use, share one link
             or QR code, and run <Link href="/live-qa">live Q&amp;A</Link> and up to{" "}
-            {MAX_SURVEYS_PER_ROOM} <Link href="/polls">surveys</Link> per room (choice polls,{" "}
+            {MAX_SURVEYS_PER_SESSION} <Link href="/polls">surveys</Link> per session (choice polls,{" "}
             {shortScale}- or {longScale}-point ratings, word clouds and single-choice quizzes) from:
           </p>
           <ul>
@@ -326,8 +326,8 @@ export default function MentimeterAlternativePage() {
         <h3>What is a good Slido and Mentimeter alternative for live polling, word clouds and audience Q&amp;A?</h3>
         <p>
           AskOne combines ranked audience Q&amp;A, choice polls, {shortScale}- or {longScale}-point
-          ratings, single-choice quizzes and live word clouds (up to {MAX_SURVEYS_PER_ROOM} surveys
-          per room) in one room with one shareable link. {FREE.planName} rooms admit up to {freeCap}{" "}
+          ratings, single-choice quizzes and live word clouds (up to {MAX_SURVEYS_PER_SESSION} surveys
+          per session) in one room with one shareable link. {FREE.planName} rooms admit up to {freeCap}{" "}
           participants with no audience accounts, no monthly reset and free moderation.
         </p>
 

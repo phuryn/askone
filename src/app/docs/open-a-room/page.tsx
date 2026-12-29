@@ -36,7 +36,7 @@ const rooms = (count: number) => `${count} active ${count === 1 ? "room" : "room
  *  moderation sentences from the module the New room form renders. */
 export default function OpenARoomPage() {
   return (
-    <DocsGuide entry={GUIDE} updated="28 December 2026" details={{
+    <DocsGuide entry={GUIDE} updated="29 December 2026" details={{
       facts: {
         who: "Organization administrator",
         plan: `${FREE.planName} or ${PREMIUM.planName}`,
@@ -85,7 +85,8 @@ export default function OpenARoomPage() {
               &ldquo;{DEFAULT_ROOM_NAME}&rdquo;.
             </li>
             <li>
-              <strong>Starts (optional)</strong> takes the date and time you want to share for the first session.
+              In <strong>Starts (optional)</strong>, choose a future date and time for the first session
+              or leave it blank.
             </li>
             <li>
               Under <strong>Moderation</strong>, choose who reads questions before the room sees them.{" "}
@@ -121,6 +122,11 @@ export default function OpenARoomPage() {
             vote limit, timer and description at any time. The description is for the people
             who run the room; the audience does not see it. Use <strong>Next session</strong> in an upcoming,
             live or closed room to set its date and repeat, then copy the invite or add it to a calendar.
+          </p>
+          <p>
+            While the room is live, choose a future time more than two hours after this session began.
+            If you opened at 09:00, you can schedule another session for 11:01 or later.
+            A repeating schedule skips any dates that have passed and any start within those two hours.
           </p>
           <p>
             <strong>{AUTO_OPEN_LABEL}</strong> is on by default for new schedules.{" "}

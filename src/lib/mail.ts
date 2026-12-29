@@ -1,14 +1,18 @@
 import "server-only";
+import { isLoopbackUrl } from "./env-schema";
 import { env } from "./env";
 
 export type Mail = { to: string; subject: string; text: string; csv: string; fileName: string; key: string };
-export function emailConfigured(): boolean { return !!env().RESEND_API_KEY && !!env().EMAIL_FROM; }
+export function emailConfigured(): boolean {
+  const config = env();
+  return !!config.RESEND_API_KEY && !!config.EMAIL_FROM && !isLoopbackUrl(config.APP_URL);
+}
 /** The provider's idempotency window is 24 hours; callers stop uncertain retries at 23. */
 export async function sendMail(mail: Mail): Promise<string> {
   const config = env();
-  if (!config.RESEND_API_KEY || !config.EMAIL_FROM) throw new Error("email_not_configured");
+  if (!emailConfigured()) throw new Error("email_not_configured");
   const response = await fetch("https://api.resend.com/emails", {
-    method: "POST", cache: "no-store", signal: AbortSignal.timeout(15_000),
+    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `Bearer ${config.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": mail.key },
     body: JSON.stringify({ from: config.EMAIL_FROM, to: [mail.to], subject: mail.subject, text: mail.text,
       attachments: [{ filename: mail.fileName, content: Buffer.from(mail.csv, "utf8").toString("base64") }] }),

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { EnvError, isNetlify, parseServerEnv, serverEnvSchema } from "@/lib/env-schema";
+import { describe, expect, it, vi } from "vitest";
+import { EnvError, faultTestEnabled, isFaultTestSite, isNetlify, parseServerEnv, reportingDsn, serverEnvSchema } from "@/lib/env-schema";
 
 /* `AGENTS.md § 1.4` — the app refuses to boot on a partial configuration.
    What this pins: the refusal, that it names what is missing, and the line
@@ -26,6 +26,8 @@ const required = {
  *  privacy page shows the registered postal one instead of inventing a
  *  mailbox (`prompts/007`). */
 const optional = {
+  SENTRY_DSN: "",
+  SENTRY_TEST_ENABLED: "",
   NETLIFY: "",
   DEPLOY_PRIME_URL: "",
   APP_ENVIRONMENT: "",
@@ -52,6 +54,61 @@ const optional = {
 };
 
 describe("the environment schema", () => {
+  it("allows hosted diagnostics only at the marked development origin", () => {
+    const config = { APP_URL: "https://preview.example.invalid", NETLIFY: "true", APP_ENVIRONMENT: "development" } as const;
+    expect(isFaultTestSite(config)).toBe(true);
+    expect(isFaultTestSite({ ...config, APP_ENVIRONMENT: "" })).toBe(false);
+    expect(isFaultTestSite({ ...config, APP_URL: "https://example.test" })).toBe(false);
+    expect(isFaultTestSite({ ...config, APP_URL: "http://localhost:3000" })).toBe(false);
+  });
+  // Rounds 91 and 92: a reporting setting never stops the site; one function decides.
+  it("reports only to EU ingest, or a loopback receiver on a local run, and never from a preview", () => {
+    const key = "a".repeat(32);
+    const eu = `https://${key}@o12.ingest.de.sentry.io/123`;
+    const local = `http://${key}@127.0.0.1:9154/1`;
+    const onLaptop = { NETLIFY: "", APP_URL: "http://localhost:3000", DEPLOY_PRIME_URL: "" };
+    const hosted = { NETLIFY: "true", APP_URL: "https://example.test", DEPLOY_PRIME_URL: "" };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(reportingDsn({ ...hosted, SENTRY_DSN: "" })).toBe("");
+      expect(reportingDsn({ ...hosted, SENTRY_DSN: eu })).toBe(eu);
+      expect(reportingDsn({ ...onLaptop, SENTRY_DSN: eu })).toBe(eu);
+      expect(reportingDsn({ ...onLaptop, SENTRY_DSN: local })).toBe(local);
+      expect(reportingDsn({ ...hosted, SENTRY_DSN: local })).toBe("");
+      expect(reportingDsn({ ...hosted, SENTRY_DSN: eu, DEPLOY_PRIME_URL: "https://deploy-preview-7--example.netlify.app" })).toBe("");
+      for (const dsn of ["bad", "https://example.com", eu.replace(".de.", ".us."), eu + "?q=x", eu + "#hash", ` ${eu}`,
+        eu.replace(key, "key:secret"), eu.replace("123", "abc"), local.replace("9154", "99999")]) {
+        expect(reportingDsn({ ...onLaptop, SENTRY_DSN: dsn })).toBe("");
+      }
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
+      for (const call of warn.mock.calls) expect(call).toEqual([JSON.stringify({ event: "env_setting_ignored", variable: "SENTRY_DSN" })]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it("never refuses to boot on a reporting setting, and keeps the test page to the switch's exact value", () => {
+    const key = "a".repeat(32);
+    const local = `http://${key}@127.0.0.1:9154/1`;
+    // Round 92: a loopback DSN copied to a hosted site together with a mistyped switch.
+    const hosted = parseServerEnv({ ...required, APP_URL: "https://preview.example.test", APP_ENVIRONMENT: "development",
+      INVOICE_SERVICE_URL: "mock", SENTRY_DSN: local, SENTRY_TEST_ENABLED: "true" });
+    expect(hosted.SENTRY_DSN).toBe(local);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(reportingDsn(hosted)).toBe("");
+      expect(faultTestEnabled(hosted)).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+    const laptop = parseServerEnv({ ...required, SENTRY_DSN: local, SENTRY_TEST_ENABLED: "1" });
+    expect(faultTestEnabled(laptop)).toBe(true);
+    for (const SENTRY_TEST_ENABLED of ["", "0", "true", "yes", " 1"]) {
+      expect(faultTestEnabled({ ...laptop, SENTRY_TEST_ENABLED })).toBe(false);
+    }
+    expect(faultTestEnabled({ ...laptop, SENTRY_DSN: "" })).toBe(false);
+    // Every other variable still refuses to boot.
+    expect(() => parseServerEnv({ ...required, SENTRY_DSN: "bad", CLERK_SECRET_KEY: "pk_x" })).toThrow(/CLERK_SECRET_KEY/);
+  });
   it("requires a sending token and address together and limits fake mail to loopback", () => {
     const pair = { ANSWER_POSTMARK_SERVER_TOKEN: "server-token", ANSWER_EMAIL_FROM: "sender@example.test" };
     expect(parseServerEnv({ ...required, ...pair })).toMatchObject(pair);

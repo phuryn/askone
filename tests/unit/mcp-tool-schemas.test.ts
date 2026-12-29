@@ -62,7 +62,7 @@ const option = (label: string, position: number, count: number, extra: Record<st
 const scale = (points: 5 | 10, counts: number[] = []) =>
   Array.from({ length: points }, (_, index) => option(String(index + 1), index + 1, counts[index] ?? 0, { score: index + 1 }));
 const quizOptions = [option("Mercury", 1, 2), option("Venus", 2, 0)];
-// memberSurvey's shape (`surveys.ts`): what `room_report` returns and apiSurveyResults parses.
+// memberSurvey's shape (`surveys.ts`): what `room_surveys` returns and apiSurveyResults parses.
 const surveys = {
   draftPoll: { id: randomUUID(), kind: "choice", mode: "single", question: "Which topic next?", status: "draft", resultsPublic: true,
     position: 1, respondents: 0, correctOptionId: null, options: [option("Planning", 1, 0), option("Delivery", 2, 0)] },
@@ -111,7 +111,7 @@ function rpc(name: string, args: Record<string, unknown>) {
   switch (name) {
     case "consume_mcp_oauth_admission": return mock.admission(args);
     case "question_feed": return created.feed;
-    case "room_report": return { surveys: Object.values(surveys) };
+    case "room_surveys": return { surveys: Object.values(surveys) };
     case "api_create_room": return created.room;
     case "api_create_survey": return { id: created.survey };
     case "close_room": return null;

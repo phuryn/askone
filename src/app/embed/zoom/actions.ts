@@ -11,7 +11,7 @@ import { hostTextError, surveyWriteArgs, type SurveyInput } from "@/lib/validati
 import { hostSurveyInput } from "@/lib/host-text";
 import { CrossOrigin } from "@/lib/request";
 import { closeZoomRoom, issueZoomHostHandoff, zoomSurveyRoom, issueZoomKeepTicket, moderateZoomQuestion, startZoomRoom,
-  ZoomHostRequired, ZoomResourceNotFound, ZoomStartIpUnavailable, type ZoomStartInput } from "@/lib/zoom-host";
+  ZoomHostLimited, ZoomHostRequired, ZoomResourceNotFound, ZoomStartIpUnavailable, type ZoomStartInput } from "@/lib/zoom-host";
 
 /** The host panel renders on both meeting surfaces (Zoom and, since the Meet
  *  sign-in, Google Meet); a write refreshes both. */
@@ -21,6 +21,7 @@ function revalidateHostPanels() {
 }
 
 function refusal(error: unknown): { error: string } {
+  if (error instanceof ZoomHostLimited) return { error: error.message };
   if (error instanceof ZoomHostRequired) return { error: "Reload AskOne in your meeting to restore access to your rooms. Cookies let us recognize them." };
   if (error instanceof ZoomResourceNotFound) return { error: "This room or waiting question is no longer available to you. Reload the panel." };
   if (error instanceof ZoomStartIpUnavailable) return { error: "Could not start a room from this connection. Try again later." };

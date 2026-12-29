@@ -915,7 +915,7 @@
    pressed. The public phone had two "selected" styles 80px apart — Live /
    Answered in a neutral fill, Top / Recent in amber (design review
    `2026-11-06`). */
-.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.tab[aria-selected="true"], .tabs:not(.tabs--segmented) .tab[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); }
 /* Member view navigation is a segment of real links, not a client tab panel.
    Sentence-case labels keep both 44px targets together on a 390px phone. */
 .tabs--segmented { min-width: 0; width: fit-content; max-width: 100%; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--panel); overflow: hidden; }
@@ -2804,7 +2804,7 @@ main.reading {
   /* An unselected tab's transparent underline is repainted in the system ink
      too, which underlines every tab; only the selected one keeps a line. */
   .tab { border-bottom-color: Canvas; }
-  .tab[aria-selected="true"] { border-bottom-color: CanvasText; }
+  .tab[aria-selected="true"], .tabs:not(.tabs--segmented) .tab[aria-current="page"] { border-bottom-color: CanvasText; }
   /* The unchecked box's tick is transparent ink, which forced colours would
      repaint; it stays hidden until the box is checked. */
   .check input:not(:checked) + .check__box .icon { visibility: hidden; }

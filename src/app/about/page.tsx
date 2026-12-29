@@ -11,7 +11,7 @@ import { PREMIUM_BRANDING_OFFER } from "@/lib/branding";
 import { demoRoomCode } from "@/lib/demo-config";
 import { SLIDES_FRESH_INSTALL_CAVEAT, SLIDES_FRESH_INSTALL_SHORT } from "@/lib/google-slides-copy";
 import { ADDRESS_LINE, COMPANY } from "@/lib/legal";
-import { MAX_QUESTION, MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_QUESTION, MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { MAX_MODERATION_CONTEXT } from "@/lib/limits";
 import { AI_MODERATION_MEASUREMENT } from "@/lib/moderation-measurement";
 import { ROOM_RETENTION } from "@/lib/organization-retention";
@@ -74,8 +74,8 @@ export default function AboutPage() {
             <h2>What AskOne does</h2>
             <p>
               Every room combines a ranked <Link href="/live-qa">live Q&amp;A</Link> list (questions
-              up to {MAX_QUESTION} characters) with up to {MAX_SURVEYS_PER_ROOM}{" "}
-              <Link href="/polls">live surveys</Link> per room (choice polls, {shortScale}- or{" "}
+              up to {MAX_QUESTION} characters) with up to {MAX_SURVEYS_PER_SESSION}{" "}
+              <Link href="/polls">live surveys</Link> per session (choice polls, {shortScale}- or{" "}
               {longScale}-point ratings, word clouds and single-choice quizzes) and a separate
               projector wall for the room screen.
             </p>
@@ -229,8 +229,8 @@ export default function AboutPage() {
           <p>
             Yes. AskOne has a permanent {FREE.planName} plan with no credit card and no trial clock.
             It includes {FREE.activeRoomLimit} active {roomWord(FREE.activeRoomLimit)} at a time, up to{" "}
-            {freeCap} participants per room, live Q&amp;A, up to {MAX_SURVEYS_PER_ROOM} surveys per
-            room (polls, quizzes, ratings and word clouds), the projector wall, AI and human
+            {freeCap} participants per room, live Q&amp;A, up to {MAX_SURVEYS_PER_SESSION} surveys per
+            session (polls, quizzes, ratings and word clouds), the projector wall, AI and human
             moderation, administrator and moderator roles, and CSV export by administrators.
           </p>
 

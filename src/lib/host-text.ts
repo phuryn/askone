@@ -3,32 +3,43 @@ import { z } from "zod";
 import { env } from "./env";
 import { HOST_LINK_ERROR, STOP_LINK_ERROR, questionAnswer, roomName, surveyInput } from "./validation";
 
-/** Run after visible-text cleanup, at the server's audience-facing writes. */
-function hasNoPrivateLink(text: string | null): boolean {
-  if (!text || !/\/[hk]\//i.test(text)) return true;
-  const configuredHost = new URL(env().APP_URL).hostname.replace(/[.*+?^\$\{\}()|[\]\\]/g, "\\$&");
-  // askone.org, and whatever host this deployment serves (development and self-hosted ones included).
-  const hosts = "askone\\.org|" + configuredHost;
-  // www.askone.org redirects to askone.org with the path kept (checked 2026-12-12).
-  const privateLink = new RegExp(
-    "(?<![\\p{L}\\p{N}_@./%\\\\-])(?:https?://|//)?(?:www\\.)?(?:" + hosts + ")\\.?(?::[0-9]+)?/[hk]/",
+// Host, Keep and Stop all use 32 bytes encoded as 43 base64url characters.
+// Check the bare value independently of the link's host or formatting.
+const ticket = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/;
+
+function privateLinkError(text: string | null) {
+  if (!text) return;
+  // Decode ASCII escapes independently so a stray % cannot hide another path.
+  const decoded = text.replace(/%([0-7][\da-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\/g, "/").replace(/\/+/g, "/");
+  // Collapse dot segments within each path without interpreting the rest of the prose.
+  const normalized = decoded.includes("/.") ? decoded.replace(/\/[^\s?#]*/g, path => new URL(path, "https://example.invalid").pathname) : decoded;
+  if (/\/api\/answer-stop\//i.test(normalized)) return STOP_LINK_ERROR;
+  if (ticket.test(text) || ticket.test(decoded) || /\/[hk]\/[a-z0-9_-]{43}/i.test(normalized)) return HOST_LINK_ERROR;
+  // Keep the existing refusal for shortened AskOne links and pasted paths.
+  // Other sites can have ordinary /h/guide pages. A mention of "/h/" is fine.
+  if (!/\/[hk]\/[a-z0-9_-]/i.test(normalized)) return;
+  const host = new URL(env().APP_URL).hostname.replace(/[.*+?^\$\{\}()|[\]\\]/g, "\\$&");
+  const path = new RegExp(
+    "(?<![\\p{L}\\p{N}_./%-])(?:(?:https?:/|/)?(?:www\\.)?(?:askone\\.org|" + host + ")\\.?(?::[0-9]+)?)?/[hk]/[a-z0-9_-]",
     "iu",
   );
-  return !privateLink.test(text);
+  if (path.test(normalized)) return HOST_LINK_ERROR;
 }
 
-// Include relative URLs, alternate deployment aliases and pasted paths.
-const hasNoStopLink = (text: string | null) => !text || !/\/api\/answer-stop\//i.test(text);
-export const publicHostText = z.string().nullable().refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
+function checkText(text: string | null, ctx: z.RefinementCtx) {
+  const message = privateLinkError(text);
+  if (message) ctx.addIssue({ code: "custom", message });
+}
 
-export const hostRoomName = roomName.refine(hasNoStopLink, STOP_LINK_ERROR).refine(hasNoPrivateLink, HOST_LINK_ERROR);
+export const publicHostText = z.string().nullable().superRefine(checkText);
+export const hostRoomName = roomName.superRefine(checkText);
 export const hostQuestionAnswer = questionAnswer.pipe(publicHostText);
-function fields(draft: z.infer<typeof surveyInput>) {
-  const text = [draft.question];
-  if (draft.kind === "choice") text.push(...draft.options);
-  if (draft.kind === "rating") text.push(draft.ratingMinLabel, draft.ratingMaxLabel);
-  return text;
-}
-export const hostSurveyInput = surveyInput
-  .refine(draft => fields(draft).every(hasNoStopLink), STOP_LINK_ERROR)
-  .refine(draft => fields(draft).every(hasNoPrivateLink), HOST_LINK_ERROR);
+export const hostSurveyInput = surveyInput.superRefine((draft, ctx) => {
+  checkText(draft.question, ctx);
+  if (draft.kind === "choice") for (const option of draft.options) checkText(option, ctx);
+  if (draft.kind === "rating") {
+    checkText(draft.ratingMinLabel, ctx);
+    checkText(draft.ratingMaxLabel, ctx);
+  }
+});

@@ -18,7 +18,7 @@ export type DocsEntry = {
 
 /** Date of the latest update to the shared guides. Some integration references
  *  also show the date their own instructions were last revised. */
-export const DOCS_UPDATED = "28 December 2026";
+export const DOCS_UPDATED = "29 December 2026";
 
 export const DOCS_INDEX = {
   href: "/docs",

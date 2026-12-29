@@ -31,6 +31,11 @@ import { preferenceForChoice, THEME_COOKIE } from "@/lib/theme";
 
 beforeEach(() => { vi.clearAllMocks(); mocks.headers.mockReturnValue("test-nonce"); });
 describe("cookie-driven root HTML and viewport", () => {
+  it.each([null, "1", "unknown"])("omits Clarity without explicit proxy approval (%s)", async privacy => {
+    mocks.headers.mockImplementation(name => name === "x-askone-follow-privacy" ? privacy : "web");
+    renderToStaticMarkup(await RootLayout({ children: null }));
+    expect(mocks.clarity).not.toHaveBeenCalled();
+  });
   it("iframe HTML mounts neither Clerk nor Clarity and reads only the partitioned theme", async () => {
     mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "embed" : "test-nonce");
     mocks.cookie.mockImplementation(name => ({ value: name === "askone-embed-theme" ? "light" : "dark" }));
@@ -41,7 +46,7 @@ describe("cookie-driven root HTML and viewport", () => {
     expect(mocks.cookie).not.toHaveBeenCalledWith("askone-theme");
   });
   it("the audience's room keeps Clarity and the site theme but mounts no Clerk UI", async () => {
-    mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "room" : "test-nonce");
+    mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "room" : name === "x-askone-follow-privacy" ? "0" : "test-nonce");
     mocks.cookie.mockImplementation(name => name === THEME_COOKIE ? { value: "light" } : undefined);
     const html = renderToStaticMarkup(await RootLayout({ children: createElement(ThemeSwitch) }));
     expect(html).toContain('data-theme="light"');
@@ -51,7 +56,7 @@ describe("cookie-driven root HTML and viewport", () => {
     expect(mocks.cookie).toHaveBeenCalledWith("askone-theme");
   });
   it("member and marketing documents mount Clerk and Clarity inside a document with a masked body", async () => {
-    mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "web" : "test-nonce");
+    mocks.headers.mockImplementation(name => name === "x-askone-surface" ? "web" : name === "x-askone-follow-privacy" ? "0" : "test-nonce");
     mocks.cookie.mockReturnValue(undefined);
     const html = renderToStaticMarkup(await RootLayout({ children: createElement(ThemeSwitch) }));
     expect(mocks.clerk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({

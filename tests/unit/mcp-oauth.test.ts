@@ -59,6 +59,23 @@ beforeEach(() => {
 });
 
 describe("MCP OAuth authorization", () => {
+  it("spends exactly one admission before parsing every authenticated POST", async () => {
+    const badHeader = request();
+    badHeader.headers.set("content-type", "text/plain");
+    const cases = [badHeader, new Request(request(), { body: "{" }), new Request(request(), { body: "[]" }),
+      request(FAKE_JWT, "tools/call", {}), request(FAKE_JWT, "tools/list"),
+      request(FAKE_JWT, "tools/call", { name: "unknown" }),
+      request(FAKE_JWT, "tools/call", { name: "ask_question", arguments: {} }), request()];
+    for (const req of cases) {
+      mock.rpc.mockClear();
+      await mcpPost(req);
+      expect(mock.rpc.mock.calls.filter(([name]) => name === "consume_mcp_oauth_admission")).toHaveLength(1);
+    }
+    mock.rpc.mockResolvedValue({ data: 17, error: null });
+    const refused = new Request(request(), { body: "{" });
+    expect((await mcpPost(refused)).status).toBe(429);
+    expect(refused.bodyUsed).toBe(false);
+  });
   it("admits a first host tool call when the organization has no AskOne workspace", async () => {
     mock.workspace.mockResolvedValue({ data: null, error: null });
     mock.createWorkspace.mockResolvedValue({ data: workspace, error: null });
@@ -76,7 +93,7 @@ describe("MCP OAuth authorization", () => {
       mock.members.mock.invocationCallOrder[0], mock.workspace.mock.invocationCallOrder[0], mock.createWorkspace.mock.invocationCallOrder[0],
       seen.mock.invocationCallOrder[2], mock.limit.mock.invocationCallOrder[0],
     ];
-    const order = [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit];
+    const order = [verify, admit, seenIdentity, membership, lookup, insert, seenWorkspace, hostLimit];
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
   it("uses the unique-index winner when two first requests try to create the workspace", async () => {
@@ -126,7 +143,7 @@ describe("MCP OAuth authorization", () => {
     response = await mcpPost(request());
     expect(response.status).toBe(403); expect((await response.json()).error.code).toBe("insufficient_scope");
     expect(mock.members).not.toHaveBeenCalled();
-    expect(mock.rpc).not.toHaveBeenCalled();
+    expect(mock.rpc).toHaveBeenCalledTimes(2);
   });
   it("refuses non-organization and foreign workspaces without replacing them", async () => {
     for (const data of [{ id: "x", kind: "zoom", clerk_org_id: "org_a" },

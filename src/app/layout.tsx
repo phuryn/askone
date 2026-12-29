@@ -84,7 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const document = (
       <html lang="en" data-theme={theme === "system" ? undefined : theme} className={`${reading.variable} ${display.variable}`}>
         <head>
-          {!embed && requestHeaders.get(FOLLOW_PRIVACY_HEADER) !== "1" && <Clarity projectId={CLARITY_PROJECT_ID} nonce={nonce} />}
+          {!embed && requestHeaders.get(FOLLOW_PRIVACY_HEADER) === "0" && <Clarity projectId={CLARITY_PROJECT_ID} nonce={nonce} />}
         </head>
         {/* Mask the body so portals appended by Clerk inherit it as well. */}
         <body data-clarity-mask="True"><ThemeProvider theme={theme} embed={embed}>{children}</ThemeProvider></body>

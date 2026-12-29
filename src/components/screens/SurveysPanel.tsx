@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { ActionResult } from "@/app/actions";
 import { useSurveyActions } from "./SurveyActions";
 import { attempt } from "@/lib/action-call";
-import { MAX_SURVEYS_PER_ROOM } from "@/lib/limits";
+import { MAX_SURVEYS_PER_SESSION } from "@/lib/limits";
 import { screenBatch, type Survey as SurveyData } from "@/lib/surveys";
 import type { SurveyInput } from "@/lib/validation";
 import type { Room } from "@/lib/rooms";
@@ -24,7 +24,9 @@ export function SurveysPanel({ code, roomStatus, surveys, sessionId, closedNote 
   // so Launch is not behind a second tap (review round 1, `2026-11-07`).
   const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
   const sorted = [...surveys].sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.position - b.position || a.id.localeCompare(b.id));
-  const atLimit = surveys.length >= MAX_SURVEYS_PER_ROOM;
+  const atLimit = surveys.filter(survey =>
+    survey.status === "draft" || sessionId === undefined || survey.sessionId === sessionId
+  ).length >= MAX_SURVEYS_PER_SESSION;
   const onScreens = new Set(screenBatch(surveys, sessionId).map(survey => survey.id));
   return <Panel>
     <PanelHead><PanelTitle>Surveys</PanelTitle><PanelCount>{surveys.length}</PanelCount>
@@ -40,7 +42,7 @@ export function SurveysPanel({ code, roomStatus, surveys, sessionId, closedNote 
         setEditor(null);
         setBefore(new Set(surveys.map(survey => survey.id)));
       }} />}
-      {atLimit && <span>All {MAX_SURVEYS_PER_ROOM} survey slots are in use. Delete a draft to make room.</span>}
+      {atLimit && <span>This session already has {MAX_SURVEYS_PER_SESSION} surveys, drafts included. Delete a draft to make room.</span>}
     </Stack></PanelPane>
   </Panel>;
 }

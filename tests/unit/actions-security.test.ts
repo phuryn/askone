@@ -1,3 +1,4 @@
+import { privateLinks } from "./support/private-links";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), resolve: vi.fn(), current: vi.fn(), caller: vi.fn(), limit: vi.fn(), origin: vi.fn(), from: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -25,6 +26,11 @@ beforeEach(() => {
   mocks.origin.mockResolvedValue(undefined);
 });
 describe("actions use the authorized room and permission", () => {
+  it.each(privateLinks)("rejects private room names and comments %s", async text => {
+    expect(await updateRoomName("ABC123", text)).toMatchObject({ error: expect.stringMatching(/Remove/) });
+    expect(await saveQuestionAnswer("ABC123", actorId, text)).toMatchObject({ error: expect.stringMatching(/Remove/) });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("refuses private links in member names and comments", async () => {
     const form = new FormData();
     form.set(ORGANIZATION_FIELD, "org-a");

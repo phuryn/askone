@@ -8,7 +8,7 @@ import { roomFeedPath, type RoomFeedSurface } from "@/lib/room-feed-path";
 
 const POLL_MS = 5_000;
 
-export async function fetchRoomFeed(code: string, signal: AbortSignal, surface: RoomFeedSurface = "audience"): Promise<FeedRead | "missing" | null> {
+export async function fetchRoomFeed(code: string, signal: AbortSignal, surface: RoomFeedSurface, currentReadAt: number): Promise<FeedRead | "missing" | null> {
   // Default HTTP caching sends the browser's validator and lets it combine a
   // 304 with its stored representation. Omit cookies even on this same origin.
   const response = await fetch(roomFeedPath(code, surface), { credentials: "omit", signal });
@@ -16,7 +16,7 @@ export async function fetchRoomFeed(code: string, signal: AbortSignal, surface: 
   if (!response.ok) return null;
   const stamp = response.headers.get(ROOM_FEED_READ_AT);
   const readAt = Number(stamp);
-  if (!stamp || !Number.isFinite(readAt)) return null;
+  if (!stamp || !Number.isFinite(readAt) || readAt <= currentReadAt) return null;
   const feed: SharedRoomFeed = await response.json();
   // Age advances the countdown for a shared CDN hit. Keep the original
   // database stamp for ordering snapshots against private action receipts.

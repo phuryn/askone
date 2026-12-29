@@ -181,10 +181,17 @@ describe("moving an Earlier question", () => {
 });
 
 describe("one room creation action", () => {
+  it("returns the time-passed refusal to New room without retrying or refreshing Rooms", async () => {
+    mocks.rpc.mockResolvedValueOnce({ error: { code: "PT400", message: "schedule_time_passed" } });
+    expect(await openRoom({}, form(input))).toEqual({ error: "That time has passed. Choose a later time, or use Open now." });
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
   it.each(["open", "prepare"])("passes explicit on and off for %s but ignores a hidden or forged choice", async intent => {
     for (const answersByEmail of ["on", "off"]) {
       expect(await openRoom({}, form({ intent, answersByEmail }))).toEqual({});
-      expect(mocks.rpc).toHaveBeenLastCalledWith(`${intent}_room`, expect.objectContaining({ p_answers_by_email: answersByEmail === "on" }));
+      expect(mocks.rpc).toHaveBeenLastCalledWith(intent === "prepare" ? "prepare_room_with_cap" : "open_room", expect.objectContaining({ p_answers_by_email: answersByEmail === "on" }));
     }
     expect(await openRoom({}, form({ intent, answersByEmail: "maybe" }))).toHaveProperty("error");
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
@@ -193,13 +200,13 @@ describe("one room creation action", () => {
     expect(mocks.rpc.mock.calls.at(-1)![1]).not.toHaveProperty("p_answers_by_email");
   });
 
-  it("prepares with an explicit 20-room allowance and canonical schedule, without stamping a participant cap", async () => {
+  it("prepares with an explicit 20-room allowance and canonical schedule, stamping the participant cap", async () => {
     expect(MAX_PREPARED_ROOMS).toBe(20);
     expect(await openRoom({}, form({ startsAt: "2026-03-29T02:30", startsTz: "europe/warsaw", workspaceId: "forged-workspace" }))).toEqual({});
-    expect(mocks.rpc).toHaveBeenCalledWith("prepare_room", {
+    expect(mocks.rpc).toHaveBeenCalledWith("prepare_room_with_cap", {
       p_workspace_id: workspace.id, p_code: expect.any(String), p_name: "Workshop", p_moderated: true,
       p_moderation: "manual", p_ai_allowance: undefined,
-      p_request_id: requestId, p_prepared_limit: 20, p_active_limit: 3, p_branding: false,
+      p_request_id: requestId, p_prepared_limit: 20, p_active_limit: 3, p_branding: false, p_participant_cap: 100,
       p_starts_at: "2026-03-29T01:30:00.000Z", p_starts_tz: "Europe/Warsaw",
     });
     expect(mocks.visitor).not.toHaveBeenCalled();
@@ -224,7 +231,7 @@ describe("one room creation action", () => {
     expect(await openRoom({}, data)).toEqual({});
     expect(mocks.rpc).toHaveBeenCalledTimes(3);
     for (const [rpc, args] of mocks.rpc.mock.calls) {
-      expect(rpc).toBe("prepare_room");
+      expect(rpc).toBe("prepare_room_with_cap");
       expect(args).toMatchObject({ p_request_id: requestId, p_name: "Workshop", p_starts_at: "2026-09-23T16:00:00.000Z" });
     }
   });
@@ -469,7 +476,7 @@ describe("room duplication and reopening stamp", () => {
     mocks.rpc.mockResolvedValueOnce({ error: { message: "rooms_code_key" } }).mockResolvedValueOnce({ data: { code: "COPY23" }, error: null });
     expect(await duplicateRoom(form({workspaceId:"forged"}))).toEqual({ok:true,code:"COPY23"});
     for (const [name,args] of mocks.rpc.mock.calls) {
-      expect(name).toBe("duplicate_room");
+      expect(name).toBe("duplicate_room_with_cap");
       expect(args).toMatchObject({p_workspace_id:workspace.id,p_source_room_id:roomId,p_request_id:requestId,p_prepared_limit:20});
     }
     mocks.rpc.mockResolvedValue({error:{message:"prepared_room_limit_reached"}});
@@ -484,12 +491,12 @@ describe("room duplication and reopening stamp", () => {
     }
   });
 
-  it.each([FREE, PREMIUM])("stamps $planName branding at prepare and duplicate", async entitlements => {
+  it.each([FREE, PREMIUM])("stamps $planName branding and cap at prepare and duplicate", async entitlements => {
     mocks.current.mockResolvedValue({ workspace, caller, entitlements });
     expect(await openRoom({}, form())).toEqual({});
-    expect(mocks.rpc).toHaveBeenLastCalledWith("prepare_room", expect.objectContaining({ p_branding: entitlements.branding }));
+    expect(mocks.rpc).toHaveBeenLastCalledWith("prepare_room_with_cap", expect.objectContaining({ p_branding: entitlements.branding, p_participant_cap: entitlements.participantCap }));
     mocks.rpc.mockResolvedValue({ data: { code: "COPY23" }, error: null });
     expect(await duplicateRoom(form())).toEqual({ ok: true, code: "COPY23" });
-    expect(mocks.rpc).toHaveBeenLastCalledWith("duplicate_room", expect.objectContaining({ p_branding: entitlements.branding }));
+    expect(mocks.rpc).toHaveBeenLastCalledWith("duplicate_room_with_cap", expect.objectContaining({ p_branding: entitlements.branding, p_participant_cap: entitlements.participantCap }));
   });
 });
