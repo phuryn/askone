@@ -33,6 +33,8 @@ const optional = {
   APP_ENVIRONMENT: "",
   INVOICE_SERVICE_KEY: "",
   DEMO_ROOM_CODE: "DEMO23",
+  CLERK_WEBHOOK_SIGNING_SECRET: "",
+  CLERK_DELETION_NOTICE: "off",
   ANSWER_FOLLOWS: "on",
   ANSWER_POSTMARK_SERVER_TOKEN: "",
   ANSWER_EMAIL_FROM: "",
@@ -54,6 +56,12 @@ const optional = {
 };
 
 describe("the environment schema", () => {
+  it("keeps the legal notice off independently of a configured webhook", () => {
+    expect(parseServerEnv(required).CLERK_WEBHOOK_SIGNING_SECRET).toBe("");
+    expect(parseServerEnv({ ...required, CLERK_WEBHOOK_SIGNING_SECRET: "fixture" }).CLERK_DELETION_NOTICE).toBe("off");
+    expect(() => parseServerEnv({ ...required, CLERK_DELETION_NOTICE: "true" })).toThrow(/CLERK_DELETION_NOTICE/);
+  });
+
   it("allows hosted diagnostics only at the marked development origin", () => {
     const config = { APP_URL: "https://preview.example.invalid", NETLIFY: "true", APP_ENVIRONMENT: "development" } as const;
     expect(isFaultTestSite(config)).toBe(true);

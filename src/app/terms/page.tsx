@@ -3,7 +3,7 @@ import { ACTIVE_ROOM_DEFINITION } from "@/lib/room-schedule";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Prose, ProseBox, ProseMeta } from "@/components/kit";
-import { ADDRESS_LINE, COMPANY, LEGAL_UPDATED } from "@/lib/legal";
+import { ADDRESS_LINE, COMPANY, deletionNotice } from "@/lib/legal";
 import { OrganizationRetention } from "@/components/OrganizationRetention";
 import { ZoomRetention } from "@/components/ZoomRetention";
 import { ZOOM_KEEP_ACTION } from "@/lib/zoom-policy";
@@ -22,11 +22,12 @@ const CONTACT_EMAIL = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || "";
  *  enforce, and the product's real obligations — what we store, how long, and
  *  what you can demand back — live in the privacy policy where they belong. */
 export default function TermsPage() {
+  const deletion = deletionNotice();
   return (
     <>
       <Prose>
         <h1>Terms of Use</h1>
-        <ProseMeta>Last updated {LEGAL_UPDATED}</ProseMeta>
+        <ProseMeta>Last updated {deletion.updated}</ProseMeta>
 
         <p>
           These terms are the agreement between you and <strong>{COMPANY.name}</strong>,{" "}
@@ -227,9 +228,19 @@ export default function TermsPage() {
 
         <h2>10. Ending it</h2>
         <p>
-          You may stop using AskOne at any time and ask us to delete your account. We may suspend or close an
-          account that breaks these terms. On closure, room data is deleted in line with the privacy
-          policy.
+          You may stop using AskOne at any time and ask us to delete your account.{" "}
+          {deletion.enabled && (
+            <>
+              To make a request, {CONTACT_EMAIL ? <>email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></> : "contact us using the details below"}.
+              We verify your request and delete your account in Clerk. Organizations with other members
+              keep their rooms. An administrator can ask us to delete an organization. When Clerk reports
+              its deletion or confirms the last member has left, we permanently delete its workspace and
+              all its rooms. We check again and ask Clerk to delete the organization if it is still empty.
+              See the <Link href="/privacy#deletion">Privacy Policy</Link> for what we keep.{" "}
+            </>
+          )}
+          We may suspend or close an account that breaks these terms. On closure, room data is deleted
+          in line with the privacy policy.
         </p>
 
         <h2>11. Law and disputes</h2>

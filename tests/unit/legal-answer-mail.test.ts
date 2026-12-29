@@ -74,8 +74,11 @@ it("ties both Stops and retention to the delete targets, group lookup and room c
   expect(delivery).toContain("delete from public.answer_follows where room_id=p_room_id and clerk_user_id=p_missing_account");
   expect(source("supabase/migrations/20261217130000_answer_sends.sql")).toContain("references public.questions(id) on delete cascade");
   expect(follow).toContain("delete from public.answer_follows where participant_id=v_participant");
-  expect(stop).toContain("delete from public.answer_follows where group_id=v_group and clerk_user_id=v_user and stop_hash=p_stop_hash");
-  expect(stop).not.toMatch(/delete from public\.(questions|votes|participants|answer_sends)\b/);
+  const accountStop = newestDefining("function public.stop_account_follows(");
+  expect(newestDefining("function public.stop_answer_mail(")).toContain("public.stop_account_follows(p_stop_hash => p_stop_hash)");
+  expect(accountStop).toContain("delete from public.answer_follows f where f.clerk_user_id = v_user");
+  expect(accountStop).toContain("f.group_id = v_group and f.stop_hash = p_stop_hash");
+  expect(accountStop).not.toMatch(/delete from public\.(questions|votes|participants|answer_sends)\b/);
   expect(source("src/app/api/answer-stop/[token]/route.ts")).toContain('rpc("stop_answer_mail", { p_stop_hash: hash })');
   expect(source("supabase/migrations/20261217130000_answer_sends.sql")).toContain("references public.rooms(id) on delete cascade");
   expect(source("supabase/migrations/20261211120000_organization_room_purge.sql")).toContain("delete from public.rooms");

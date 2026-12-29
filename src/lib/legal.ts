@@ -29,3 +29,9 @@ export const DPA = {
 /** Last substantive change to the terms and the policy. Bump it when the text
  *  changes, not when the file does. */
 export const LEGAL_UPDATED = "29 December 2026";
+
+// Public copy only. Publish after verifying delivery. Self-service stays off.
+export function deletionNotice() {
+  const enabled = process.env.CLERK_DELETION_NOTICE === "on";
+  return { enabled, updated: enabled ? "29 December 2026" : LEGAL_UPDATED };
+}

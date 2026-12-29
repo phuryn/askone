@@ -13,7 +13,9 @@ Generated from the runtime schema, environment examples, and reviewed descriptio
 | `APP_URL` | Required | Public HTTPS origin for deployed sites, without credentials, path, query, or fragment. Used for room links, cookies, origin checks, and OAuth discovery. |
 | `CHATGPT_PLUGIN_ANY_CALLER` | Optional | Enables local testing of the ChatGPT endpoint without the connector IP check. Accepted only on non-Netlify loopback. |
 | `CHATGPT_PLUGIN_ENABLED` | Optional | Enables the anonymous ChatGPT plugin endpoint. |
-| `CLERK_SECRET_KEY` | Required | Clerk server key for session and OAuth verification and organization reads. |
+| `CLERK_DELETION_NOTICE` | Optional | Show the updated deletion notice after verifying webhook delivery. Defaults to off. Keep self-service disabled. |
+| `CLERK_SECRET_KEY` | Required | Clerk server key for session and OAuth verification, membership checks and deletion of empty organizations. |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | Optional | Signing secret for the Clerk deletion webhook. Blank refuses all deliveries. |
 | `DEMO_ROOM_CODE` | Optional | Code of a demonstration room that may be reset and reseeded. |
 | `EMAIL_FROM` | Optional pair with RESEND_API_KEY | Verified sender address for close-room email. |
 | `GOOGLE_OAUTH_CLIENT_ID` | Optional | Google Identity Services web client ID for Meet sign-in. |

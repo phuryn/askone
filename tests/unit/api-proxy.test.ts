@@ -5,7 +5,7 @@ vi.mock("@clerk/nextjs/server", () => ({ clerkMiddleware: vi.fn() }));
 import { config } from "@/proxy";
 
 describe("Clerk transport isolation", () => {
-  it.each(["/logos/00000000-0000-4000-8000-000000000001", "/api/v1/rooms", "/api/v1/rooms/ABC123", "/api/v1/rooms/ABC123/surveys", "/api/mcp"])("excludes %s from Clerk without granting data access", url => {
+  it.each(["/logos/00000000-0000-4000-8000-000000000001", "/api/v1/rooms", "/api/v1/rooms/ABC123", "/api/v1/rooms/ABC123/surveys", "/api/mcp", "/api/webhooks/clerk"])("excludes %s from Clerk without granting data access", url => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
   });
   it.each(["/r/x.html", "/follow/x.png", "/logos-extra", "/sign-in/x.html", "/sign-up/x.png", "/rooms", "/rooms/settings", "/rooms/ABC123", "/r/ABC123"])("keeps existing session/CSP middleware on %s", url => {

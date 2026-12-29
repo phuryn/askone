@@ -55,6 +55,8 @@ export const serverEnvSchema = z.object({
 
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().startsWith("pk_"),
   CLERK_SECRET_KEY: z.string().startsWith("sk_"),
+  CLERK_WEBHOOK_SIGNING_SECRET: z.string().trim().default(""),
+  CLERK_DELETION_NOTICE: z.enum(["", "off", "on"]).default("off"),
 
   /** Signs the anonymous participant cookie, so a forged one dies before it
    *  reaches the database (`§ 1.1` leaves the signing decision to the agent —
@@ -196,7 +198,7 @@ export function isLoopbackUrl(url: string): boolean {
 /** Secret shapes from the providers this product uses: Clerk and Stripe-style
  *  `sk_`, Supabase `sb_secret_`, Resend `re_`, OpenRouter `sk-or-`, PEM keys. */
 export function looksSecret(value: string): boolean {
-  return /^(sk_|sk-|sb_secret_|re_)/.test(value.trim()) || value.includes("-----BEGIN");
+  return /^(sk_|sk-|sb_secret_|re_|whsec_)/.test(value.trim()) || value.includes("-----BEGIN");
 }
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

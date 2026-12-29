@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { demoRoomCode } from "./demo-config";
+import { currentMembershipRole } from "./organization-service";
 import { scheduledEntitlements } from "./api-entitlements";
 import { isRepeatingSession, timeZoneForRoom, type SessionSchedule } from "./room-schedule";
 import { answerTransport } from "./answer-mail/transport";
@@ -306,6 +307,11 @@ export async function callerWorkspace(caller: Caller, origin: "web" | "mcp_oauth
 
   if (existing.error) throw existing.error;
   if (existing.data) return existing.data;
+
+  // An old browser session must not recreate a just-erased workspace.
+  // The OAuth path already checks live membership before calling us.
+  if (origin === "web" && env().CLERK_WEBHOOK_SIGNING_SECRET &&
+      !await currentMembershipRole(orgId, caller.userId)) return null;
 
   // The proxy derives these labels from the /rooms URL before any render
   // begins. Whichever render first creates the workspace sees that input.

@@ -4,7 +4,7 @@ import { Prose, ProseBox, ProseMeta } from "@/components/kit";
 import { CLARITY_PROJECT_ID } from "@/components/Clarity";
 import { env } from "@/lib/env";
 import { reportingDsn } from "@/lib/env-schema";
-import { ADDRESS_LINE, COMPANY, DPA, LEGAL_UPDATED } from "@/lib/legal";
+import { ADDRESS_LINE, COMPANY, DPA, deletionNotice } from "@/lib/legal";
 import { MCP_CALL_RETENTION_MONTHS } from "@/lib/mcp-call-policy";
 import { VISITOR_COOKIE, VISITOR_COOKIE_MAX_AGE } from "@/lib/visitor-token";
 import { OrganizationRetention } from "@/components/OrganizationRetention";
@@ -32,6 +32,7 @@ const COOKIE_DAYS = VISITOR_COOKIE_MAX_AGE / 86_400;
  *  described a product we had not built would be the most expensive kind of
  *  lie, so where something is not yet automatic it says so. */
 export default function PrivacyPage() {
+  const deletion = deletionNotice();
   // Match the hook's off path without introducing a configuration read on
   // unconfigured sites. Only the validated server value enables disclosure.
   const reporting = Boolean(process.env.SENTRY_DSN && reportingDsn(env()));
@@ -39,7 +40,7 @@ export default function PrivacyPage() {
     <>
       <Prose>
         <h1>Privacy Policy</h1>
-        <ProseMeta>Last updated {LEGAL_UPDATED}</ProseMeta>
+        <ProseMeta>Last updated {deletion.updated}</ProseMeta>
 
         <p>
           This policy explains what AskOne stores, why, for how long, and what you can ask us to do
@@ -195,11 +196,14 @@ export default function PrivacyPage() {
         </p>
         <p>
           If we find at send time that your account or verified primary address is missing, we end
-          your follows in that room. Otherwise, follows end when we delete the room.
+          your follows in that room. Deleting your account ends all your follows.
+          Deleting a room ends all follows in it.
           Until room deletion we keep send records, including the
           outcome, time and any message ID. We also keep a record of which questions we counted as sent
-          or skipped for an inactive address until the questions are deleted.
-          To request deletion of your account or questions, contact us at the address above.
+          or skipped for an inactive address until the questions are deleted.{" "}
+          {deletion.enabled
+            ? <>To delete your account, see <a href="#deletion">account and organization deletion</a> below. Contact us to request deletion of a question.</>
+            : "To request deletion of your account or questions, contact us at the address above."}
         </p>
 
         <h2>If you are an administrator or a moderator</h2>
@@ -586,7 +590,8 @@ export default function PrivacyPage() {
           MCP, discovery and participant tool calls record a keyed hash of your Clerk user ID and
           call metadata, without raw Clerk user or organization IDs or the room&rsquo;s workspace identifier.
           We record no tool arguments, room
-          content, questions, IP addresses or tokens. A line is deleted once it is{" "}
+          content, questions, IP addresses or tokens. Unless deleted earlier with the organization,
+          a line is deleted once it is{" "}
           <strong>{MCP_CALL_RETENTION_MONTHS} months old</strong>, by the cleanup that runs every 15
           minutes. Where an actor identifier is recorded, it is the same each time you call, so
           your calls can be counted together over that period. <strong>Legal basis:</strong> legitimate interest
@@ -659,8 +664,15 @@ export default function PrivacyPage() {
         <h2>How long we keep it</h2>
         <ul>
           <li>
-            <strong>Accounts, including those created to follow questions,</strong> are kept until you ask us to delete
-            the account.
+            <strong>Accounts, including those created to follow questions,</strong> are kept until you
+            ask us to delete the account.
+          </li>
+          <li>
+            Before we delete your account at your request, we save a private <strong>contract record</strong>{" "}
+            to establish or defend legal claims. It includes your email address, organization memberships
+            and Terms acceptance time if available. We include plans and payment history only for
+            organizations you administer. We keep the record through 31 December of the sixth year
+            after your account closes.
           </li>
           <li>
             <strong>Ban and display-name block records</strong> are kept for as long as the
@@ -676,7 +688,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>API and MCP usage log</strong> lines are kept for {MCP_CALL_RETENTION_MONTHS}{" "}
-            months, whether or not the workspace they name still exists.
+            months unless we delete them sooner with the organization.
           </li>
           <li>
             <strong>Invoices</strong>, including the buyer details printed on them, are kept for
@@ -693,13 +705,45 @@ export default function PrivacyPage() {
         </ul>
         <OrganizationRetention legal />
         <ZoomRetention />
-        <ProseBox>
-          <p>
-            <strong>Sooner, if you ask.</strong> We delete a room before its date, or a workspace
-            with all its rooms, promptly when you ask — see below. Issued invoices and the API
-            usage log keep the retention periods above.
-          </p>
-        </ProseBox>
+        {deletion.enabled ? (
+          <>
+            <h2 id="deletion">Account and organization deletion</h2>
+            <p>
+              <strong>Deleting an organization.</strong> An administrator can ask us to delete it.
+              When Clerk reports its deletion or confirms the last member has left, we permanently
+              delete its workspace, including open, scheduled and closed rooms, questions, votes, surveys and answers, participants, follows,
+              email records, bans, API tokens, branding, logo and usage log entries. Room links stop
+              working. A cached audience feed may still show the last update for up to 10 seconds.
+            </p>
+            <p>
+              <strong>Deleting your account.</strong> Ask us to delete your account. We verify your request
+              and delete the account in Clerk. When the last member leaves an organization, we check
+              again after deleting its workspace and ask Clerk to delete the organization if it is still empty.
+              Other members keep their organizations and rooms. We end your follows everywhere and
+              remove your account ID from bans and remaining usage logs. The logs keep a keyed hash
+              for counting calls. Questions, votes and survey answers you submitted anonymously in
+              other people’s rooms stay with those rooms.
+            </p>
+            <p>
+              <strong>What remains.</strong> Copies of the logo a browser already downloaded may remain
+              in its cache. We delete saved billing details with the organization.
+              Our separate invoice service keeps issued invoices as
+              described above. Postmark keeps its own delivery log and message content for 45 days
+              by default. Suppression records can last longer. Deleted data ages out of Supabase
+              backups within days on its backup schedule.
+            </p>
+            <p>Contact us at the address above to request deletion of an account, organization or room.</p>
+          </>
+        ) : (
+          <ProseBox>
+            <p>
+              <strong>Sooner, if you ask.</strong> We delete a room before its date, or a workspace
+              with all its rooms, promptly when you ask. When we delete your account, we
+              remove your account ID from bans and remaining usage logs. Issued invoices keep
+              the retention period above.
+            </p>
+          </ProseBox>
+        )}
 
         <h2>Your rights</h2>
         <p>Under the GDPR you may ask us to:</p>

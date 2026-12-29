@@ -86,12 +86,11 @@ describe("MCP OAuth authorization", () => {
       p_utm_campaign: "", p_referrer_domain: "", p_landing_path: "",
     });
     expect(seen).toHaveBeenNthCalledWith(1, expect.objectContaining({ workspaceId: null, userId: "user_admin" }));
-    expect(seen).toHaveBeenNthCalledWith(2, expect.objectContaining({ workspaceId: null, userId: "user_admin", orgId: "org_a" }));
-    expect(seen).toHaveBeenNthCalledWith(3, expect.objectContaining({ workspaceId: workspace.id, userId: "user_admin" }));
+    expect(seen).toHaveBeenNthCalledWith(2, expect.objectContaining({ workspaceId: workspace.id, userId: "user_admin", orgId: "org_a" }));
     const [verify, seenIdentity, admit, membership, lookup, insert, seenWorkspace, hostLimit] = [
       mock.verify.mock.invocationCallOrder[0], seen.mock.invocationCallOrder[0], mock.rpc.mock.invocationCallOrder[0],
       mock.members.mock.invocationCallOrder[0], mock.workspace.mock.invocationCallOrder[0], mock.createWorkspace.mock.invocationCallOrder[0],
-      seen.mock.invocationCallOrder[2], mock.limit.mock.invocationCallOrder[0],
+      seen.mock.invocationCallOrder[1], mock.limit.mock.invocationCallOrder[0],
     ];
     const order = [verify, admit, seenIdentity, membership, lookup, insert, seenWorkspace, hostLimit];
     expect(order).toEqual(order.toSorted((a, b) => a - b));
@@ -126,6 +125,12 @@ describe("MCP OAuth authorization", () => {
     expect(mock.limit).not.toHaveBeenCalled();
     expect(mock.workspace).not.toHaveBeenCalled();
     expect(mock.createWorkspace).not.toHaveBeenCalled();
+  });
+  it("keeps a stale token from logging raw IDs again after account or organization deletion", async () => {
+    mock.members.mockResolvedValue({ data: [] });
+    const seen = vi.fn();
+    await expect(hostPrincipal(request(), seen)).rejects.toMatchObject({ status: 403 });
+    expect(seen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ identityOnly: true, orgId: null }));
   });
   it("does not accept membership returned for another user or organization", async () => {
     for (const row of [{ role: "org:admin", organization: { id: "org_b" }, publicUserData: { userId: "user_admin" } },

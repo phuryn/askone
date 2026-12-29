@@ -12,6 +12,7 @@ import type { SeenCaller } from "./mcp-call-log";
 import { mcpOAuthConfig } from "./mcp-oauth-metadata";
 import { assistantParticipantIdentity } from "./participant-identity";
 import { rateLimit } from "./rate-limit";
+import { currentMembershipRole } from "./organization-service";
 
 const oauthClaims = z.object({
   sub: z.string().startsWith("user_"), client_id: z.string().min(1).max(2048),
@@ -133,15 +134,8 @@ const dependencies: McpAuthDependencies = {
   verifier: clerkMcpOAuthVerifier,
   async membershipRole(orgId, userId) {
     try {
-      const client = await clerkClient();
-      // No membership cache: a completed demotion/removal affects the next request.
-      const result = await client.organizations.getOrganizationMembershipList({
-        organizationId: orgId, userId: [userId], limit: 1,
-      });
-      const membership = result.data.find(row => row.organization.id === orgId && row.publicUserData?.userId === userId);
-      return membership?.role ?? null;
-    } catch (error) {
-      if (error && typeof error === "object" && "status" in error && error.status === 404) return null;
+      return await currentMembershipRole(orgId, userId);
+    } catch {
       throw new ApiError(503, "authorization_unavailable", "Organization access could not be checked. Try again later.");
     }
   },
@@ -178,7 +172,7 @@ export async function authenticateMcpCaller(request: Request, adapters = depende
   const retryAfter = await adapters.admit(identity.userId);
   if (retryAfter > 0) throw new ApiError(429, "rate_limited", "Too many requests. Try again later.", retryAfter);
   // Discovery and participant calls log a keyed actor only. Host calls report
-  // the organization context when they enter the host authorization path.
+  // the organization context only after live membership and workspace resolution.
   seen?.({ auth: "oauth", userId: identity.userId, clientId: identity.clientId, orgId: null, workspaceId: null, identityOnly: true });
   return { auth: "oauth", identity };
 }
@@ -189,7 +183,8 @@ export async function requireMcpHostPrincipal(caller: McpCaller, adapters = depe
   if (caller.auth === "api_token") return caller.principal;
   const { identity } = caller;
   const verified = { auth: "oauth", userId: identity.userId, clientId: identity.clientId, orgId: identity.orgId } as const;
-  seen?.({ ...verified, workspaceId: null });
+  // A signed token can outlive the account or organization. A refused call
+  // must not put deleted Clerk IDs back in the log.
   if (!identity.orgId) throw new ApiError(403, "organization_required", "Select an organization when connecting AskOne. This OAuth token has no organization.");
   if (!identity.scopes.includes("user:org:read")) throw new ApiError(403, "insufficient_scope", "Reconnect AskOne with the user:org:read scope to select an organization.");
   const orgRole = await adapters.membershipRole(identity.orgId, identity.userId);

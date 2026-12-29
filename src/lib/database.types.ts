@@ -1428,6 +1428,10 @@ export type Database = {
         Args: { p_workspace_id: string; p_room_id: string }
         Returns: number
       }
+      delete_clerk_data: {
+        Args: { p_clerk_org_id?: string; p_clerk_user_id?: string; p_demo_code?: string }
+        Returns: string
+      }
       delete_prepared_room: { Args: { p_room_id: string }; Returns: undefined }
       delete_question: {
         Args: { p_workspace_id: string; p_room_id: string; p_question_id: string }
@@ -1853,6 +1857,7 @@ export type Database = {
         Args: { p_room_id: string; p_send_id: string; p_group_id: string; p_stop_hash: string; p_count: number }
         Returns: boolean
       }
+      stop_account_follows: { Args: { p_clerk_user_id?: string; p_stop_hash?: string }; Returns: boolean }
       stop_answer_mail: { Args: { p_stop_hash: string }; Returns: boolean }
       stop_follow: { Args: { p_room_id: string; p_token_hash: string }; Returns: boolean }
       prune_follow_tickets: { Args: { p_now: string; p_room_id?: string }; Returns: number }

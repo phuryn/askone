@@ -29,8 +29,8 @@ import type { Config } from "@netlify/edge-functions";
    thirty confirmations in a minute would otherwise refuse the host's Approve or
    Close at the edge. The route keeps its own per-account limit in the app.
 
-   When the Clerk webhook route arrives (Phase 4), add it to `excludedPath`:
-   Svix retries in bursts, and a refused webhook is a lost event. */
+   The /api/* exclusion also keeps Svix retries on /api/webhooks/clerk
+   outside the host budget. The route verifies every delivery. */
 
 export const HOST_POSTS_PER_MINUTE = 60;
 

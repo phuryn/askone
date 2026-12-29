@@ -31,7 +31,9 @@ AskOne maps the verified Clerk role to permissions in [`src/lib/authz.ts`](../sr
 | Admin (`org:admin`) | `room:read`, `question:moderate`, `participant:ban`, `survey:manage`, `room:manage`, `billing:manage`, `token:manage` |
 | Moderator (`org:moderator`) | `room:read`, `question:moderate`, `participant:ban`, `survey:manage` |
 
-For Clerk's own organization screens, give Moderator `org:sys_memberships:read` and reserve `org:sys_billing:read` and `org:sys_billing:manage` for Admin. Turn off organization admin deletion and user self-deletion in Clerk, including for existing records. AskOne has no Clerk deletion webhook to remove the workspace's data. If you ask for legal consent at sign-up, set the links to your own terms and privacy notice.
+For Clerk's own organization screens, give Moderator `org:sys_memberships:read` and reserve `org:sys_billing:read` and `org:sys_billing:manage` for Admin. If you ask for legal consent at sign-up, set the links to your own terms and privacy notice.
+
+Keep admin organization deletion and account self-deletion off for new and existing records. Handle requests directly. Subscribe `/api/webhooks/clerk` to `user.deleted`, `organization.deleted` and `organizationMembership.deleted`. Set the endpoint's `CLERK_WEBHOOK_SIGNING_SECRET` on your server. Test a disposable sole member in development. Confirm the organization, workspace and room disappear. This permanently deletes data and can delete empty organizations through Clerk. Verify your billing and backup arrangements. Before publishing, adapt both privacy revisions to your own retention policy. The hosted service’s private contract export is excluded. Set `CLERK_DELETION_NOTICE=on` only after verifying delivery. It changes the legal text only.
 
 Without Clerk Billing features, an organization workspace gets three active rooms at a time (open, or set to open by itself), 100 participants per room, a daily allowance of 1,000 AI question classifications (UTC) and the standard AskOne appearance. To change those entitlements, attach the exact feature slugs to an **organization** plan. Each works independently.
 
